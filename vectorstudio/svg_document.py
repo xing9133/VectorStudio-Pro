@@ -280,9 +280,15 @@ class SVGDocument:
             raise ValueError("Invalid resulting transform")
         self.change(lambda:node.set("transform","matrix("+" ".join(f"{v:.10g}" for v in merged)+")"))
 
-    def style(self,key,*,fill=None,stroke=None,stroke_width=None,opacity=None,text=None,font_size=None,font_family=None):
-        self.require_editable(key)
-        node=self.nodes[key]
+    def style(self,key,**kwargs):
+        self.style_many([key],**kwargs)
+
+    def style_many(self,keys,*,fill=None,stroke=None,stroke_width=None,opacity=None,text=None,font_size=None,font_family=None,font_weight=None,font_style=None):
+        keys=list(dict.fromkeys(keys))
+        if not keys:raise ValueError("Select at least one object")
+        for key in keys:self.require_editable(key)
+        nodes=[self.nodes[key] for key in keys]
+        if text is not None and len(nodes)!=1:raise ValueError("Edit text content one label at a time")
         changes={}
         for name,value in (("fill",fill),("stroke",stroke)):
             if value is not None:
@@ -297,12 +303,16 @@ class SVGDocument:
             if not isinstance(font_family,str) or not re.fullmatch(r"[\w ,'-]{1,100}",font_family):
                 raise ValueError("Invalid font family")
             changes["font-family"]=font_family
-        if text is not None or font_size is not None or font_family is not None:
-            if tag(node)!="text" or len(node):
+        for name,value,allowed in (("font-weight",font_weight,{"normal","bold"}),("font-style",font_style,{"normal","italic"})):
+            if value is not None:
+                if value not in allowed:raise ValueError("Invalid "+name)
+                changes[name]=value
+        if any(v is not None for v in (text,font_size,font_family,font_weight,font_style)):
+            if any(tag(node)!="text" or len(node) for node in nodes):
                 raise ValueError("Only plain text objects support direct text/font edits; styled spans are preserved")
         if text is not None and (len(text)>2000 or any(ord(c)<32 for c in text)):
             raise ValueError("Invalid text")
-        def action():
+        def edit_node(node):
             # Inline style has precedence over presentation attributes. Preserve other declarations.
             styles={}
             for item in node.get("style","").split(";"):
@@ -313,6 +323,8 @@ class SVGDocument:
                 node.set(k,v)
             if node.get("style") is not None:node.set("style",";".join(k+":"+v for k,v in styles.items()))
             if text is not None:node.text=text
+        def action():
+            for node in nodes:edit_node(node)
         self.change(action)
 
     def visibility(self,key,hidden):

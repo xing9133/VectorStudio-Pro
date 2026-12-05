@@ -148,3 +148,7 @@ Based on the supplied published-figure benchmark, separate same-color polygons s
 ## V2.7 Pro 2 typography candidate
 
 Spatial commit 1fdb0a7 passed all four standard CI jobs (47530889482). Local independent CairoSVG/Pillow prototype on supplied OCR figure, with 5 manually corrected source labels, improved SSIM 0.893043 to 0.938969 and RGB MAE 5.817904 to 4.310978. This is an independent prototype, not production resvg acceptance. Added optional bounded local font fitting to actual OCR preview/CLI with no text changes and measured rollback gate. Tests and published figure benchmark updated; exact-head verification pending.
+
+## V2.7 Pro 3a scientific edit controls
+
+Typography exact-head standard CI and real SCI acceptance passed (47531326956, 47531326991). Actual resvg fit retained 37 raw OCR labels, SSIM 0.948602 and MAE 3.876097 (from 5.955812); no content changes. Added scientific Unicode insertion, native text properties and atomic multi-object styles. Tests pending; true rich-text tspan editing remains unsupported.

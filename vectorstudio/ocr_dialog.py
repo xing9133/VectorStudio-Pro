@@ -114,6 +114,16 @@ class OCRDialog:
         self.approved = tk.BooleanVar(root)
         self.entry = ttk.Entry(right,textvariable=self.edit)
         self.entry.pack(fill="x",pady=3)
+        def show_symbols():
+            from .scientific_text import palette
+            if hasattr(self,"symbol_panel"):
+                if self.symbol_panel.winfo_ismapped():self.symbol_panel.pack_forget()
+                else:self.symbol_panel.pack(after=symbol_button,anchor="w")
+            else:
+                self.symbol_panel=palette(right,self.entry)
+                self.symbol_panel.pack(after=symbol_button,anchor="w")
+        symbol_button=ttk.Button(right,text="科研符号 α β γ κ ₂ ²⁺…",command=show_symbols)
+        symbol_button.pack(anchor="w")
         self.tick = ttk.Checkbutton(right,text="此条已核对，允许回填",variable=self.approved)
         self.tick.pack(anchor="w")
         self.update_button = ttk.Button(right,text="应用此条修改",command=self.update_row)

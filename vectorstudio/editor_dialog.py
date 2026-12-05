@@ -214,38 +214,45 @@ class EditorDialog:
             self.execute(action)
 
     def paint(self,kind):
-        if not self.selected:return
+        keys=self.tree.selection()
+        if not keys:return
         color=colorchooser.askcolor(parent=self.window)[1]
-        if color:self.execute(lambda:self.doc.style(self.selected,**{kind:color}))
+        if color:self.execute(lambda:self.doc.style_many(keys,**{kind:color}))
 
     def opacity(self):
-        if not self.selected:return
+        keys=self.tree.selection()
+        if not keys:return
         value=simpledialog.askfloat("不透明度","0–1",minvalue=0,maxvalue=1,parent=self.window)
-        if value is not None:self.execute(lambda:self.doc.style(self.selected,opacity=value))
+        if value is not None:self.execute(lambda:self.doc.style_many(keys,opacity=value))
 
     def text(self):
         if not self.selected:return
         node=self.doc.nodes[self.selected]
         if tag(node)!="text" or len(node):
             self.status.set("请选择不含复杂 tspan 的原生文字对象。");return
-        value=simpledialog.askstring("编辑文字","保留原图科学含义",initialvalue=node.text or "",parent=self.window)
-        if value is not None:
-            size=simpledialog.askfloat("字号","画布单位（取消则保持）",minvalue=1,maxvalue=1000,parent=self.window)
-            self.execute(lambda:self.doc.style(self.selected,text=value,font_size=size))
+        from .scientific_text import TextProperties
+        key=self.selected
+        def apply(values):
+            self.doc.style(key,**values)
+            self.preview=self.doc.preview();self.refresh_tree();self.selection_box()
+            self.status.set("已更新原生文字及属性，可撤销。")
+        TextProperties(self.window,node,apply)
 
     def toggle_lock(self):
         if self.selected:
             self.execute(lambda:self.doc.lock(self.selected,self.doc.nodes[self.selected].get("data-vs-locked")!="1"))
 
     def line_width(self):
-        if not self.selected:return
+        keys=self.tree.selection()
+        if not keys:return
         value=simpledialog.askfloat("线宽","画布单位",minvalue=0,maxvalue=1000,parent=self.window)
-        if value is not None:self.execute(lambda:self.doc.style(self.selected,stroke_width=value))
+        if value is not None:self.execute(lambda:self.doc.style_many(keys,stroke_width=value))
 
     def font_family(self):
-        if not self.selected:return
+        keys=self.tree.selection()
+        if not keys:return
         value=simpledialog.askstring("字体","输入已安装字体名称",parent=self.window)
-        if value:self.execute(lambda:self.doc.style(self.selected,font_family=value))
+        if value:self.execute(lambda:self.doc.style_many(keys,font_family=value))
 
     def toggle(self):
         if self.selected:self.execute(lambda:self.doc.visibility(self.selected,self.doc.nodes[self.selected].get("display")!="none"))

@@ -231,3 +231,7 @@ In the editor, use **空间拆分** on the full canvas, or draw a rectangle on t
 ## V2.7 Pro typography fitting
 
 After reviewing OCR labels, choose **字体定位拟合预览** (or OCR apply --fit-typography). A bounded local search uses installed bold fonts, font sizes and baseline/position offsets against the source image. Only simple horizontal plain text is eligible; no label content changes. Final resvg render must improve whole-image MAE and individually degraded crops are rejected. No font downloads, no automatic Greek or subscript corrections. The ordinary preview remains available. Font availability and renderer metrics vary; review final scientific labels and positions.
+
+## Scientific text and batch paint
+
+Select a native text object and open 文字 to edit content, font family/size/weight/style and color together. Explicit Unicode scientific symbol palette is available in both the OCR review and editor (Greek, numeric super/subscripts, scientific presets). These are characters, not arbitrary baseline-shift rich text. Ctrl-select objects for atomic batch fill/stroke/opacity/line-width changes; a locked object rejects the whole transaction. Group attributes are inherited, and explicitly painted child elements retain their own paint. No automatic scientific corrections.
