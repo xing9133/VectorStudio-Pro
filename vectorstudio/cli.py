@@ -15,11 +15,27 @@ def main() -> int:
     trace.add_argument("output", type=Path)
     trace.add_argument("--quality", choices=PRESETS, default="style")
     trace.add_argument("--overwrite", action="store_true")
-    trace.add_argument("--input-kind", required=True, choices=["diagram"],
-                       help="must affirm the input is a diagram, not raw experimental data")
+    from .labels import LANGUAGES, export_label_layer, recognize_labels
+    ocr = subs.add_parser("ocr", help="recognize diagram labels with local Tesseract")
+    ocr.add_argument("input", type=Path)
+    ocr.add_argument("output", type=Path)
+    ocr.add_argument("--lang", choices=LANGUAGES, default="eng")
+    ocr.add_argument("--tessdata", type=Path)
+    layer = subs.add_parser("text-layer", help="export reviewed labels as native SVG text")
+    layer.add_argument("input", type=Path)
+    layer.add_argument("manifest", type=Path)
+    layer.add_argument("output", type=Path)
+    for command in (trace, ocr, layer):
+        command.add_argument("--input-kind", required=True, choices=["diagram"],
+                             help="must affirm the input is a diagram, not raw experimental data")
     args = parser.parse_args()
     try:
-        result = trace_diagram(args.input, args.output, quality=args.quality, overwrite=args.overwrite)
+        if args.operation == "ocr":
+            result = recognize_labels(args.input, args.output, language=args.lang, tessdata=args.tessdata)
+        elif args.operation == "text-layer":
+            result = export_label_layer(args.input, args.manifest, args.output)
+        else:
+            result = trace_diagram(args.input, args.output, quality=args.quality, overwrite=args.overwrite)
     except (OSError, ValueError, RuntimeError) as error:
         print(f"vectorstudio: {error}", file=sys.stderr)
         return 1

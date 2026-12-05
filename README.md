@@ -29,7 +29,25 @@ For multiple diagrams, click **批量转换**. Choose inputs and an existing out
 directory, review the queue, then confirm the inputs are diagrams. The app
 processes files sequentially, assigns collision-safe SVG names, and reports
 each item. Cancellation keeps completed files and stops the rest. A corrupt
-image fails its own row without blocking other diagrams. Object editing,
-OCR and PPTX are not part of this checkpoint.
+image fails its own row without blocking other diagrams. Object editing and PPTX are not part of the desktop workflow yet.
+
+## Optional local OCR and editable labels
+
+Install [Tesseract 5](https://github.com/tesseract-ocr/tesseract) separately
+and put its executable on PATH. Provision the English (`eng`) and/or simplified
+Chinese (`chi_sim`) files; for local paths use `--tessdata path/to/tessdata`.
+The program fails if any requested language is missing; it never fetches a model.
+
+```text
+python -m vectorstudio ocr diagram.png review.json --lang chi_sim+eng --input-kind diagram
+python -m vectorstudio text-layer diagram.png review.json labels.svg --input-kind diagram
+```
+
+Between the two commands, correct or remove labels in the JSON and set
+`"reviewed": true`. Preserve the source hash and dimensions. Boxes are
+`[left, top, width, height]` in normalized source pixels. The exported SVG
+is a transparent, separate layer of native text, not a merged artwork.
+Verify placement and font appearance by eye. It does not automatically
+erase lettering, trace original data, or modify the source file.
 
 See TEST_REPORT.md for observed results, PROJECT_STATUS.md for current acceptance status, and THIRD_PARTY_NOTICES.md for publishing restrictions. The `benchmarks` harness is run from a source checkout.

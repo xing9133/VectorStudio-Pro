@@ -43,3 +43,13 @@ Linux local tests: nine passed; one display-dependent test skipped in the shell 
 Batch tests exercise PNG/JPEG conversion, corrupt-file isolation, duplicate-input removal, same-stem collision-safe naming, preservation of original and pre-existing files, and cancellation after a completed file. Added a two-file real Tk batch workflow test to Linux CI. [Run 47484488969](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47484488969) passed both Ubuntu GUI tests. Windows completed a real batch and cancellation, but one assertion compared two spellings (8.3 and long paths) of the same destination. The assertion now requires one actual file and verifies identity with samefile.
 
 [Final Stage 2 CI, run 47484641958](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47484641958) passed on exact head `806b48d`: both real Linux Tk smoke tests and all eleven headless tests on Windows including batch and cancellation. The Stage 2 PR was merged as `c4d711b`. Windows Tk widgets, physical Windows desktops, and EXE packaging were not verified.
+
+## Stage 3: reviewed text checkpoint
+
+Local Linux with Tesseract 5.5.0: 17 tests discovered, 15 passed, and the two display-dependent GUI tests skipped in the headless shell. The real OCR test generated a bilingual high-contrast input, recognized the simplified Chinese and English labels, manually corrected a recognized string in the draft manifest, and checked that SVG exported native text with no source-byte changes. This is a smoke on a controlled fixture, not a real-world OCR accuracy estimate. The first run exposed that a custom data-only directory lacks Tesseract's named TSV config; the adapter now requests the TSV renderer explicitly, and the test passed with only the two traineddata files installed there.
+
+Local models (test-only, separate from repository) used [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/tree/65727574dfcd264acbb0c3e07860e4e9e9b22185):
+- chi_sim.traineddata SHA-256: a5fcb6f0db1e1d6d8522f39db4e848f05984669172e584e8d76b6b3141e1f730
+- eng.traineddata SHA-256: 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2
+
+The Linux runner is configured to exercise real bilingual OCR with separately installed distribution packages. Windows CI exercises the manifest/source guards and text export only. Exact-head cloud result pending.
