@@ -46,6 +46,25 @@ try:
     split_report["pixel_exact"]=prior.tobytes()==doc.preview().tobytes()
     split_path=out/"offline-spatial.svg";doc.export(split_path)
     record("offline-spatial",split_path,split_report)
+    # Fixed manually located region for this particular 550px published figure.
+    # Candidate inclusion is geometry only, not a validated organelle mask.
+    from vectorstudio.region_candidates import candidates
+    regional=SVGDocument(svg)
+    if reference.size==(550,332):
+        region=(236,190,306,225)
+        regional.split_spatial(region=region)
+        facts=candidates(regional,region)
+        facts["region"]=list(region)
+        facts["contained_count"]=len(facts["contained"])
+        facts["crossing_count"]=len(facts["crossing"])
+        report["region_candidates"]=facts
+        print("REAL_REGION_CANDIDATES",json.dumps(facts),flush=True)
+        overlay=reference.copy();draw=ImageDraw.Draw(overlay)
+        draw.rectangle(region,outline="#ff6600",width=2)
+        overlay.save(out/"review-region.png")
+        if len(facts["contained"])>=2:
+            regional.name_object_set(facts["contained"],"Mitochondrion region - unverified candidates")
+            regional.export(out/"review-region.svg")
     try:
         simplification=doc.simplify_polygons()
         simplified=out/"offline-spatial-simplified.svg";doc.export(simplified)

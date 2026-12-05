@@ -247,3 +247,7 @@ After spatial splitting and manual selection, name an object set (e.g. mitochond
 ## V2.7 Pro 5a optional flat-background text repair
 
 Choose 纯色背景修复预览 (or OCR apply --flat-repair --fit-typography) to try conservative correction of flat background residuals. Only pixels changed by upstream local cleaning and inside approved OCR polygons may be modified further. A narrow ring of untouched source samples must be uniformly colored; mixed edges and transparent patches are skipped. No invented arrows, generative fill or automatic text correction. Compare with ordinary preview; source accuracy is not guaranteed. Real published benchmark compares fitted text with and without this option.
+
+## V2.7 Pro 4b reviewed region candidates
+
+After selecting a region and optionally spatial splitting, choose 区域候选 to select fully contained flat paths, lines, rectangles and ellipses/circles across colors. Cross-boundary items are counted but not selected. Unsupported or protected objects are skipped; bounds are conservative geometry, not segmentation. Use `python -m vectorstudio.ai_regions INPUT.png OUTPUT.json --input-kind diagram --model MODEL --allow-upload` with VECTORSTUDIO_AI_KEY and optional --base-url only when authorized to send the diagram. Import the source-pixel-bound JSON in the editor and show one proposed box at a time. No automatic grouping or biological inference. Provider tests use mocked responses; live services require acceptance. A fixed region of the published test figure is used for candidate-count regression.

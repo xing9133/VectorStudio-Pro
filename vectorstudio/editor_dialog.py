@@ -74,6 +74,8 @@ class EditorDialog:
         ttk.Button(sets,text="命名集合…",command=self.create_set).pack(side="left",padx=3)
         ttk.Button(sets,text="选中集合",command=self.select_set).pack(side="left",padx=3)
         ttk.Button(sets,text="解除集合",command=self.remove_set).pack(side="left",padx=3)
+        ttk.Button(sets,text="区域候选",command=self.select_region_candidates).pack(side="left",padx=3)
+        ttk.Button(sets,text="导入AI候选…",command=self.import_proposals).pack(side="left",padx=3)
         self.region_info=tk.StringVar(w,"在左侧原图拖动框选区域")
         ttk.Label(tools,textvariable=self.region_info).pack(side="left",padx=6)
         ttk.Button(nav,text="专业导出…",command=self.export_pptx).pack(side="right",padx=3)
@@ -310,6 +312,45 @@ class EditorDialog:
         self.region=None;self.region_start=None
         self.views[0].delete("repair-region")
         self.region_info.set("在左侧原图拖动框选区域")
+
+    def select_region_candidates(self):
+        if not self.region:
+            self.status.set("请先在原图框选区域。");return
+        if self.doc.viewbox!=(0.,0.,float(self.original.width),float(self.original.height)):
+            self.status.set("原图与 SVG 坐标不一致。");return
+        from .region_candidates import candidates
+        try:
+            result=candidates(self.doc,self.region)
+            keys=result["contained"]
+            self.tree.selection_set(keys)
+            if keys:self.tree.see(keys[0])
+            self.select()
+            self.status.set(f"框内候选 {len(keys)} 个；跨界 {len(result['crossing'])} 个未选；"
+                            f"跳过 {result['skipped']} 个不支持或受保护对象。请逐个核查后命名集合。")
+        except Exception as exc:self.status.set(f"候选选择失败：{exc}")
+
+    def import_proposals(self):
+        from .ai_regions import load
+        path=filedialog.askopenfilename(parent=self.window,filetypes=[("AI区域候选","*.json")])
+        if not path:return
+        try:rows=load(path,self.original)
+        except Exception as exc:self.status.set(f"导入失败：{exc}");return
+        if not rows:self.status.set("没有候选区域。");return
+        dlg=tk.Toplevel(self.window);dlg.title("审核视觉候选（不代表科学结论）");dlg.transient(self.window)
+        ttk.Label(dlg,text="选择一个候选，仅在原图上显示框；可手动调整。不会自动编辑或创建集合。",wraplength=520,padding=8).pack()
+        lst=tk.Listbox(dlg,width=68,height=12,exportselection=False)
+        for row in rows:lst.insert("end",f"{row['kind']} | {row['name']} | {row['pixel_box']}")
+        lst.pack(fill="both",expand=True,padx=8);lst.selection_set(0)
+        def close():
+            dlg.destroy();self.window.grab_set()
+        def choose():
+            sel=lst.curselection()
+            if not sel:return
+            row=rows[sel[0]];self.region=tuple(row["pixel_box"])
+            self.region_info.set("AI候选："+row["name"]);self.draw();close()
+            self.status.set("候选框已显示。请对照原图，必要时重画框，再使用空间拆分或区域候选。")
+        ttk.Button(dlg,text="显示候选框",command=choose).pack(pady=6)
+        dlg.protocol("WM_DELETE_WINDOW",close);dlg.grab_set()
 
     def create_set(self):
         keys=self.tree.selection()

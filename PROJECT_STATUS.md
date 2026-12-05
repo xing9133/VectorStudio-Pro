@@ -164,3 +164,7 @@ Previous bounded simplification CI and real SCI run passed (47532070707, 4753207
 ## V2.7 Pro 5a flat-background repair candidate
 
 Added opt-in local background correction limited to already changed, approved OCR pixels, with strict color-ring uniformity and no extra edits outside permitted mask. Does not restore intersecting lines or gradients, and retains ordinary OCR preview. New tests and real SCI comparison pending. Not a replacement for human-reviewed labels or semantic repair.
+
+## V2.7 Pro 4b geometry and vision region candidates
+
+Flat repair exact-head standard CI passed (47533174367). Added region-based contained/crossing selection, optional explicitly consented AI visual region proposals with strict pixel-identity binding and manual import/review. No automatic semantic or arrow-direction acceptance. Real published-figure candidate-count test and synthetic/mock tests added; exact-head CI pending.
