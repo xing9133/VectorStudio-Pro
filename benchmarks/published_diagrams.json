@@ -1,0 +1,63 @@
+[
+  {
+    "file": "LampFlowchart.png",
+    "source": "https://commons.wikimedia.org/w/index.php?title=File:LampFlowchart.png&oldid=477122615",
+    "download": "https://upload.wikimedia.org/wikipedia/commons/4/44/LampFlowchart.png",
+    "author": "Ilkant",
+    "license": "CC BY-SA 3.0 (also GFDL 1.2+)",
+    "sha256": "0e081a7c01c0be3c35b19751d06e6b5a9f05cc945be1eb1cd67f3c2aefbbd2f1",
+    "dimensions": [640, 834],
+    "objects": [
+      ["start", "rounded_rect", 32, 26, 306, 106],
+      ["plugged", "diamond", 21, 171, 317, 365],
+      ["plug", "rounded_rect", 431, 226, 621, 308],
+      ["bulb", "diamond", 20, 444, 320, 643],
+      ["replace", "rounded_rect", 425, 503, 621, 584],
+      ["buy", "rounded_rect", 63, 729, 274, 809],
+      ["a1", "arrow", 151, 105, 188, 171],
+      ["a2", "arrow", 313, 249, 433, 286],
+      ["a3", "arrow", 151, 362, 188, 444],
+      ["a4", "arrow", 316, 524, 428, 562],
+      ["a5", "arrow", 151, 641, 188, 730]
+    ],
+    "links": [["a1", "start", "plugged"], ["a2", "plugged", "plug"], ["a3", "plugged", "bulb"], ["a4", "bulb", "replace"], ["a5", "bulb", "buy"]],
+    "labels": [
+      ["Lamp doesn't work", 45, 53, 294, 85],
+      ["Lamp plugged in?", 91, 235, 246, 307],
+      ["No", 324, 225, 365, 253],
+      ["Plug in lamp", 445, 254, 608, 288],
+      ["Yes", 180, 364, 236, 394],
+      ["Bulb burned out?", 90, 509, 250, 581],
+      ["Yes", 315, 500, 371, 531],
+      ["Replace bulb", 437, 530, 610, 563],
+      ["No", 184, 640, 225, 670],
+      ["Buy new lamp", 74, 753, 261, 789]
+    ]
+  },
+  {
+    "file": "FlowChart.svg",
+    "source": "https://commons.wikimedia.org/w/index.php?title=File:FlowChart.svg&oldid=1123178225",
+    "download": "https://upload.wikimedia.org/wikipedia/commons/3/3e/FlowChart.svg",
+    "author": "Abbas2024",
+    "license": "CC0 1.0",
+    "sha256": "78c35680f49621804c497719b1f2722cddd6abf41e0bd9536a3779d552dc372d",
+    "render_sha256": "7ab58ad18c10e0517869ae4567706b0d961d388291e5905ec7146596566d2d18",
+    "dimensions": [830, 2461],
+    "objects": [
+      ["start", "rounded_rect", 13, 0, 691, 174],
+      ["decision", "diamond", 14, 1047, 690, 1410],
+      ["input", "parallelogram", 1, 1524, 663, 1776],
+      ["process", "rect", 27, 1918, 694, 2160],
+      ["finish", "rounded_rect", 13, 2281, 692, 2461],
+      ["a1", "arrow", 337, 171, 365, 310],
+      ["a2", "arrow", 337, 540, 365, 701],
+      ["a3", "arrow", 336, 927, 364, 1051],
+      ["a4", "arrow", 336, 1408, 364, 1530],
+      ["a5", "arrow", 337, 1772, 365, 1925],
+      ["a6", "arrow", 337, 2154, 365, 2285],
+      ["return", "bent_arrow", 346, 215, 830, 1233]
+    ],
+    "links": [["a4", "decision", "input"], ["a5", "input", "process"], ["a6", "process", "finish"]],
+    "labels": [["No", 691, 1138, 789, 1205], ["Yes", 210, 1432, 336, 1500]]
+  }
+]

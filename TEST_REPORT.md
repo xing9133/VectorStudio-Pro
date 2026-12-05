@@ -72,4 +72,8 @@ Local automated CLI test decodes actual PNG and JPEG fixtures, exports two edita
 
 ## Stage 3 connector relationship candidates
 
-The PNG/JPEG tests verify that unique facing line/arrow endpoints link to the intended shape IDs and preserve their rendered gaps. Additional fixtures verify that nested competing candidates and non-facing corners do not create links. The source is unchanged. Stage 3 does not infer links for touching, bent or diagonal lines, and does not reattach them when moving shapes. Current-head CI pending.
+The PNG/JPEG tests verify that unique facing line/arrow endpoints link to the intended shape IDs and preserve their rendered gaps. Additional fixtures verify that nested competing candidates and non-facing corners do not create links. The source is unchanged. Stage 3 does not infer links for touching, bent or diagonal lines, and does not reattach them when moving shapes. Exact [connector run 47491125635](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47491125635) passed all three new connector tests on Linux and Windows; confirmed from both logs.
+
+## Published-diagram baseline (not an acceptance pass)
+
+See [methodology, sources and results](benchmarks/PUBLISHED_DIAGRAMS.md). Two actual published diagrams were measured: 0/23 native objects, 0/8 visible endpoint links and 4/12 whole-image OCR phrases. Visual-only trace RGB MAE was 0.887 and 0.120. A separate manual-region diagnostic recognized 12/12 annotated phrases; the regions were provided by a person, not detected. This is evidence for improving the workflow, not a general accuracy estimate.
