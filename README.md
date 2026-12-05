@@ -305,3 +305,7 @@ Windows workflow builds a console-enabled one-folder PyInstaller candidate with 
 ## V2.8b localhost browser preview
 
 Run `python -m vectorstudio.local_web` (or the portable EXE `--local-web` after packaging validation). Bound only to 127.0.0.1, random port/session token, strict Host/Origin guard, single-job limit, bounded PNG/JPEG input, no arbitrary paths, no AI upload. Optional `--cell-checkout` and `--cell-python` enable separately installed pinned Cell engines. Browser shows actual PNG preview, native-size metrics and downloads a validated SVG. No SVG injection into page. Browser object editing/OCR is not included yet; use desktop. HTTP roundtrip regression added; actual browser GUI and packaged route still require validation.
+
+## V2.9a multi-provider settings and manual ChatGPT web assistance
+
+OCR model settings now offer OpenAI, DeepSeek Flash (vision only), custom compatible and loopback presets, still with explicit endpoint/model confirmation and per-request key. ChatGPT网页辅助 copies a task-bound instruction and optionally opens chatgpt.com; the user manually attaches the same image and pastes the returned strict JSON. The local importer verifies task ID and source identity and creates unapproved text proposals; no Cookie access, browser automation or code execution. Task ID is an accidental mix-up guard, not proof of model accuracy. Official Sign in with ChatGPT OAuth/Responses integration remains separate and not yet implemented. No remote calls in tests.

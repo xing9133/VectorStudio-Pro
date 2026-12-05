@@ -236,3 +236,7 @@ Added frozen-worker routing, explicit entry point, packaged Tk+trace+resvg+conne
 Added loopback-only browser conversion page, pinned optional Cell configuration, request/session and diagram guards, native-resolution SSIM, actual SVG download and HTTP integration test. Browser editor and packaged GUI route not yet verified. Latest CI pending; no external upload, public release or high-resolution private input included.
 
 Initial packaged EXE 45504e7 built but smoke failed on missing scipy._external.array_api_compat.numpy.fft (47582292640). Explicitly collect dynamic scipy._external/scipy._lib and skimage package data/submodules. Extend packaged smoke to actual localhost HTTP conversion as well. Retry pending; do not publish an untested EXE.
+
+## V2.9a API-key optional workflow
+
+Windows packaged smoke passed (47582535988), actual Tk/worker/project/HTTP test, artifact 15958464751. Added provider presets and manual task-bound ChatGPT browser label import. No service calls, no keys saved or image uploads. Official SIWC OAuth registration/credential storage/Responses streaming remains to be implemented and validated; not equivalent to API key. New head tests pending.

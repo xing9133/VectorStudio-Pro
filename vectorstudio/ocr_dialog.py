@@ -71,6 +71,7 @@ class OCRDialog:
         self.detect_button = ttk.Button(actions,text="1. 离线识别",command=self.detect)
         self.tiled_button = ttk.Button(actions,text="分区识别（高清）",command=lambda:self.detect(tiled=True))
         self.ai_button = ttk.Button(actions,text="AI 识别…",command=self.detect_ai)
+        self.browser_button = ttk.Button(actions,text="ChatGPT网页辅助…",command=self.browser_assist)
         self.preview_button = ttk.Button(actions,text="2. 预览回填",command=self.preview)
         self.ai_edit_button = ttk.Button(actions,text="AI 去字预览…",command=self.preview_ai_edit)
         self.professional_button = ttk.Button(actions,text="小描专业重建…",command=self.preview_professional)
@@ -83,7 +84,7 @@ class OCRDialog:
         self.flat_button = ttk.Button(actions,text="纯色背景修复预览",command=lambda:self.preview(fit_typography=True,flat_repair=True))
         self.protected_button = ttk.Button(actions,text="保护框外·文字回填",command=lambda:self.preview(fit_typography=True,protect_outside=True))
         # Two toolbar rows keep buttons visible on compact Windows displays.
-        for i,w in enumerate((self.detect_button,self.ai_button,self.manual_button,self.preview_button,self.ai_edit_button,self.professional_button,self.save_button,self.editor_button,self.pptx_button,self.quality_button,self.fit_button,self.flat_button,self.tiled_button,self.protected_button)):
+        for i,w in enumerate((self.detect_button,self.ai_button,self.manual_button,self.preview_button,self.ai_edit_button,self.professional_button,self.save_button,self.editor_button,self.pptx_button,self.quality_button,self.fit_button,self.flat_button,self.tiled_button,self.protected_button,self.browser_button)):
             w.grid(row=i//4,column=i%4,sticky="ew",padx=4,pady=3)
         for i in range(4):
             actions.columnconfigure(i,weight=1)
@@ -149,7 +150,7 @@ class OCRDialog:
         busy = self.future is not None
         ready = self.review is not None and any(r["approved"] for r in self.review["text_elements"])
         selected = self.review is not None and bool(self.tree.selection())
-        for w in (self.detect_button,self.tiled_button,self.ai_button,self.settings_button,self.probe_button,*self.options):
+        for w in (self.detect_button,self.tiled_button,self.ai_button,self.browser_button,self.settings_button,self.probe_button,*self.options):
             w.configure(state="disabled" if busy else "normal")
         self.manual_button.configure(state="normal" if self.review is not None and not busy else "disabled")
         self.preview_button.configure(state="normal" if ready and not busy else "disabled")
@@ -234,11 +235,17 @@ class OCRDialog:
         return choice
 
     def configure_ai(self,mode=None):
-        from .ai_profiles import Profile,save_profiles
+        from .ai_profiles import Profile,save_profiles,provider_presets
         mode=mode or self.choose_ai_mode()
         if not mode:
             return None
         old=self.ai_profiles[mode]
+        presets=provider_presets(mode)
+        choices=list(presets)
+        choice=simpledialog.askinteger("AI 服务选择","0. 保留当前地址及模型\n"+"\n".join(f"{i+1}. {name}" for i,name in enumerate(choices)),
+                                       initialvalue=0,minvalue=0,maxvalue=len(choices),parent=self.window)
+        if choice is None:return None
+        if choice:old=presets[choices[choice-1]]
         base=simpledialog.askstring("AI 接口","可信服务商 API Base URL（不含密钥）：",
                                     initialvalue=old.base_url,parent=self.window)
         if not base:
@@ -299,6 +306,43 @@ class OCRDialog:
             self.status.set("接口响应格式有效；"+detail+"。不代表科研图复刻精度通过。")
         self.status.set("正在验证指定模型；只发送合成测试图。")
         self.work_on(lambda:probe(profile,mode,key,consent=True),ready)
+
+    def browser_assist(self):
+        if self.future is not None:return
+        from .browser_assist import create_task,prompt,import_reply
+        import webbrowser
+        try:task=create_task(self.source)
+        except Exception as exc:self.status.set(str(exc));return
+        dialog=tk.Toplevel(self.window);dialog.title("ChatGPT 网页辅助 · 无需 API Key");dialog.transient(self.window)
+        previous=self.window.grab_current()
+        pane=ttk.Frame(dialog,padding=10);pane.pack(fill="both",expand=True)
+        ttk.Label(pane,text="1. 复制任务指令，打开 ChatGPT。2. 自行选择并上传同一张有权限的原图。3. 将返回的纯 JSON 粘贴到下方。不会自动上传、读取浏览器账号或执行模型返回代码。",wraplength=620).pack(anchor="w")
+        instruction=prompt(task)
+        text=tk.Text(pane,height=9,width=76,wrap="word")
+        text.insert("1.0",instruction);text.configure(state="disabled");text.pack(fill="both",expand=True,pady=5)
+        bar=ttk.Frame(pane);bar.pack(fill="x")
+        def copy():
+            dialog.clipboard_clear();dialog.clipboard_append(instruction)
+            notice.set("已复制指令；请在网页手动附加原图。")
+        ttk.Button(bar,text="复制任务指令",command=copy).pack(side="left",padx=3)
+        ttk.Button(bar,text="打开 ChatGPT 网页",command=lambda:webbrowser.open("https://chatgpt.com/")).pack(side="left",padx=3)
+        ttk.Label(pane,text="粘贴模型返回的 JSON（不要 Markdown 代码围栏）").pack(anchor="w",pady=4)
+        reply=tk.Text(pane,height=10,width=76,wrap="word");reply.pack(fill="both",expand=True)
+        notice=tk.StringVar(dialog,"所有导入标签默认未批准，坐标与内容必须核对。")
+        ttk.Label(pane,textvariable=notice,wraplength=620).pack(anchor="w",pady=4)
+        def close():
+            dialog.destroy()
+            if previous is not None and previous.winfo_exists():previous.grab_set()
+        def apply():
+            try:document=import_reply(self.source,task,reply.get("1.0","end-1c"))
+            except Exception as exc:notice.set("导入失败："+str(exc));return
+            if self.review is not None and not messagebox.askyesno("替换清单","替换当前校对清单？未保存校对将丢失。",parent=dialog):return
+            close()
+            self.review=None;self.drafts.clear();self.selected_key=None
+            self.tree.delete(*self.tree.get_children())
+            self.invalidate();self.show_review(document);self.refresh()
+        ttk.Button(pane,text="导入待审核文字",command=apply).pack(pady=6)
+        dialog.protocol("WM_DELETE_WINDOW",close);dialog.grab_set()
 
     def detect_ai(self):
         if self.future is not None:

@@ -105,3 +105,13 @@ def probe(profile,mode,key,*,consent=False):
     result=request_edit(config,key,image,mask)
     return {"mode":mode,"response_valid":True,"same_canvas":result.size==size,
             "scientific_fidelity_verified":False}
+
+
+def provider_presets(mode):
+    """Public endpoint defaults, never assume a model supports image editing."""
+    if mode not in MODES:raise ValueError("Unknown capability")
+    rows={"OpenAI API":Profile(DEFAULT_URL,""),
+          "OpenAI compatible / 自定义":Profile(DEFAULT_URL,""),
+          "本机 OpenAI 兼容服务":Profile("http://127.0.0.1:11434/v1","")}
+    if mode=="vision":rows["DeepSeek API"]=Profile("https://api.deepseek.com","deepseek-flash")
+    return rows
