@@ -16,16 +16,19 @@ from PIL import Image
 
 from .engine import PRESETS
 from .cell_engine import ENGINES
+from .codex_skill import ENGINE as CODEX_ENGINE
 
 
 class TraceJob:
     """Run the actual CLI in an isolated process; nothing is exported implicitly."""
 
     def __init__(self, source: Path, quality: str, *, engine="free-svg",
-                 cell_checkout=None, cell_python=None):
-        if engine not in ENGINES:
+                 cell_checkout=None, cell_python=None, codex_options=None, codex_consent=False):
+        if engine not in (*ENGINES,CODEX_ENGINE):
             raise ValueError("Unknown tracing engine.")
-        if engine != "free-svg" and (not cell_checkout or not cell_python):
+        if engine == CODEX_ENGINE and (not codex_options or not codex_consent):
+            raise ValueError("Configure Codex and explicitly authorize this image first.")
+        if engine in ENGINES[1:] and (not cell_checkout or not cell_python):
             raise ValueError("Configure cell-su7free first.")
         self.engine = engine
         if quality not in PRESETS:
@@ -42,15 +45,23 @@ class TraceJob:
         python = Path(sys.executable)
         if os.name == "nt" and python.name.lower() == "pythonw.exe":
             python = python.with_name("python.exe")
-        flags = ["--engine", engine]
-        if engine != "free-svg":
-            flags.extend(["--cell-checkout", str(cell_checkout), "--cell-python", str(cell_python)])
+        if engine == CODEX_ENGINE:
+            binary,checkout,home,free_python=codex_options
+            command=[str(python),"-X","utf8","-m","vectorstudio.codex_skill","reconstruct",
+                     str(self.source),str(self._output),"--input-kind","diagram",
+                     "--codex",str(binary),"--free-checkout",str(checkout),
+                     "--free-home",str(home),"--free-python",str(free_python),"--allow-codex-upload"]
+        else:
+            flags = ["--engine", engine]
+            if engine != "free-svg":
+                flags.extend(["--cell-checkout", str(cell_checkout), "--cell-python", str(cell_python)])
+            command=[str(python),"-X","utf8","-m","vectorstudio","trace",
+                     str(self.source),str(self._output),"--quality",quality,
+                     "--input-kind","diagram",*flags]
         try:
             with self._stdout.open("wb") as out, self._stderr.open("wb") as err:
                 self._process = subprocess.Popen(
-                    [str(python), "-X", "utf8", "-m", "vectorstudio", "trace",
-                     str(self.source), str(self._output), "--quality", quality,
-                     "--input-kind", "diagram", *flags],
+                    command,
                     stdout=out, stderr=err, stdin=subprocess.DEVNULL,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                     start_new_session=(os.name != "nt"),

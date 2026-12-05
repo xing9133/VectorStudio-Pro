@@ -76,3 +76,7 @@ V2.3 exact-head Linux/Windows CI passed (47517534958); Linux exercised actual Ra
 ## V2.4b masked image-edit candidate
 
 Added opt-in masked image edit to reviewed OCR preview and CLI. Local mask is intersected with approved polygons; original pixels outside mask are protected by explicit compositing and invariant check. Tests use real HTTP transport against a synthetic local service. Live provider capability, scientific accuracy and Codex remain unaccepted. Exact-head CI pending.
+
+## V2.4c Codex bridge candidate
+
+Added explicit desktop and CLI launcher for pinned Free-Svg skill via installed Codex CLI. Guarded execution, per-image consent, runtime readiness check and actual SVG output validation. Contract tests added; no live account/model call or verified skill invocation. V2.4a CI passed (47520319364); V2.4b and c exact-head acceptance pending.

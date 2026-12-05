@@ -12,6 +12,7 @@ from .desktop_job import TraceJob
 from .engine import PRESETS, read_diagram
 from .labels import _digest
 from .cell_engine import ENGINES
+from .codex_skill import ENGINE as CODEX_ENGINE
 
 
 class Desktop:
@@ -31,10 +32,11 @@ class Desktop:
         self.engine_choice = tk.StringVar(root, value="free-svg")
         self.cell_checkout = os.environ.get("VECTORSTUDIO_CELL_CHECKOUT")
         self.cell_python = os.environ.get("VECTORSTUDIO_CELL_PYTHON")
+        self.codex_options = None
         self.diagram_confirmed = tk.BooleanVar(root)
-        self.status = tk.StringVar(root, value="选择 PNG 或 JPG 图示开始。所有处理均在本机。")
+        self.status = tk.StringVar(root, value="选择 PNG 或 JPG 图示开始。默认离线；AI 仅在明确授权时发送。")
         self.source_label = tk.StringVar(root, value="尚未导入")
-        root.title("VectorStudio Pro | 离线矢量图重建")
+        root.title("VectorStudio Pro | 科研图形重建")
         root.geometry("1080x680")
         root.minsize(800, 480)
         root.columnconfigure(0, weight=1)
@@ -73,10 +75,10 @@ class Desktop:
         self.pptx_button = ttk.Button(details, text="导出 PPTX…", command=self.open_pptx, state="disabled")
         self.pptx_button.pack(side="right", padx=6)
         self.engine_picker = ttk.Combobox(details, textvariable=self.engine_choice,
-                                          values=ENGINES, state="readonly", width=16)
+                                          values=(*ENGINES,CODEX_ENGINE), state="readonly", width=16)
         self.engine_picker.pack(side="left", padx=5)
         self.engine_picker.bind("<<ComboboxSelected>>", self.engine_changed)
-        self.engine_config = ttk.Button(details, text="引擎设置", command=self.configure_cell)
+        self.engine_config = ttk.Button(details, text="引擎设置", command=self.configure_engine)
         self.engine_config.pack(side="left", padx=3)
 
         body = ttk.Frame(root, padding=(16, 6))
@@ -100,7 +102,8 @@ class Desktop:
             self.start_button.configure(state="disabled")
 
         eligible = (self.source and self.source.suffix.lower() == ".png"
-                    and self.diagram_confirmed.get() and self.timer is None)
+                    and self.diagram_confirmed.get() and self.timer is None
+                    and self.engine_choice.get()!=CODEX_ENGINE)
         self.ocr_button.configure(state="normal" if eligible else "disabled")
         region_eligible = self.source and self.diagram_confirmed.get() and self.timer is None
         self.region_ocr_button.configure(state="normal" if region_eligible else "disabled")
@@ -111,6 +114,31 @@ class Desktop:
             self.preset.configure(state="disabled")
         else:
             self.preset.configure(state="readonly")
+        self.enable_start()
+
+    def configure_engine(self):
+        if self.engine_choice.get()==CODEX_ENGINE:
+            return self.configure_codex()
+        return self.configure_cell()
+
+    def configure_codex(self):
+        binary=filedialog.askopenfilename(parent=self.root,title="选择本机 Codex 原生可执行文件")
+        if not binary:
+            return False
+        checkout=filedialog.askdirectory(parent=self.root,title="选择固定版本 Free-Svg 仓库")
+        if not checkout:
+            return False
+        home=filedialog.askdirectory(parent=self.root,title="选择已准备的 Free-Svg 运行目录")
+        if not home:
+            return False
+        rel=Path("Scripts/python.exe") if os.name=="nt" else Path("bin/python")
+        python=Path(home)/"venvs/free-svg"/rel
+        if not python.is_file():
+            messagebox.showerror("运行环境未准备","找不到 Free-Svg 的 Python。请先完成依赖安装。",parent=self.root)
+            return False
+        self.codex_options=(binary,checkout,home,python)
+        self.status.set("Codex 已选择；实际启动时核验 CLI、固定版本和运行环境。")
+        return True
 
     def configure_cell(self):
         checkout = filedialog.askdirectory(parent=self.root, title="选择固定版本的 cell-su7free 仓库")
@@ -125,7 +153,8 @@ class Desktop:
 
     def open_ocr(self):
         if (not self.source or self.source.suffix.lower() != ".png"
-                or not self.diagram_confirmed.get() or self.timer is not None):
+                or not self.diagram_confirmed.get() or self.timer is not None
+                or self.engine_choice.get()==CODEX_ENGINE):
             return
         from .ocr_dialog import OCRDialog
         engine = self.engine_choice.get()
@@ -205,7 +234,17 @@ class Desktop:
         if not self.source or not self.diagram_confirmed.get() or self.timer is not None:
             return
         engine = self.engine_choice.get()
-        if engine != "free-svg" and not (self.cell_checkout and self.cell_python):
+        codex_consent=False
+        if engine==CODEX_ENGINE:
+            if not self.codex_options and not self.configure_codex():
+                return
+            codex_consent=messagebox.askyesno("授权 Codex 本次转换",
+                "将使用已登录的 Codex 账户处理当前图片，可能消耗额度。\n"
+                "仅限有权限的非敏感示意图；不会启用付费小描或绕过沙箱。\n"
+                "是否明确授权发送本图？",parent=self.root)
+            if not codex_consent:
+                return
+        elif engine != "free-svg" and not (self.cell_checkout and self.cell_python):
             if not self.configure_cell():
                 return
         if self.job:
@@ -218,7 +257,8 @@ class Desktop:
         try:
             self.job = TraceJob(self.source, self.quality.get() if engine == "free-svg" else "style",
                                 engine=engine, cell_checkout=self.cell_checkout,
-                                cell_python=self.cell_python)
+                                cell_python=self.cell_python,codex_options=self.codex_options,
+                                codex_consent=codex_consent)
         except (OSError, ValueError) as exc:
             messagebox.showerror("无法启动", str(exc), parent=self.root)
             return
@@ -232,7 +272,7 @@ class Desktop:
         self.cancel_button.configure(state="normal")
         self.ocr_button.configure(state="disabled")
         self.region_ocr_button.configure(state="disabled")
-        self.status.set(f"正在本机描摹（{engine}），可取消。")
+        self.status.set(f"正在处理（{engine}），可取消。")
         self.timer = self.root.after(60, self.poll)
 
     def poll(self):
