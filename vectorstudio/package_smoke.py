@@ -4,6 +4,32 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from PIL import Image,ImageDraw
 
+def smoke_web():
+    import threading
+    import base64
+    import io
+    from urllib.request import Request,urlopen
+    from .local_web import LocalServer
+    from xml.etree import ElementTree as ET
+    with LocalServer() as server:
+        thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+        try:
+            with urlopen(server.origin+"/",timeout=10) as response:
+                if b"VectorStudio Pro" not in response.read():raise RuntimeError("Missing local web page")
+            image=Image.new("RGB",(180,120),"white")
+            ImageDraw.Draw(image).rectangle((20,20,140,90),fill="#6699bb")
+            buf=io.BytesIO();image.save(buf,format="PNG")
+            req=Request(server.origin+"/convert",data=buf.getvalue(),headers={
+                "Origin":server.origin,"X-VS-Token":server.token,"X-VS-Engine":"free-svg",
+                "X-VS-Quality":"style","X-VS-Diagram":"yes","Content-Type":"application/octet-stream"})
+            with urlopen(req,timeout=150) as response:result=json.load(response)
+            if result["audit"]["raster_node_count"]!=0 or result["metrics"]["full_resolution_size"]!=[180,120]:
+                raise RuntimeError("Packaged web conversion failed")
+            if ET.fromstring(base64.b64decode(result["svg"])).tag!="{http://www.w3.org/2000/svg}svg":
+                raise RuntimeError("Invalid packaged web SVG")
+            return result["metrics"]
+        finally:server.shutdown();thread.join(timeout=10)
+
 def run():
     import tkinter as tk
     from .desktop import Desktop
@@ -37,7 +63,8 @@ def run():
             if reloaded.preview().tobytes()!=doc.preview().tobytes():
                 raise RuntimeError("Project render changed")
             if report["audit"]["raster_node_count"]!=0:raise RuntimeError("Unexpected embedded raster")
-            print(json.dumps({"package_smoke":"PASS","tk":True,"worker":True,"project_roundtrip":True,
+            web_metrics=smoke_web()
+            print(json.dumps({"package_smoke":"PASS","tk":True,"worker":True,"project_roundtrip":True,"localhost_http":True,"web_metrics":web_metrics,
                  "metrics":full_resolution_metrics(image,preview),"audit":report["audit"]},ensure_ascii=True))
         finally:
             if job:job.close()

@@ -234,3 +234,5 @@ Added frozen-worker routing, explicit entry point, packaged Tk+trace+resvg+conne
 ## V2.8b localhost web conversion preview
 
 Added loopback-only browser conversion page, pinned optional Cell configuration, request/session and diagram guards, native-resolution SSIM, actual SVG download and HTTP integration test. Browser editor and packaged GUI route not yet verified. Latest CI pending; no external upload, public release or high-resolution private input included.
+
+Initial packaged EXE 45504e7 built but smoke failed on missing scipy._external.array_api_compat.numpy.fft (47582292640). Explicitly collect dynamic scipy._external/scipy._lib and skimage package data/submodules. Extend packaged smoke to actual localhost HTTP conversion as well. Retry pending; do not publish an untested EXE.
