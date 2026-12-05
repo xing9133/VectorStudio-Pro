@@ -1,0 +1,32 @@
+# Stage 1 test report
+
+Run date: 2026-12-05, Linux x86-64, Python 3.12.16, direct and transitive runtime versions in `requirements-stage1.lock`. Benchmark timing uses one OpenBLAS/OMP thread and is illustrative, not a hardware guarantee.
+
+## Upstream audit and tests
+
+- Free-Svg pinned to `a4902ec2a2150330458008d68d925b36364679fd`; no checkout or origin changed.
+- Original test suite: 31 discovered, 27 passed, 4 skipped for Windows/PowerShell. Includes upstream OCR and DrawingML automation, not a claim that VectorStudio implements those.
+- Upstream is a script pipeline: `free-svg.py` traces geometry; `run_from_image.py` orchestrates tracing, optional OCR and exporter subprocesses; `prepare_ocr.py` handles separate text workflow; `draw_ppt_ooxml.py` writes native freeforms and text; Illustrator live scripts need the applicable desktop app. The current package imports the geometry core only.
+- Original wrapper vs installed standalone tracer on upstream's public 600 × 400 self-test image: 31 editable geometry elements, zero raster nodes. Byte-identical PNG renders for the two SVGs using resvg. The fixture was not copied to the independent repository.
+
+## Own tests
+- Clean virtual environment: built and installed the wheel, passed pip check and 7/7 tests, then converted an actual PNG through the installed console entry point. Wheel inspection confirmed both license and acknowledgment files.
+
+- Run `python -m unittest discover -s tests -v` from source after package installation. Cases cover the actual tracing API/entry point, no-clobber, corrupt/unsupported input, source hash and safe workflow, plus a Python socket audit guard. The operating system rejected ptrace, so no OS syscall audit is claimed.
+- Run `python -m benchmarks.run --out results`. Re-render each SVG using resvg at the same canvas size. Compare RGB on white using mean absolute channel error (MAE, 0–255); also record pixels with maximum per-channel error above 32, editable SVG node count, byte count and elapsed seconds.
+- The table below records the initial run; three original geometric fixtures × two presets, all accepted by strict SVG audit with zero raster nodes.
+
+| Case | Preset | MAE | >32 pixel % | Editable nodes | Seconds |
+|---|---|---:|---:|---:|---:|
+| Flowchart PNG | style | 0.714 | 0.832 | 23 | 0.529 |
+| Flowchart PNG | fidelity | 0.714 | 0.832 | 23 | 0.185 |
+| Holes/strokes PNG | style | 0.359 | 0.662 | 3 | 0.125 |
+| Holes/strokes PNG | fidelity | 0.232 | 0.420 | 436 | 0.175 |
+| Flowchart JPEG | style | 1.607 | 1.034 | 23 | 2.686 |
+| Flowchart JPEG | fidelity | 1.183 | 0.564 | 92 | 1.893 |
+
+Smaller error does not guarantee better editability. For holes/strokes, fidelity added 433 nodes to slightly reduce MAE, so style remains the default. No broad fidelity claim from these small fixtures: no complex real-work diagram corpus, color-profile validation or human editability review yet. OCR text accuracy, Windows, PowerPoint and Illustrator acceptance are unverified for the independent product.
+
+## GitHub CI: first run
+
+[Run 47481784389](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47481784389) on `faa8d72`: Ubuntu install, tests and benchmark passed. Windows installed successfully and passed six engine/CLI tests, but the offline guard incorrectly blocked `socket.gethostname` (local hostname retrieval). Windows benchmark was skipped by CI after that failure. The guard now permits only this local lookup, still rejects other socket audit events, and explicitly checks that Python socket creation is rejected. This is Python audit coverage, not native network monitoring. The corrected-head CI result is pending.

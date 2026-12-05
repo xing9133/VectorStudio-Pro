@@ -1,0 +1,15 @@
+# Runtime versions installed and tested on Linux x86_64 / Python 3.12.
+# Constraints only; not a hashed or Windows wheel manifest.
+fonttools==4.68.0
+ImageIO==2.38.2
+lazy-loader==0.6
+networkx==3.7
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+packaging==26.4
+pillow==13.0.0
+resvg_py==0.5.0
+scikit-image==0.26.0
+scipy==1.18.1
+skia-pathops==0.9.2
+tifffile==2026.11.26
