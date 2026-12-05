@@ -180,3 +180,5 @@ AI candidate GUI exact-head standard CI passed (47534005125). Real prior region 
 ## V2.7 Pro 4d polygon lasso candidate
 
 Independent local CairoSVG experiment on the supplied regional SCI SVG with a manually outlined blue mitochondrion (excluding red ROS and nearby arrow) found 20 intersecting paths, 2 fully contained and 6 >=80% but not fully contained. This demonstrates cross-boundary structure remains unresolved. Added read-only native alpha coverage, click polygon and review UI with explicit selection; tests and real figure regression pending. No automatic semantic object membership.
+
+Curve CI 47534594620 rejected the transparent synthetic success fixture at the intentional max-channel render gate. Kept the production limits unchanged; use a white-background smooth contour and 0.1 tolerance for the successful path test, add explicit rejection/rollback test. Exact-head rerun pending.

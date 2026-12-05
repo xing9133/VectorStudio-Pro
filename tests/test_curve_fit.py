@@ -3,6 +3,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
 import unittest
+from unittest.mock import patch
+from PIL import Image
 import numpy as np
 from vectorstudio.curve_fit import fit_span,fit_ring,fit
 from vectorstudio.svg_document import SVGDocument,xml
@@ -20,9 +22,9 @@ class CurveTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             p=Path(tmp)/"a.svg"
             data="M "+" L ".join(f"{x:.6f} {y:.6f}" for x,y in points)+" Z"
-            svg=f'<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400"><path id="p" d="{data}" fill="#224466"/><path id="tiny" fill="#000000" d="M 10 10 L 11 10 L 11 11 L 10 11 Z"/></svg>'
+            svg=f'<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400"><rect width="400" height="400" fill="#ffffff"/><path id="p" d="{data}" fill="#224466"/><path id="tiny" fill="#000000" d="M 10 10 L 11 10 L 11 11 L 10 11 Z"/></svg>'
             p.write_text(svg);doc=SVGDocument(p);before=xml(doc.root)
-            report=doc.fit_curves(["p"])
+            report=doc.fit_curves(["p"],tolerance=.1)
             self.assertGreater(report["cubic_segments"],0)
             self.assertLessEqual(report["rgba_mae"],.15)
             self.assertIn("C ",doc.nodes["p"].get("d"))
@@ -31,6 +33,20 @@ class CurveTests(unittest.TestCase):
             doc.undo();self.assertEqual(xml(doc.root),before)
             doc.lock("p")
             with self.assertRaises(ValueError):doc.fit_curves(["p"])
+
+    def test_error_gate_rolls_back_without_weakening_limit(self):
+        with TemporaryDirectory() as tmp:
+            p=Path(tmp)/"a.svg"
+            p.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect id="p" width="100" height="100" fill="#ffffff"/></svg>')
+            doc=SVGDocument(p);before=xml(doc.root)
+            # Simulate a future approximation that changes the actual document.
+            def bad(root,**kwargs):
+                root.find("{http://www.w3.org/2000/svg}rect").set("fill","#000000")
+                return {}
+            with patch("vectorstudio.curve_fit.fit",side_effect=bad):
+                with self.assertRaisesRegex(ValueError,"exceeds visual error budget"):
+                    doc.fit_curves(["p"])
+            self.assertEqual(xml(doc.root),before)
 
     def test_sharp_corner_not_fitted_as_single_span(self):
         pts=[(i,0) for i in range(10)]+[(9,i) for i in range(1,10)]
