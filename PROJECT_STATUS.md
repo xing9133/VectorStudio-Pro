@@ -68,3 +68,7 @@ Added opt-in pinned cell-su7free Precision and Contour into the actual CLI and s
 ## V2.3 combined OCR implementation candidate
 
 The selected geometry backend now participates in the reviewed RapidOCR pipeline, and manually missed labels can be added as unapproved source-coordinate boxes and fitted from actual ink. Prior V2.1 exact-head CI passed (47516884911), V2.2 exact-head CI passed (47517177805), including actual Linux cell-su7free CLI/process/GUI. The new combined OCR run must be separately verified. No new online AI, Windows native runtime, Office or production-quality scientific fidelity accepted.
+
+## V2.4a AI vision candidate
+
+V2.3 exact-head Linux/Windows CI passed (47517534958); Linux exercised actual RapidOCR and Cell Precision combined reconstruction. Added explicit opt-in OpenAI-compatible vision OCR suggestions and GUI entry; source-bound and unapproved review records use existing local reconstruction. Loopback HTTP tests added; CI pending. Live provider, AI image edit, Codex Skill, professional service and Windows desktop remain unverified.

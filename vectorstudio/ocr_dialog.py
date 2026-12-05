@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
 import tkinter as tk
-from tkinter import filedialog, simpledialog, ttk
+from tkinter import filedialog, simpledialog, messagebox, ttk
 
 from PIL import Image, ImageTk
 
@@ -56,11 +56,12 @@ class OCRDialog:
         actions = ttk.Frame(root, padding=(12, 0))
         actions.grid(row=1, column=0, sticky="ew")
         self.detect_button = ttk.Button(actions,text="1. 离线识别",command=self.detect)
+        self.ai_button = ttk.Button(actions,text="AI 识别…",command=self.detect_ai)
         self.preview_button = ttk.Button(actions,text="2. 预览回填",command=self.preview)
         self.save_button = ttk.Button(actions,text="3. 保存 SVG",command=self.save)
         self.pptx_button = ttk.Button(actions,text="导出 PPTX…",command=self.open_pptx)
         self.manual_button = ttk.Button(actions,text="补录漏识文字…",command=self.add_manual)
-        for w in (self.detect_button,self.manual_button,self.preview_button,self.save_button,self.pptx_button):
+        for w in (self.detect_button,self.ai_button,self.manual_button,self.preview_button,self.save_button,self.pptx_button):
             w.pack(side="left",padx=4,pady=4)
 
         body = ttk.Panedwindow(root,orient="horizontal")
@@ -109,7 +110,7 @@ class OCRDialog:
         busy = self.future is not None
         ready = self.review is not None and any(r["approved"] for r in self.review["text_elements"])
         selected = self.review is not None and bool(self.tree.selection())
-        for w in (self.detect_button,*self.options):
+        for w in (self.detect_button,self.ai_button,*self.options):
             w.configure(state="disabled" if busy else "normal")
         self.manual_button.configure(state="normal" if self.review is not None and not busy else "disabled")
         self.preview_button.configure(state="normal" if ready and not busy else "disabled")
@@ -169,6 +170,49 @@ class OCRDialog:
                 return ocr._json(path)
         self.status.set("正在离线识别。识别期间可查看原图，不会保存任何输出。")
         self.work_on(run,self.show_review)
+
+    def detect_ai(self):
+        if self.future is not None:
+            return
+        from .ai_vision import DEFAULT_URL, VisionConfig, suggest
+        base=simpledialog.askstring("AI 视觉接口","可信 OpenAI 兼容 API Base URL：",
+                                    initialvalue=DEFAULT_URL,parent=self.window)
+        if not base:
+            return
+        model=simpledialog.askstring("AI 视觉模型","输入服务商实际支持的视觉模型 ID：",parent=self.window)
+        if not model:
+            return
+        config=VisionConfig(base,model)
+        try:
+            config.endpoint("/chat/completions")
+        except ValueError as exc:
+            self.status.set(str(exc))
+            return
+        if not messagebox.askyesno("确认发送图片",
+                "将向 "+base+" 发送当前示意图，可能产生费用。\n"
+                "仅限有权限的非敏感图片；不可上传患者信息或未授权科研图。\n"
+                "成功后将替换当前识别清单。是否明确授权本次发送？",parent=self.window):
+            return
+        key=os.environ.get("VECTORSTUDIO_AI_KEY") or simpledialog.askstring(
+            "API 密钥","密钥仅用于本次请求，不保存：",show="*",parent=self.window)
+        if not key:
+            return
+        folder,source=self.folder,self.source
+        def run():
+            with TemporaryDirectory(dir=folder) as temp:
+                path=Path(temp)/"ai-review.json"
+                suggest(source,path,config,key,consent=True)
+                return ocr._json(path)
+        def ready(document):
+            self.review=None
+            self.drafts.clear()
+            self.selected_key=None
+            self.tree.delete(*self.tree.get_children())
+            self.invalidate()
+            self.show_review(document)
+            self.status.set("AI 候选已返回（未批准）。必须核对每条文字及范围后才可去字回填。")
+        self.status.set("正在发送已授权示意图，等待 AI 文字候选。")
+        self.work_on(run,ready)
 
     def show_review(self, document):
         self.review=document
