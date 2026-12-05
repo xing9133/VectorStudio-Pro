@@ -29,4 +29,7 @@ Smaller error does not guarantee better editability. For holes/strokes, fidelity
 
 ## GitHub CI: first run
 
-[Run 47481784389](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47481784389) on `faa8d72`: Ubuntu install, tests and benchmark passed. Windows installed successfully and passed six engine/CLI tests, but the offline guard incorrectly blocked `socket.gethostname` (local hostname retrieval). Windows benchmark was skipped by CI after that failure. The guard now permits only this local lookup, still rejects other socket audit events, and explicitly checks that Python socket creation is rejected. This is Python audit coverage, not native network monitoring. The corrected-head CI result is pending.
+[Run 47481784389](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47481784389) on `faa8d72`: Ubuntu install, tests and benchmark passed. Windows installed successfully and passed six engine/CLI tests, but the offline guard incorrectly blocked `socket.gethostname` (local hostname retrieval). Windows benchmark was skipped by CI after that failure. The guard now permits only this local lookup, still rejects other socket audit events, and explicitly checks that Python socket creation is rejected. This is Python audit coverage, not native network monitoring. 
+## Stage 1 acceptance
+
+[Run 47482534997](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47482534997) passed on exact PR head `fbe232c` on both GitHub-hosted Ubuntu and Windows. Each job passed installation, dependency validation, all seven tests, benchmark execution and metric artifact upload. PR #1 was merged as `68e7723`. Windows runner validation is for the Python engine, not an EXE or a physical Windows 10/11 desktop.
