@@ -111,3 +111,39 @@ def pdf(source,output,inkscape=None):
         if sha256(source.read_bytes()).digest()!=before:raise ValueError("Source changed")
         os.link(result,output)
     return {**facts,"output":str(output),"format":"vector-pdf","human_review_required":True}
+
+
+def main(argv=None):
+    import argparse
+    import json
+    import sys
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("source",type=Path)
+    p.add_argument("output",type=Path)
+    p.add_argument("--format",required=True,choices=["illustrator-svg","pdf","standard-pptx","complex-pptx","native-ai"])
+    p.add_argument("--input-kind",choices=["diagram"],required=True)
+    p.add_argument("--inkscape",type=Path)
+    p.add_argument("--cell-checkout",type=Path)
+    p.add_argument("--cell-python",type=Path)
+    args=p.parse_args(argv)
+    try:
+        if args.format=="illustrator-svg":result=illustrator_svg(args.source,args.output)
+        elif args.format=="pdf":result=pdf(args.source,args.output,args.inkscape)
+        elif args.format=="standard-pptx":
+            from .pptx_standard import export
+            result=export(args.source,args.output)
+        elif args.format=="native-ai":
+            from .illustrator_native import export
+            result=export(args.source,args.output)
+        else:
+            from .pptx_export import export,LocalOOXML
+            if not args.cell_checkout or not args.cell_python:raise ValueError("Provide the prepared cell_su7 runtime")
+            result=export(args.source,args.output,LocalOOXML(args.cell_checkout,args.cell_python))
+    except Exception as exc:
+        print(f"Export refused: {exc}",file=sys.stderr)
+        return 1
+    print(json.dumps(result,ensure_ascii=False))
+    return 0
+
+if __name__=="__main__":
+    raise SystemExit(main())

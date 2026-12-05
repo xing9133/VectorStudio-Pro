@@ -73,7 +73,7 @@ class OCRDialog:
         self.professional_button = ttk.Button(actions,text="小描专业重建…",command=self.preview_professional)
         self.save_button = ttk.Button(actions,text="3. 保存 SVG",command=self.save)
         self.editor_button = ttk.Button(actions,text="矢量编辑…",command=self.open_editor)
-        self.pptx_button = ttk.Button(actions,text="导出 PPTX…",command=self.open_pptx)
+        self.pptx_button = ttk.Button(actions,text="专业导出…",command=self.open_pptx)
         self.manual_button = ttk.Button(actions,text="补录漏识文字…",command=self.add_manual)
         # Two toolbar rows keep buttons visible on compact Windows displays.
         for i,w in enumerate((self.detect_button,self.ai_button,self.manual_button,self.preview_button,self.ai_edit_button,self.professional_button,self.save_button,self.editor_button,self.pptx_button)):

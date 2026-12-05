@@ -77,7 +77,7 @@ class Desktop:
         self.region_ocr_button = ttk.Button(details, text="框选 OCR（文字层）",
                                             command=self.open_region_ocr, state="disabled")
         self.region_ocr_button.pack(side="right", padx=4)
-        self.pptx_button = ttk.Button(details, text="导出 PPTX…", command=self.open_pptx, state="disabled")
+        self.pptx_button = ttk.Button(details, text="专业导出…", command=self.open_pptx, state="disabled")
         self.pptx_button.pack(side="right", padx=6)
         self.engine_picker = ttk.Combobox(details, textvariable=self.engine_choice,
                                           values=(*ENGINES,CODEX_ENGINE), state="readonly", width=16)

@@ -63,7 +63,7 @@ class EditorDialog:
         ttk.Button(tools,text="清除选区",command=self.clear_region).pack(side="left",padx=3)
         self.region_info=tk.StringVar(w,"在左侧原图拖动框选区域")
         ttk.Label(tools,textvariable=self.region_info).pack(side="left",padx=6)
-        ttk.Button(nav,text="导出 PPTX…",command=self.export_pptx).pack(side="right",padx=3)
+        ttk.Button(nav,text="专业导出…",command=self.export_pptx).pack(side="right",padx=3)
         panes=ttk.Panedwindow(w,orient="horizontal");panes.pack(fill="both",expand=True,padx=6)
         self.views=[]
         for title in ("原图（只读）","真实 SVG 编辑预览"):

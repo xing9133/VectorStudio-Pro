@@ -34,7 +34,7 @@ class PPTXDialog:
         self.checkout = tk.StringVar(root, os.environ.get("VECTORSTUDIO_CELL_CHECKOUT",""))
         self.python = tk.StringVar(root, os.environ.get("VECTORSTUDIO_CELL_PYTHON",""))
         self.mode = tk.StringVar(root,"complex")
-        self.status = tk.StringVar(root, "使用已安装的 cell_su7 本地后端。生成一张新幻灯片，不下载组件、不覆盖文件。")
+        self.status = tk.StringVar(root, "选择导出格式；不下载组件、不覆盖文件。complex 需要 cell_su7；PDF 需要 Inkscape；AI 需要 Illustrator。")
         self.controls = []
         for i,(label,variable,choose) in enumerate((
                 ("cell_su7 源码目录",self.checkout,filedialog.askdirectory),
@@ -53,7 +53,8 @@ class PPTXDialog:
         ttk.Label(root,textvariable=self.status,wraplength=535,padding=8,
                   justify="left").grid(row=3,column=0,columnspan=3,sticky="ew")
         ttk.Label(root,text="导出模式").grid(row=4,column=0,sticky="w",padx=8,pady=4)
-        mode=ttk.Combobox(root,textvariable=self.mode,values=("complex","standard","illustrator-svg","pdf"),state="readonly")
+        formats=("complex","standard","illustrator-svg","pdf","native-ai") if os.name=="nt" else ("complex","standard","illustrator-svg","pdf")
+        mode=ttk.Combobox(root,textvariable=self.mode,values=formats,state="readonly")
         mode.grid(row=4,column=1,sticky="ew",pady=4)
         self.controls.append(mode)
         self.inkscape=tk.StringVar(root,os.environ.get("VECTORSTUDIO_INKSCAPE",""))
@@ -78,7 +79,8 @@ class PPTXDialog:
             self.status.set("请选择已安装的源码目录与后端 Python 程序。不会自动安装。")
             return
         suffix,label={"complex":(".pptx","原生 PowerPoint"),"standard":(".pptx","原生 PowerPoint"),
-                      "illustrator-svg":(".svg","Illustrator 兼容 SVG"),"pdf":(".pdf","矢量 PDF")}[mode]
+                      "illustrator-svg":(".svg","Illustrator 兼容 SVG"),"pdf":(".pdf","矢量 PDF"),
+                      "native-ai":(".ai","Illustrator 原生 AI")}[mode]
         inkscape=self.inkscape.get().strip()
         name=filedialog.asksaveasfilename(parent=self.window,defaultextension=suffix,
                     initialfile=self.stem+suffix,filetypes=[(label,"*"+suffix)],
@@ -92,6 +94,9 @@ class PPTXDialog:
 
         svg=self.svg
         def run():
+            if mode=="native-ai":
+                from .illustrator_native import export
+                return export(svg,output)
             if mode=="illustrator-svg":
                 from .vector_export import illustrator_svg
                 return illustrator_svg(svg,output)
@@ -122,6 +127,8 @@ class PPTXDialog:
             if "native_objects" in r:
                 self.status.set(f"已保存 {Path(r['output']).name}：{r['native_objects']} 个原生对象，"
                                 f"其中 {r['editable_text_boxes']} 个可编辑文字框。")
+            elif r.get("format")=="native-ai":
+                self.status.set(f"已保存并重新打开原生 AI：{Path(r['output']).name}；{r['editable_text_frames']} 个文字框。请核查视觉效果。")
             elif r.get("format")=="vector-pdf":
                 self.status.set(f"已保存矢量PDF：{Path(r['output']).name}；未检测到位图，文字核对 {r['verified_source_labels']} 项。")
             else:

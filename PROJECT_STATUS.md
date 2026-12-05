@@ -120,3 +120,7 @@ V2.5f exact-head CI passed (47527242321). Added a second strict native standard-
 ## V2.6b professional export candidate
 
 Added unified export modes for Illustrator-compatible SVG and native vector PDF with an installed Inkscape executable. PDF content audit and independent render tests added. No native AI file or actual Illustrator acceptance. Exact-head CI pending.
+
+## V2.6c native Illustrator and CLI candidate
+
+V2.6a Linux/Windows exact-head CI passed (47527675181). V2.6b dedicated PDF job passed (47527818421), full matrix still pending at implementation time. Added isolated Windows Illustrator save-as/reopen bridge and unified multi-format CLI. The COM and actual visual behavior are NOT accepted; only contract tests run. Exact-head CI pending.
