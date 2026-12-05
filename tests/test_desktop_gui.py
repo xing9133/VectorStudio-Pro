@@ -76,3 +76,66 @@ class DesktopGuiTests(unittest.TestCase):
                 self.assertEqual({p.name for p in output.glob("*.svg")}, {"one.svg", "two.svg"})
             finally:
                 desktop.close()
+
+    @unittest.skipUnless(os.environ.get("VECTORSTUDIO_OCR_TEST") == "1", "requires local OCR data")
+    def test_ocr_review_uses_real_engine_and_writes_edited_native_text(self):
+        import tkinter as tk
+        from xml.etree import ElementTree as ET
+
+        from vectorstudio.desktop import Desktop
+        from test_labels import bilingual_fixture, fingerprint
+
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            source, target = folder / "图示.png", folder / "文字.svg"
+            bilingual_fixture(source)
+            original = fingerprint(source)
+            root = tk.Tk()
+            desktop = Desktop(root)
+            try:
+                desktop.set_source(source)
+                self.assertEqual(str(desktop.ocr_button["state"]), "disabled")
+                desktop.confirm.invoke()
+                desktop.ocr_button.invoke()
+                review = desktop.ocr_dialog
+                data = os.environ.get("VECTORSTUDIO_TEST_TESSDATA")
+                with patch.dict(os.environ, {"TESSDATA_PREFIX": data} if data else {}):
+                    review.scan_button.invoke()
+                    deadline = time.monotonic() + 45
+                    while review.timer is not None and time.monotonic() < deadline:
+                        root.update()
+                        time.sleep(0.02)
+                self.assertIsNone(review.timer)
+                rows = review.table.get_children()
+                self.assertGreaterEqual(len(rows), 3, review.status.get())
+                labels = " ".join(review.table.set(row, "text") for row in rows)
+                self.assertIn("离线测试", "".join(labels.split()), labels)
+                self.assertIn("pipeline", labels.lower())
+                self.assertEqual(str(review.save_button["state"]), "disabled")
+                review.table.selection_set(rows[0])
+                root.update()
+                self.assertTrue(review.preview.find_withtag("label-box"))
+                review.text.set("校正 <Editable> & Text")
+                self.assertEqual(str(review.confirm["state"]), "disabled")
+                review.apply_button.invoke()
+                self.assertEqual(review.table.set(rows[0], "text"), "校正 <Editable> & Text")
+                review.table.selection_set(rows[-1])
+                root.update()
+                review.drop_button.invoke()
+                review.confirm.invoke()
+                self.assertEqual(str(review.save_button["state"]), "normal")
+                with patch("vectorstudio.ocr_dialog.filedialog.asksaveasfilename", return_value=str(target)):
+                    review.save_button.invoke()
+                tree = ET.parse(target)
+                nodes = tree.findall(".//{http://www.w3.org/2000/svg}text")
+                self.assertEqual(len(nodes), len(rows) - 1)
+                self.assertEqual(nodes[0].text, "校正 <Editable> & Text")
+                self.assertEqual(fingerprint(source), original)
+                self.assertFalse(tree.findall(".//{http://www.w3.org/2000/svg}image"))
+                saved = fingerprint(target)
+                with patch("vectorstudio.ocr_dialog.filedialog.asksaveasfilename", return_value=str(target)):
+                    review.save()
+                self.assertEqual(fingerprint(target), saved)
+                self.assertIn("未导出", review.status.get())
+            finally:
+                desktop.close()

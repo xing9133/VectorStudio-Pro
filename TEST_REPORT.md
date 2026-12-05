@@ -52,4 +52,8 @@ Local models (test-only, separate from repository) used [tessdata_fast 4.1.0](ht
 - chi_sim.traineddata SHA-256: a5fcb6f0db1e1d6d8522f39db4e848f05984669172e584e8d76b6b3141e1f730
 - eng.traineddata SHA-256: 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2
 
-The Linux runner is configured to exercise real bilingual OCR with separately installed distribution packages. Windows CI exercises the manifest/source guards and text export only. Exact-head cloud result pending.
+The Linux runner is configured to exercise real bilingual OCR with separately installed distribution packages. Windows CI exercises the manifest/source guards and text export only. [Exact-head run 47485459444](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47485459444) passed Linux real bilingual CLI and Tk single/batch smoke; Windows manifest/export and controller passed, with real Tesseract and widget tests skipped there.
+
+## Stage 3 desktop review checkpoint
+
+Local Linux, with real bilingual CLI OCR: 18 discovered, 15 passed, three GUI tests skipped for no display. Added a Linux Xvfb test that drives actual OCR, review, bounding-box highlight, correction/removal, SVG native text export, source integrity and no-clobber. This new widget test has not yet been verified in CI.

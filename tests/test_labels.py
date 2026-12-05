@@ -17,6 +17,16 @@ def fingerprint(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def bilingual_fixture(pic):
+    image = Image.new("RGB", (720, 250), "white")
+    font = ImageFont.truetype(os.environ.get("VECTORSTUDIO_OCR_FONT",
+                "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"), 58, index=2)
+    draw = ImageDraw.Draw(image)
+    draw.text((38, 25), "离线测试", font=font, fill="black")
+    draw.text((38, 135), "Pipeline Review", font=font, fill="black")
+    image.save(pic)
+
+
 class LabelLayerTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -75,13 +85,7 @@ class ActualOcr(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             pic, meta, svg = (root / name for name in ("source.png", "scan.json", "label.svg"))
-            image = Image.new("RGB", (720, 250), "white")
-            font = ImageFont.truetype(os.environ.get("VECTORSTUDIO_OCR_FONT",
-                        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"), 58, index=2)
-            draw = ImageDraw.Draw(image)
-            draw.text((38, 25), "离线测试", font=font, fill="black")
-            draw.text((38, 135), "Pipeline Review", font=font, fill="black")
-            image.save(pic)
+            bilingual_fixture(pic)
             before = fingerprint(pic)
             cmd = [sys.executable, "-X", "utf8", "-m", "vectorstudio"]
             args = ["ocr", str(pic), str(meta), "--lang", "chi_sim+eng", "--input-kind", "diagram"]

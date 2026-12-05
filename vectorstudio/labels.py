@@ -109,10 +109,21 @@ def _parse_tsv(payload: str, size: tuple[int, int]):
 
 
 def recognize_labels(source: Path, output: Path, *, language="eng", tessdata: Path | None = None):
+    source = Path(source).resolve(strict=True)
+    output = _output_path(output, ".json", source)
+    manifest = scan_labels(source, language=language, tessdata=tessdata)
+    payload = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    if len(payload) > MAX_MANIFEST_BYTES:
+        raise ValueError("OCR manifest is too large.")
+    _write_new(output, payload)
+    return {"output": str(output), "labels": len(manifest["labels"]), "reviewed": False}
+
+
+def scan_labels(source: Path, *, language="eng", tessdata: Path | None = None):
+    """Return a draft in memory; the desktop never saves a manifest by default."""
     if language not in LANGUAGES:
         raise ValueError("Choose a supported OCR language combination.")
     source = Path(source).resolve(strict=True)
-    output = _output_path(output, ".json", source)
     executable = shutil.which("tesseract")
     if not executable:
         raise RuntimeError("Install Tesseract 5 locally and add it to PATH; the app does not download OCR files.")
@@ -137,14 +148,9 @@ def recognize_labels(source: Path, output: Path, *, language="eng", tessdata: Pa
                        "-l", language, "--oem", "1", "--psm", "11", "-c", "tessedit_create_tsv=1")
     if _digest(source) != digest:
         raise RuntimeError("Source changed during OCR; rerun with a stable file.")
-    manifest = {"schema": SCHEMA, "reviewed": False, "language": language,
-                "source": {"sha256": digest, "width": image.width, "height": image.height},
-                "labels": _parse_tsv(result, image.size)}
-    payload = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
-    if len(payload) > MAX_MANIFEST_BYTES:
-        raise ValueError("OCR manifest is too large.")
-    _write_new(output, payload)
-    return {"output": str(output), "labels": len(manifest["labels"]), "reviewed": False}
+    return {"schema": SCHEMA, "reviewed": False, "language": language,
+            "source": {"sha256": digest, "width": image.width, "height": image.height},
+            "labels": _parse_tsv(result, image.size)}
 
 
 def export_label_layer(source: Path, manifest: Path, output: Path):
@@ -156,7 +162,13 @@ def export_label_layer(source: Path, manifest: Path, output: Path):
         payload = stream.read(MAX_MANIFEST_BYTES + 1)
     if len(payload) > MAX_MANIFEST_BYTES:
         raise ValueError("OCR manifest is too large.")
-    data = json.loads(payload.decode("utf-8-sig"))
+    return write_label_layer(source, json.loads(payload.decode("utf-8-sig")), output)
+
+
+def write_label_layer(source: Path, data: dict, output: Path):
+    """Validate a reviewed draft and safely publish a separate native text layer."""
+    source = Path(source).resolve(strict=True)
+    output = _output_path(output, ".svg", source)
     if not isinstance(data, dict) or data.get("schema") != SCHEMA or data.get("reviewed") is not True:
         raise ValueError("Review and correct the labels before setting reviewed to true.")
     digest = _digest(source)

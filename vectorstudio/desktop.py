@@ -9,14 +9,18 @@ from PIL import Image, ImageTk
 from .batch_dialog import BatchDialog
 from .desktop_job import TraceJob
 from .engine import PRESETS, read_diagram
+from .labels import _digest
+from .ocr_dialog import OcrDialog
 
 
 class Desktop:
     def __init__(self, root: tk.Tk):
         self.root = root
         self.source = None
+        self.source_digest = None
         self.job = None
         self.batch_dialog = None
+        self.ocr_dialog = None
         self.timer = None
         self.images = [None, None]
         self.photos = [None, None]
@@ -48,6 +52,8 @@ class Desktop:
         self.save_button = ttk.Button(toolbar, text="保存 SVG", command=self.choose_destination,
                                       state="disabled")
         self.save_button.pack(side="left", padx=2)
+        self.ocr_button = ttk.Button(toolbar, text="OCR 文字校对", command=self.open_ocr, state="disabled")
+        self.ocr_button.pack(side="left", padx=2)
         self.confirm = ttk.Checkbutton(root, text="我确认这是示意图或流程图，不是原始实验或临床影像",
                                        variable=self.diagram_confirmed, command=self.enable_start)
         self.confirm.grid(row=1, column=0, sticky="w", padx=16, pady=(2, 4))
@@ -68,8 +74,10 @@ class Desktop:
         ttk.Label(root, textvariable=self.status, padding=(16, 8)).grid(row=4, column=0, sticky="w")
 
     def enable_start(self):
+        self.ocr_button.configure(state="disabled")
         if self.source and self.diagram_confirmed.get() and self.timer is None:
             self.start_button.configure(state="normal")
+            self.ocr_button.configure(state="normal")
         else:
             self.start_button.configure(state="disabled")
 
@@ -93,6 +101,14 @@ class Desktop:
             self.batch_dialog = BatchDialog(self.root, self.quality.get())
         self.batch_dialog.window.lift()
 
+    def open_ocr(self):
+        if self.source is None or not self.diagram_confirmed.get() or self.timer is not None:
+            return
+        try:
+            self.ocr_dialog = OcrDialog(self.root, self.source, self.images[0], self.source_digest)
+        except (OSError, ValueError) as exc:
+            messagebox.showerror("无法打开 OCR", str(exc), parent=self.root)
+
     def choose_source(self):
         source = filedialog.askopenfilename(parent=self.root,
                                            filetypes=[("PNG / JPG 图示", "*.png *.jpg *.jpeg")])
@@ -104,11 +120,15 @@ class Desktop:
             messagebox.showerror("无法导入", str(exc), parent=self.root)
 
     def set_source(self, source: Path):
+        digest = _digest(source)
         original = read_diagram(source)
+        if _digest(source) != digest:
+            raise ValueError("导入时原图发生变化，请重新导入。")
         if self.job:
             self.job.close()
             self.job = None
         self.source = source
+        self.source_digest = digest
         self.images[:] = [original, None]
         self.diagram_confirmed.set(False)
         self.source_label.set(f"{source.name}   ·   {original.width} × {original.height}")
@@ -135,6 +155,7 @@ class Desktop:
         self.open_button.configure(state="disabled")
         self.batch_button.configure(state="disabled")
         self.start_button.configure(state="disabled")
+        self.ocr_button.configure(state="disabled")
         self.preset.configure(state="disabled")
         self.confirm.configure(state="disabled")
         self.cancel_button.configure(state="normal")
@@ -194,6 +215,8 @@ class Desktop:
             self.status.set(f"已保存：{destination.name}")
 
     def close(self):
+        if self.ocr_dialog is not None and self.ocr_dialog.window.winfo_exists():
+            self.ocr_dialog.close()
         if self.batch_dialog is not None and self.batch_dialog.window.winfo_exists():
             self.batch_dialog.close()
         if self.timer is not None:

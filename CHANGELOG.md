@@ -11,3 +11,4 @@
 - Begin Stage 2 on a separate branch: desktop PNG/JPG import, actual SVG render preview, cancellable tracing and explicit export.
 - Add a cancellable batch queue with collision-safe output naming and per-file result status.
 - Start Stage 3 with offline bilingual OCR, mandatory manifest review and native editable SVG text overlay. No artwork removal.
+- Add offline OCR review in the desktop: preview label positions, edit or remove candidates, and export a confirmed native-text layer.
