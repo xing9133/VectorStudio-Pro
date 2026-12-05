@@ -1,0 +1,302 @@
+[
+  {
+    "file": "mechanism-01.png",
+    "category": "mechanism",
+    "labels": [
+      "Stimulus",
+      "Signal relay",
+      "Cell response"
+    ],
+    "sha256": "4e4e7e927402d3b1816db7d12982914f262a3b106e5546027a7ce89aefb330fa"
+  },
+  {
+    "file": "mechanism-02.png",
+    "category": "mechanism",
+    "labels": [
+      "Stimulus",
+      "Signal relay",
+      "Cell response"
+    ],
+    "sha256": "6e5d0a4207f837000e09775bc913ee0bc605ffd2683c014d386b9d80b18cb9de"
+  },
+  {
+    "file": "mechanism-03.png",
+    "category": "mechanism",
+    "labels": [
+      "Stimulus",
+      "Signal relay",
+      "Cell response"
+    ],
+    "sha256": "1fd19d5fb7df738265163bd58f33eb205694d1970d521f35db92ec5908d63eca"
+  },
+  {
+    "file": "mechanism-04.png",
+    "category": "mechanism",
+    "labels": [
+      "Stimulus",
+      "NF-κB",
+      "Cell response"
+    ],
+    "sha256": "7a86c6594fbb012c404f799473c14dab198738585af10ff7b845c97f7f6f888d"
+  },
+  {
+    "file": "mechanism-05.png",
+    "category": "mechanism",
+    "labels": [
+      "Stimulus",
+      "NF-κB",
+      "Cell response"
+    ],
+    "sha256": "26b692a02667faec805d201a44adc1057046d4de82199eba261b49cc65286119"
+  },
+  {
+    "file": "mechanism-06.png",
+    "category": "mechanism",
+    "labels": [
+      "Stimulus",
+      "NF-κB",
+      "Cell response"
+    ],
+    "sha256": "941476898b06bf05ac07f3c5526d63ae3a1f39fa900ab8c771e80a8905a16c73"
+  },
+  {
+    "file": "cell-01.png",
+    "category": "cell",
+    "labels": [
+      "Cell membrane",
+      "Nucleus",
+      "Vesicle"
+    ],
+    "sha256": "734b1ef8c7c78b392be671073f6d3f19e926675a3efdab824f0476def7d7fdce"
+  },
+  {
+    "file": "cell-02.png",
+    "category": "cell",
+    "labels": [
+      "Cell membrane",
+      "Nucleus",
+      "Vesicle"
+    ],
+    "sha256": "39c6d830feabeba2358e37013356f6b29cd266f5cbd43831dfd33021ed61c0a2"
+  },
+  {
+    "file": "cell-03.png",
+    "category": "cell",
+    "labels": [
+      "Cell membrane",
+      "Nucleus",
+      "Vesicle"
+    ],
+    "sha256": "cb7274e65727684eca71c89babfa4ced1e0aa1220c4828f26ecb4d3c73e332c6"
+  },
+  {
+    "file": "cell-04.png",
+    "category": "cell",
+    "labels": [
+      "Cell membrane",
+      "Ca²⁺ vesicle",
+      "Vesicle"
+    ],
+    "sha256": "108290caedb1335258bb41f54cdd8f83d6d70932b7b45a2164450389559a37e3"
+  },
+  {
+    "file": "cell-05.png",
+    "category": "cell",
+    "labels": [
+      "Cell membrane",
+      "Ca²⁺ vesicle",
+      "Vesicle"
+    ],
+    "sha256": "fd237789e9b7a2bd9204ca55704e4f728a7317f4b3f1189863fe962675f9bada"
+  },
+  {
+    "file": "cell-06.png",
+    "category": "cell",
+    "labels": [
+      "Cell membrane",
+      "Ca²⁺ vesicle",
+      "Vesicle"
+    ],
+    "sha256": "5a402b450c3aa7a7418a5a5d6a52ef6175b2d6053eb44dc030e5b309aed1a5f1"
+  },
+  {
+    "file": "pathway-01.png",
+    "category": "pathway",
+    "labels": [
+      "Signal A",
+      "Kinase B",
+      "Target C"
+    ],
+    "sha256": "c8d874d3fa0154f400a4843a756821c3b41875e79f9db75ee9df5bacd7aa88ed"
+  },
+  {
+    "file": "pathway-02.png",
+    "category": "pathway",
+    "labels": [
+      "Signal A",
+      "Kinase B",
+      "Target C"
+    ],
+    "sha256": "18f7a4365274a073406f12dd28087e5546c57fbebda70a8c1ebfd7ce0adccf3b"
+  },
+  {
+    "file": "pathway-03.png",
+    "category": "pathway",
+    "labels": [
+      "Signal A",
+      "Kinase B",
+      "Target C"
+    ],
+    "sha256": "bc92a032eaa6f5faf42b35c06527eb7d7cac4604b46d12603ad5e37f1bb08a6b"
+  },
+  {
+    "file": "pathway-04.png",
+    "category": "pathway",
+    "labels": [
+      "Signal A",
+      "ATP → ADP",
+      "Target C"
+    ],
+    "sha256": "3688cc2aed036e968eb759247cac0eeece51038b0fab36d36c4f2768ff8754bb"
+  },
+  {
+    "file": "pathway-05.png",
+    "category": "pathway",
+    "labels": [
+      "Signal A",
+      "ATP → ADP",
+      "Target C"
+    ],
+    "sha256": "b7ea5cdb93470a45e929b8ac98d0200bb970e810c76d65a91df41cb8e75ebcf4"
+  },
+  {
+    "file": "pathway-06.png",
+    "category": "pathway",
+    "labels": [
+      "Signal A",
+      "ATP → ADP",
+      "Target C"
+    ],
+    "sha256": "1c83ee7791889ba3a8bcbbb7a5fd86ee922fd88d13e888b3afaeaf5a5e0afcdf"
+  },
+  {
+    "file": "flowchart-01.png",
+    "category": "flowchart",
+    "labels": [
+      "Intake",
+      "Check record",
+      "Review"
+    ],
+    "sha256": "db2e6055b33b86d3ccf4453cdb9da193db5cba992ee4dc4b53ae21647627420e"
+  },
+  {
+    "file": "flowchart-02.png",
+    "category": "flowchart",
+    "labels": [
+      "Intake",
+      "Check record",
+      "Review"
+    ],
+    "sha256": "f244c149b68966140d10804442c8d23cf7b979a66bf53faf1ca66c4e55942089"
+  },
+  {
+    "file": "flowchart-03.png",
+    "category": "flowchart",
+    "labels": [
+      "Intake",
+      "Check record",
+      "Review"
+    ],
+    "sha256": "9dd7b209e9ee806038261a8a9dbba35a07f9b69c68962723a478ba942cbd2fdf"
+  },
+  {
+    "file": "flowchart-04.png",
+    "category": "flowchart",
+    "labels": [
+      "Intake",
+      "Check #2",
+      "Review"
+    ],
+    "sha256": "7a50b9581a51b301dc27c5802cffe7006611c89f5d01e06228498d26d88b1d81"
+  },
+  {
+    "file": "flowchart-05.png",
+    "category": "flowchart",
+    "labels": [
+      "Intake",
+      "Check #2",
+      "Review"
+    ],
+    "sha256": "434e23b94646085d02322ce71284ae64a643fb3eeaeb4df5f917acba04e144e4"
+  },
+  {
+    "file": "flowchart-06.png",
+    "category": "flowchart",
+    "labels": [
+      "Intake",
+      "Check #2",
+      "Review"
+    ],
+    "sha256": "8078318b92a8905311a6c8806bcf37703ff3e721012a504f9991ed1c7e36041c"
+  },
+  {
+    "file": "hospital_zh-01.png",
+    "category": "hospital_zh",
+    "labels": [
+      "入院评估",
+      "风险分层",
+      "联合会诊"
+    ],
+    "sha256": "b5e40743ec6ee47140186fa74f5a996876414d8b9bd9da835c636a0d8337c2e6"
+  },
+  {
+    "file": "hospital_zh-02.png",
+    "category": "hospital_zh",
+    "labels": [
+      "入院评估",
+      "风险分层",
+      "联合会诊"
+    ],
+    "sha256": "c5138651a8a490e4a825b9f8e5817b25a8916e19f412a5fc40a13c35b2849163"
+  },
+  {
+    "file": "hospital_zh-03.png",
+    "category": "hospital_zh",
+    "labels": [
+      "入院评估",
+      "风险分层",
+      "联合会诊"
+    ],
+    "sha256": "683b86c14e3476cb2de4b6354f90edf64c0088cccd10f2bb4500504ddf69bc87"
+  },
+  {
+    "file": "hospital_zh-04.png",
+    "category": "hospital_zh",
+    "labels": [
+      "入院评估",
+      "风险分层",
+      "联合会诊"
+    ],
+    "sha256": "d537dac06224357e49d3eec910661637350a886d1fedd8488946d9a28835abbd"
+  },
+  {
+    "file": "hospital_zh-05.png",
+    "category": "hospital_zh",
+    "labels": [
+      "入院评估",
+      "风险分层",
+      "联合会诊"
+    ],
+    "sha256": "e7ecdfd37bc847610c4c8a4d8d0aa446155ee235277095faf11ae28e783f2da0"
+  },
+  {
+    "file": "hospital_zh-06.png",
+    "category": "hospital_zh",
+    "labels": [
+      "入院评估",
+      "风险分层",
+      "联合会诊"
+    ],
+    "sha256": "524e6be5b8f032949e7e0d21a5efac3277fcbf2a3de8a845deef848d2c2ad57d"
+  }
+]

@@ -10,3 +10,9 @@
 - Fix Windows offline audit false positive for local hostname retrieval; prove the guard still blocks socket creation.
 - Begin Stage 2 on a separate branch: desktop PNG/JPG import, actual SVG render preview, cancellable tracing and explicit export.
 - Add a cancellable batch queue with collision-safe output naming and per-file result status.
+
+## V2.0 evaluation checkpoint (unreleased)
+- Pin four public upstreams and document source overlap, compatibility, and licensing gates.
+- Add a 30-image synthetic corpus generator and comparative adapters for two independent offline runtimes.
+- Record actual GUI and loopback test evidence, native OOXML compound-fill differential, and Codex environment blocker.
+- Preserve the existing tracing, desktop and batch implementations; no new app UI, cloud API integration, EXE or release.
