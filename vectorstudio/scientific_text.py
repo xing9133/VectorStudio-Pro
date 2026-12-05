@@ -26,7 +26,7 @@ class TextProperties(tk.Toplevel):
         self.previous=parent.grab_current();self.apply=apply
         self.protocol("WM_DELETE_WINDOW",self.close)
         self.vars={}
-        styles=dict(item.split(":",1) for item in node.get("style","").split(";") if ":" in item)
+        styles={k.strip():v.strip() for k,v in (item.split(":",1) for item in node.get("style","").split(";") if ":" in item)}
         def current(key,default):return styles.get(key,node.get(key,default))
         fields=[("text","文字",node.text or ""),("font_family","字体（本机已安装）",current("font-family","Arial")),
                 ("font_size","字号（SVG单位）",current("font-size","12")),
@@ -43,6 +43,7 @@ class TextProperties(tk.Toplevel):
             w.grid(row=i,column=1,sticky="ew",pady=3)
             if key=="text":self.entry=w
             if key=="fill":ttk.Button(body,text="选色",command=self.pick).grid(row=i,column=2)
+        self.initial={k:v.get() for k,v in self.vars.items()}
         palette(body,self.entry,presets=True).grid(row=6,column=0,columnspan=3,pady=8)
         ttk.Label(body,text="快捷字符为 Unicode，显示及导出依赖字体支持。不会自动更改科学术语。",wraplength=510).grid(row=7,column=0,columnspan=3)
         ttk.Button(body,text="应用",command=self.save).grid(row=8,column=1,sticky="e",pady=5)
@@ -55,9 +56,9 @@ class TextProperties(tk.Toplevel):
 
     def save(self):
         try:
-            values={k:v.get() for k,v in self.vars.items()}
-            values["font_size"]=float(values["font_size"])
-            self.apply(values)
+            values={k:v.get() for k,v in self.vars.items() if v.get()!=self.initial[k]}
+            if "font_size" in values:values["font_size"]=float(values["font_size"])
+            if values:self.apply(values)
         except Exception as exc:messagebox.showerror("未应用",str(exc),parent=self);return
         self.close()
 

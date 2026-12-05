@@ -228,6 +228,30 @@ class SVGDocument:
             else:node.attrib.pop("data-vs-locked",None)
         self.change(action)
 
+    def simplify_polygons(self,keys=None,tolerance=.5):
+        import numpy as np
+        from .guarded_simplify import simplify
+        if keys is not None:
+            keys=list(keys)
+            for key in keys:self.require_editable(key)
+        before=self.preview()
+        if self.viewbox!=(0.,0.,float(before.width),float(before.height)):
+            raise ValueError("Simplification requires one SVG unit per rendered pixel")
+        report={}
+        def action():
+            report.update(simplify(self.root,tolerance=tolerance,keys=keys))
+            after=render(self.root)
+            if before.size!=after.size:raise ValueError("Simplification changed canvas")
+            delta=np.abs(np.asarray(before,dtype=np.int16)-np.asarray(after,dtype=np.int16))
+            report["rgba_mae"]=float(delta.mean())
+            report["fraction_pixels_delta_gt16"]=float((delta.max(axis=2)>16).mean())
+            report["max_channel_delta"]=int(delta.max())
+            if report["rgba_mae"]>.15 or report["fraction_pixels_delta_gt16"]>.005:
+                raise ValueError("Simplification exceeds visual error budget; original retained")
+            report["human_review_required"]=True
+        self.change(action)
+        return report
+
     def split_spatial(self,region=None,tile=48):
         from .spatial_paths import split
         before=self.preview()
@@ -288,6 +312,12 @@ class SVGDocument:
         if not keys:raise ValueError("Select at least one object")
         for key in keys:self.require_editable(key)
         nodes=[self.nodes[key] for key in keys]
+        selected=set(nodes)
+        for node in nodes:
+            parent=self.parents.get(node)
+            while parent is not None:
+                if parent in selected:raise ValueError("Select a group or its children, not both")
+                parent=self.parents.get(parent)
         if text is not None and len(nodes)!=1:raise ValueError("Edit text content one label at a time")
         changes={}
         for name,value in (("fill",fill),("stroke",stroke)):

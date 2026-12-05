@@ -235,3 +235,7 @@ After reviewing OCR labels, choose **字体定位拟合预览** (or OCR apply --
 ## Scientific text and batch paint
 
 Select a native text object and open 文字 to edit content, font family/size/weight/style and color together. Explicit Unicode scientific symbol palette is available in both the OCR review and editor (Greek, numeric super/subscripts, scientific presets). These are characters, not arbitrary baseline-shift rich text. Ctrl-select objects for atomic batch fill/stroke/opacity/line-width changes; a locked object rejects the whole transaction. Group attributes are inherited, and explicitly painted child elements retain their own paint. No automatic scientific corrections.
+
+## V2.7 Pro 3b optional bounded polygon simplification
+
+The editor offers **简化路径** for selected eligible root-level polygons or all when none selected. Closed rings retain their count and winding; short/tiny rings, referenced objects, strokes, locks and unsupported constructs are skipped. At most 0.5 source-pixel tolerance and 2.5% ring-area change; global RGBA MAE <=0.15 and <=0.5% pixels with channel delta >16 or rollback. This is explicitly approximate, not topology or semantic preservation and not Bézier smoothing. User must review at magnification. No automatic default simplification.

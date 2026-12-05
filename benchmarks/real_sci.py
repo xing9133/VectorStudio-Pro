@@ -46,6 +46,13 @@ try:
     split_report["pixel_exact"]=prior.tobytes()==doc.preview().tobytes()
     split_path=out/"offline-spatial.svg";doc.export(split_path)
     record("offline-spatial",split_path,split_report)
+    try:
+        simplification=doc.simplify_polygons()
+        simplified=out/"offline-spatial-simplified.svg";doc.export(simplified)
+        record("offline-spatial-simplified",simplified,simplification)
+    except Exception as exc:
+        report["simplification_failure"]=str(exc)[:500]
+        print("SIMPLIFICATION_BENCHMARK_FAILED",report["simplification_failure"],flush=True)
 except Exception as exc:
     report["spatial_failure"]=str(exc)[:500]
     print("SPATIAL_BENCHMARK_FAILED",report["spatial_failure"],flush=True)

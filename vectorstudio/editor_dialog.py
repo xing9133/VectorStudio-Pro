@@ -64,6 +64,7 @@ class EditorDialog:
         ttk.Button(tools,text="清除选区",command=self.clear_region).pack(side="left",padx=3)
         ttk.Button(tools,text="质量分析…",command=self.open_quality).pack(side="left",padx=3)
         ttk.Button(tools,text="空间拆分…",command=self.spatial_split).pack(side="left",padx=3)
+        ttk.Button(tools,text="简化路径…",command=self.simplify_paths).pack(side="left",padx=3)
         self.region_info=tk.StringVar(w,"在左侧原图拖动框选区域")
         ttk.Label(tools,textvariable=self.region_info).pack(side="left",padx=6)
         ttk.Button(nav,text="专业导出…",command=self.export_pptx).pack(side="right",padx=3)
@@ -294,6 +295,18 @@ class EditorDialog:
         self.region=None;self.region_start=None
         self.views[0].delete("repair-region")
         self.region_info.set("在左侧原图拖动框选区域")
+
+    def simplify_paths(self):
+        keys=self.tree.selection()
+        if not messagebox.askyesno("受限路径简化",
+                "仅简化"+("所选" if keys else "全图")+"符合条件的闭合多边形。容差最多0.5像素；不是无损操作。"
+                "微小轮廓、文字、线条保持原样；超过渲染误差阈值会回滚。请检查箭头及细节，可撤销。继续？",
+                parent=self.window):return
+        result={}
+        def action():result.update(self.doc.simplify_polygons(keys or None))
+        self.execute(action)
+        if result:self.status.set(f"减少 {result['removed_nodes']} 个节点；RGBA MAE {result['rgba_mae']:.4f}；"
+                                  f"明显变化像素 {result['fraction_pixels_delta_gt16']:.2%}。请复核，可撤销。")
 
     def spatial_split(self):
         region=None

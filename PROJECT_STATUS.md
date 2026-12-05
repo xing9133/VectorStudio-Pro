@@ -152,3 +152,7 @@ Spatial commit 1fdb0a7 passed all four standard CI jobs (47530889482). Local ind
 ## V2.7 Pro 3a scientific edit controls
 
 Typography exact-head standard CI and real SCI acceptance passed (47531326956, 47531326991). Actual resvg fit retained 37 raw OCR labels, SSIM 0.948602 and MAE 3.876097 (from 5.955812); no content changes. Added scientific Unicode insertion, native text properties and atomic multi-object styles. Tests pending; true rich-text tspan editing remains unsupported.
+
+## V2.7 Pro 3b bounded simplification candidate
+
+Independent local CairoSVG test on spatial SCI SVG: exact collinear removal yielded no changes. 0.5-pixel RDP prototype removed 2424/70802 eligible polygon vertices, RGBA MAE 0.096365 vs spatial baseline, 0.3308% pixels with max channel delta >16; no claim of lossless or semantic equivalence. Added opt-in guarded document transaction, editor controls and benchmark; exact-head CI pending. Also preserves unchanged text properties and disallows overlapping ancestor/child batch styles.
