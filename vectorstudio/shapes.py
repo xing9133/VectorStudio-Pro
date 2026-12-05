@@ -9,6 +9,7 @@ import numpy as np
 from PIL import Image
 
 from .engine import read_diagram
+from .flow_primitives import match_flow
 from .labels import _digest, _output_path, _write_new
 
 
@@ -66,7 +67,7 @@ def _detect(source: Path):
     found = []
     for i in range(1, count):
         x, y, w, h, area = (int(v) for v in stats[i])
-        if min(w, h) < 20 or area < 300 or min(w, h) / max(w, h) < 0.25:
+        if area < 132 or min(w, h) < 3:
             continue
         if x == 0 or y == 0 or x + w == original.width or y + h == original.height:
             continue
@@ -74,23 +75,30 @@ def _detect(source: Path):
         if density < 0.05:
             continue
         active = groups[y:y+h, x:x+w] == i
-        contours, hierarchy = cv2.findContours(active.astype(np.uint8), cv2.RETR_CCOMP,
-                                               cv2.CHAIN_APPROX_SIMPLE)
-        children = np.flatnonzero(hierarchy[0, :, 3] >= 0) if hierarchy is not None else []
+        flow = match_flow(active)
+        points = None
         stroke = 0
-        if len(children):
-            outline = _outline(active, contours, children, w, h)
-            if outline is None:
-                continue
-            kind, stroke = outline
-        elif density >= 0.97:
-            kind = "rect"
-        elif density >= 0.72 and _iou(active, _disk(w, h)) >= 0.965:
-            kind = "circle" if w == h else "ellipse"
+        if flow is not None:
+            kind, points, stroke = flow
         else:
-            continue
+            if min(w, h) < 20 or area < 300 or min(w, h) / max(w, h) < 0.25:
+                continue
+            contours, hierarchy = cv2.findContours(active.astype(np.uint8), cv2.RETR_CCOMP,
+                                                   cv2.CHAIN_APPROX_SIMPLE)
+            children = np.flatnonzero(hierarchy[0, :, 3] >= 0) if hierarchy is not None else []
+            if len(children):
+                outline = _outline(active, contours, children, w, h)
+                if outline is None:
+                    continue
+                kind, stroke = outline
+            elif density >= 0.97:
+                kind = "rect"
+            elif density >= 0.72 and _iou(active, _disk(w, h)) >= 0.965:
+                kind = "circle" if w == h else "ellipse"
+            else:
+                continue
         # Interior color excludes most of the anti-aliased/JPEG edge.
-        kernel = 3 if stroke else 5
+        kernel = 3 if stroke or kind == "arrow" else 5
         interior = cv2.erode(active.astype(np.uint8), np.ones((kernel, kernel), dtype=np.uint8),
                              borderType=cv2.BORDER_CONSTANT, borderValue=0).astype(bool)
         colors = rgb[y:y+h, x:x+w][interior]
@@ -99,10 +107,10 @@ def _detect(source: Path):
         median = np.median(colors, axis=0).astype(int)
         if np.mean(np.max(np.abs(colors - median), axis=1) <= 24) < 0.95:
             continue
-        found.append((y, x, w, h, kind, "#" + "".join(f"{v:02x}" for v in median), stroke))
+        found.append((y, x, w, h, kind, "#" + "".join(f"{v:02x}" for v in median), stroke, points))
         if len(found) > MAX_CANDIDATES:
             raise ValueError("Too many shape candidates; crop the diagram first.")
-    return original.size, sorted(found), None
+    return original.size, sorted(found, key=lambda shape: shape[:2]), None
 
 
 def export_candidate_shapes(source: Path, output: Path):
@@ -120,8 +128,16 @@ def export_candidate_shapes(source: Path, output: Path):
                             "width": str(width), "height": str(height),
                             "viewBox": f"0 0 {width} {height}"})
     group = ET.SubElement(svg, "g", {"id": "vs-shape-candidates"})
-    for i, (y, x, w, h, kind, color, stroke) in enumerate(shapes, 1):
-        if kind == "rect":
+    for i, (y, x, w, h, kind, color, stroke, points) in enumerate(shapes, 1):
+        tag = kind
+        if kind == "line":
+            (ax, ay), (bx, by) = points
+            attrs = {"x1": f"{x + ax:g}", "y1": f"{y + ay:g}",
+                     "x2": f"{x + bx:g}", "y2": f"{y + by:g}"}
+        elif kind == "arrow":
+            tag = "polygon"
+            attrs = {"points": " ".join(f"{x + px:g},{y + py:g}" for px, py in points)}
+        elif kind == "rect":
             attrs = {"x": f"{x + stroke / 2:g}", "y": f"{y + stroke / 2:g}",
                      "width": str(w - stroke), "height": str(h - stroke)}
         else:
@@ -131,7 +147,7 @@ def export_candidate_shapes(source: Path, output: Path):
             else:
                 attrs.update(rx=f"{(w - stroke) / 2:g}", ry=f"{(h - stroke) / 2:g}")
         paint = {"fill": "none", "stroke": color, "stroke-width": str(stroke)} if stroke else {"fill": color}
-        ET.SubElement(group, kind, {"id": f"vs-candidate-{i}", **paint, **attrs})
+        ET.SubElement(group, tag, {"id": f"vs-candidate-{i}", **paint, **attrs})
     _write_new(output, ET.tostring(svg, encoding="UTF-8", xml_declaration=True), validate=True)
     return {"output": str(output), "candidates": len(shapes),
             "counts": dict(Counter(shape[4] for shape in shapes)), "review_required": True}

@@ -126,7 +126,7 @@ class ShapeTests(unittest.TestCase):
                 draw.rectangle((34, 41, 162, 138), outline="#346594", width=7)
                 draw.ellipse((222, 41, 374, 152), outline="#8d346a", width=8)
                 draw.ellipse((450, 53, 535, 138), outline="#336331", width=6)
-                draw.rectangle((67, 82, 128, 86), fill="#4b5871")  # not part of the stroke
+                draw.rectangle((67, 82, 99, 86), fill="#4b5871")  # not part of the stroke
                 draw.rectangle((53, 210, 192, 328), outline="#62385a", width=9)
                 draw.rectangle((53, 259, 70, 277), fill="white")  # broken outline
                 draw.rectangle((294, 213, 458, 340), fill="#285c78")
@@ -151,3 +151,56 @@ class ShapeTests(unittest.TestCase):
                     for point in ((80, 85), (300, 96), (493, 96), (90, 212), (300, 213)):
                         self.assertEqual(alpha.getpixel(point), 0)
                 self.assertEqual(src.read_bytes(), before)
+
+    def test_cardinal_line_and_arrow_candidates_render_and_reject_ambiguous_marks(self):
+        for ext in ("png", "jpg"):
+            with self.subTest(ext=ext), tempfile.TemporaryDirectory() as temp:
+                src, target = Path(temp) / ("flow." + ext), Path(temp) / "flow.svg"
+                img = Image.new("RGB", (720, 580), "white")
+                d = ImageDraw.Draw(img)
+                d.rectangle((42, 29, 167, 34), fill="#225685")
+                d.rectangle((222, 30, 228, 145), fill="#226c68")
+                right = [(0, 11), (77, 11), (77, 0), (105, 14),
+                         (77, 28), (77, 17), (0, 17)]
+                for x, y, orientation in [(35, 176, "right"), (235, 176, "left"),
+                                          (421, 113, "down"), (550, 116, "up")]:
+                    pts = []
+                    for a, b in right:
+                        da, db = {"right": (a, b), "left": (105 - a, b),
+                                  "down": (b, a), "up": (b, 105 - a)}[orientation]
+                        pts.append((x + da, y + db))
+                    d.polygon(pts, fill="#914850")
+                # Reject crossing and attached strokes, short text, and long lines interrupted
+                # by a dense comb that could otherwise resemble a shaft.
+                d.rectangle((56, 301, 171, 307), fill="#28354a")
+                d.rectangle((109, 277, 115, 330), fill="#28354a")
+                d.rectangle((232, 279, 291, 322), outline="#28354a", width=4)
+                d.rectangle((292, 297, 402, 302), fill="#28354a")
+                d.rectangle((435, 301, 573, 307), fill="#28354a")
+                for x in range(439, 571, 10):
+                    d.rectangle((x, 288, x+3, 324), fill="#28354a")
+                d.text((48, 409), "Flow chart", fill="#222222")
+                # A symmetric two-head arrow must not resolve to either direction.
+                d.polygon([(197,430),(227,412),(227,426),(287,426),(287,412),(317,430),
+                           (287,448),(287,434),(227,434),(227,448)], fill="#914850")
+                img.save(src, quality=95, subsampling=0)
+                original = src.read_bytes()
+                result = self.run_cli(src, target)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)["counts"], {"line": 2, "arrow": 4})
+                nodes = list(ET.parse(target).getroot().find(NS + "g"))
+                self.assertEqual([el.tag for el in nodes], [NS+"line"]*2 + [NS+"polygon"]*4)
+                self.assertEqual(src.read_bytes(), original)
+                horizontal, vertical = nodes[:2]
+                self.assertAlmostEqual(float(horizontal.get("y1")), 32, delta=1)
+                self.assertAlmostEqual(float(vertical.get("x1")), 225.5, delta=1)
+                with Image.open(io.BytesIO(resvg_py.svg_to_bytes(svg_path=str(target)))) as png:
+                    alpha = png.convert("RGBA").getchannel("A")
+                    for pt in ((90, 31), (225, 55), (116, 181), (261, 181),
+                               (426, 195), (555, 142), (133, 190), (242, 190),
+                               (435, 211), (564, 122)):
+                        self.assertGreaterEqual(alpha.getpixel(pt), 155, pt)
+                    for pt in ((108, 178), (271, 178), (423, 187), (552, 154),
+                               (100, 303), (258, 280), (329, 300),
+                               (529, 303), (51, 410), (267, 430)):
+                        self.assertEqual(alpha.getpixel(pt), 0, pt)

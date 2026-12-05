@@ -64,4 +64,8 @@ Four local CLI tests include PNG and JPEG, real independent SVG rendering, nativ
 
 ## Stage 3 closed outlines
 
-Local PNG and JPEG tests also exercise isolated uniform strokes exported as native rectangle, circle and ellipse, checking rendered transparent interiors, independent stroke locations, widths and unchanged input bytes. Broken outlines, asymmetrical holes and components with two holes are not accepted. Cross-platform rerun of this change pending.
+Local PNG and JPEG tests also exercise isolated uniform strokes exported as native rectangle, circle and ellipse, checking rendered transparent interiors, independent stroke locations, widths and unchanged input bytes. Broken outlines, asymmetrical holes and components with two holes are not accepted. Exact head `73f961d` passed on [Linux and Windows](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47488730220); both job logs actually ran the new outline test.
+
+## Stage 3 straight line and single-head arrow candidates
+
+Local automated CLI test decodes actual PNG and JPEG fixtures, exports two editable SVG lines and four editable arrow polygons (each cardinal direction), and uses an independent renderer to check each tip, shaft and negative locations. Crossed, attached and interrupted strokes, short text and symmetric double arrows are not accepted in the fixture. Source bytes are compared before and after. These are conservative suggestions, not automatic matching to endpoints or a broad accuracy estimate. Current-head CI pending.

@@ -14,3 +14,4 @@
 - Add offline OCR review in the desktop: preview label positions, edit or remove candidates, and export a confirmed native-text layer.
 - Add conservative solid rectangle, circle and ellipse candidate detection and editable SVG-only export.
 - Recognize closed, uniform outlines as native SVG strokes while preserving empty interiors.
+- Export isolated horizontal/vertical lines and four directions of simple filled single-head arrow candidates without identifying semantic links.
