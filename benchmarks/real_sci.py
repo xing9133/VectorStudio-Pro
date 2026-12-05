@@ -65,6 +65,18 @@ try:
         if len(facts["contained"])>=2:
             regional.name_object_set(facts["contained"],"Mitochondrion region - unverified candidates")
             regional.export(out/"review-region.svg")
+        try:
+            from vectorstudio.mask_candidates import mask_candidates
+            maskdoc=SVGDocument(svg);maskdoc.split_spatial(region=region)
+            polygon=[(247,198),(257,194),(275,192),(288,194),(298,198),(303,205),(299,214),(287,220),(270,222),(252,220),(247,216)]
+            maskfacts=mask_candidates(maskdoc,polygon)
+            report["mask_candidates"]=maskfacts
+            print("REAL_MASK_CANDIDATES",json.dumps(maskfacts),flush=True)
+            outline=reference.copy();ImageDraw.Draw(outline).line(polygon+[polygon[0]],fill="#ff9900",width=1)
+            outline.save(out/"review-mask.png")
+        except Exception as exc:
+            report["mask_failure"]=str(exc)[:500]
+            print("MASK_BENCHMARK_FAILED",report["mask_failure"],flush=True)
     try:
         curves=SVGDocument(split_path)
         curve_report=curves.fit_curves()

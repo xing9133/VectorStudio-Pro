@@ -77,6 +77,7 @@ class EditorDialog:
         ttk.Button(sets,text="选中集合",command=self.select_set).pack(side="left",padx=3)
         ttk.Button(sets,text="解除集合",command=self.remove_set).pack(side="left",padx=3)
         ttk.Button(sets,text="区域候选",command=self.select_region_candidates).pack(side="left",padx=3)
+        ttk.Button(sets,text="轮廓套索…",command=self.lasso_candidates).pack(side="left",padx=3)
         ttk.Button(sets,text="导入AI候选…",command=self.import_proposals).pack(side="left",padx=3)
         ttk.Button(sets,text="AI定位…",command=self.request_proposals).pack(side="left",padx=3)
         self.region_info=tk.StringVar(w,"在左侧原图拖动框选区域")
@@ -315,6 +316,25 @@ class EditorDialog:
         self.region=None;self.region_start=None
         self.views[0].delete("repair-region")
         self.region_info.set("在左侧原图拖动框选区域")
+
+    def lasso_candidates(self):
+        if not self.region:
+            self.status.set("先在原图上框选较小区域，再勾画对象轮廓。建议先空间拆分。");return
+        if self.doc.viewbox!=(0.,0.,float(self.original.width),float(self.original.height)):
+            self.status.set("原图与 SVG 坐标不一致。");return
+        from .mask_picker import PolygonPicker,review
+        from .mask_candidates import mask_candidates
+        def chosen(keys):
+            self.tree.selection_set(keys)
+            if keys:self.tree.see(keys[0])
+            self.select()
+            self.status.set(f"已选 {len(keys)} 个审核路径；可命名集合。请复核跨界轮廓。")
+        def evaluate(points):
+            try:result=mask_candidates(self.doc,points)
+            except Exception as exc:self.status.set(f"轮廓候选失败：{exc}");return
+            if not result["rows"]:self.status.set("未发现支持的相交路径。");return
+            review(self.window,result,chosen)
+        PolygonPicker(self.window,self.original,self.region,evaluate)
 
     def select_region_candidates(self):
         if not self.region:

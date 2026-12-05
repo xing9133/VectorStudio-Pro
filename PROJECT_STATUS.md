@@ -176,3 +176,7 @@ Actual flat-repair published benchmark completed (47533174364): 36 candidates, 0
 ## V2.7 Pro 6a guarded cubic curve fitting candidate
 
 AI candidate GUI exact-head standard CI passed (47534005125). Real prior region selection confirmed 26 contained and 24 crossing (47533795739). Local independent CairoSVG experiment on actual spatial SCI SVG: tolerance 0.35 gave no curves; 0.6 produced 310 cubics, coordinate pairs 70802→69744, RGBA MAE 0.039065, 0.1101% pixels delta>16, max delta 69. 0.75 produced 499 cubics but max delta 113, hence would be refused by new gate. Added optional native curve fitting, anchor compatibility test, and actual SCI CI. Production resvg acceptance pending. Not semantic segmentation or guaranteed topology preservation.
+
+## V2.7 Pro 4d polygon lasso candidate
+
+Independent local CairoSVG experiment on the supplied regional SCI SVG with a manually outlined blue mitochondrion (excluding red ROS and nearby arrow) found 20 intersecting paths, 2 fully contained and 6 >=80% but not fully contained. This demonstrates cross-boundary structure remains unresolved. Added read-only native alpha coverage, click polygon and review UI with explicit selection; tests and real figure regression pending. No automatic semantic object membership.
