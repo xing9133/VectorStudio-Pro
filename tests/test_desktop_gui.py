@@ -139,3 +139,51 @@ class DesktopGuiTests(unittest.TestCase):
                 self.assertIn("未导出", review.status.get())
             finally:
                 desktop.close()
+
+    @unittest.skipUnless(os.environ.get("VECTORSTUDIO_OCR_TEST") == "1", "requires local OCR data")
+    def test_ocr_review_drag_selects_one_source_region(self):
+        import tkinter as tk
+        from vectorstudio.desktop import Desktop
+        from test_labels import bilingual_fixture
+
+        with tempfile.TemporaryDirectory() as temp:
+            img = Path(temp) / "图示.png"
+            bilingual_fixture(img)
+            root = tk.Tk()
+            desktop = Desktop(root)
+            try:
+                desktop.set_source(img)
+                desktop.confirm.invoke()
+                desktop.ocr_button.invoke()
+                review = desktop.ocr_dialog
+                root.update()
+                review.region_toggle.invoke()
+                review.scan_button.invoke()
+                self.assertIsNone(review.future)  # no whole-image fallback in region mode
+                left, top, sx, sy = review.transform
+                ax, ay, bx, by = (round(left + sx * 22), round(top + sy * 20),
+                                  round(left + sx * 421), round(top + sy * 120))
+                review.preview.event_generate("<ButtonPress-1>", x=ax, y=ay)
+                review.preview.event_generate("<B1-Motion>", x=bx, y=by)
+                review.preview.event_generate("<ButtonRelease-1>", x=bx, y=by)
+                root.update()
+                self.assertEqual(len(review.regions), 1)
+                self.assertTrue(review.preview.find_withtag("roi-box"))
+                for got, expected in zip(review.regions[0], (22, 20, 399, 100)):
+                    self.assertAlmostEqual(got, expected, delta=3)
+                data = os.environ.get("VECTORSTUDIO_TEST_TESSDATA")
+                with patch.dict(os.environ, {"TESSDATA_PREFIX": data} if data else {}):
+                    review.scan_button.invoke()
+                    until = time.monotonic() + 40
+                    while review.timer is not None and time.monotonic() < until:
+                        root.update()
+                        time.sleep(0.02)
+                self.assertIsNone(review.timer)
+                self.assertIsNotNone(review.draft, review.status.get())
+                text = "".join(text["text"] for text in review.draft["labels"])
+                self.assertIn("离线测试", text)
+                self.assertNotIn("pipeline", text.lower())
+                self.assertFalse(review.draft["reviewed"])
+                self.assertEqual(str(review.save_button["state"]), "disabled")
+            finally:
+                desktop.close()

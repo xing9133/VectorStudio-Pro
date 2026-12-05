@@ -6,18 +6,17 @@ import io
 import json
 from pathlib import Path
 import re
-import shutil
 import tempfile
 from xml.etree import ElementTree as ET
 
-from PIL import Image, ImageOps
+from PIL import Image
 import resvg_py
 import numpy as np
 
 from benchmarks.run import rgb_on_white
 from vectorstudio.engine import trace_diagram
 
-from vectorstudio.labels import _call, scan_labels
+from vectorstudio.labels import scan_labels
 from vectorstudio.shapes import export_candidate_shapes
 
 
@@ -113,20 +112,14 @@ def assess(asset, root, tessdata, font):
                     words.append(row["text"])
             if norm(" ".join(words)) == norm(expected):
                 exact.append(expected)
-        # Diagnostic only: exact human label boxes, not a detector or production score.
-        tesseract = shutil.which("tesseract")
-        if not tesseract:
-            raise RuntimeError("The manual-region diagnostic requires Tesseract 5.")
-        options = ["--tessdata-dir", str(tessdata.resolve(strict=True))] if tessdata else []
-        with Image.open(raster) as src:
-            base = Image.new("RGBA", src.size, "white")
-            base.alpha_composite(src.convert("RGBA"))
+        # Exact boxes are human-provided, not found automatically by the product.
+        boxes = [(x1, y1, x2-x1, y2-y1) for _, x1, y1, x2, y2 in asset["labels"]]
+        region_scan = scan_labels(raster, language="eng", tessdata=tessdata, regions=boxes)
         human_roi_exact = 0
-        for expected, *box in asset["labels"]:
-            crop = Path(temp) / "manual-region.png"
-            ImageOps.expand(base.crop(box).convert("RGB"), border=10, fill="white").save(crop)
-            recognized = _call(tesseract, str(crop), "stdout", *options, "-l", "eng", "--psm", "6")
-            human_roi_exact += int(norm(expected) == norm(recognized))
+        for expected, x1, y1, x2, y2 in asset["labels"]:
+            words = [item["text"] for item in region_scan["labels"]
+                     if x1 <= item["box"][0] < x2 and y1 <= item["box"][1] < y2]
+            human_roi_exact += int(norm(expected) == norm(" ".join(words)))
         trace = Path(temp) / "trace.svg"
         report = trace_diagram(raster, trace, quality="style")["audit"]
         with Image.open(raster) as src, Image.open(io.BytesIO(resvg_py.svg_to_bytes(svg_path=str(trace)))) as out:

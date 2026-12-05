@@ -77,3 +77,7 @@ The PNG/JPEG tests verify that unique facing line/arrow endpoints link to the in
 ## Published-diagram baseline (not an acceptance pass)
 
 See [methodology, sources and results](benchmarks/PUBLISHED_DIAGRAMS.md). Two actual published diagrams were measured: 0/23 native objects, 0/8 visible endpoint links and 4/12 whole-image OCR phrases. Visual-only trace RGB MAE was 0.887 and 0.120. A separate manual-region diagnostic recognized 12/12 annotated phrases; the regions were provided by a person, not detected. This is evidence for improving the workflow, not a general accuracy estimate.
+
+## Stage 3 supported region OCR
+
+Local tests run actual Tesseract 5 on two bounded Chinese/English blocks, exclude a third label, verify original-coordinate boxes, refuse unreviewed export, verify native reviewed SVG and unchanged input. Validation rejects overlap, out-of-image coordinates and over-limit requests. The published benchmark reruns the 12 annotated regions through the supported region API, not a direct Tesseract probe. The Tk drag interaction is covered by a new cloud Xvfb case; local shell has no display and the new widget case is pending there. Windows native OCR/GUI and EXE are not claimed.

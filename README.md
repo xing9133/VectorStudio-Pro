@@ -56,6 +56,13 @@ See TEST_REPORT.md for observed results, PROJECT_STATUS.md for current acceptanc
 
 安装本机 Tesseract 5 并将其加入 PATH；按需安装 `eng` 和 `chi_sim`，非默认数据目录可用 `TESSDATA_PREFIX`。导入普通示意图、勾选类型确认，再点「OCR 文字校对」和「开始本机识别」。点击候选可在原图预览中定位。修改后点「应用校正」，错误候选可移除。核对保留项并确认后，导出独立 SVG 文字层。它没有背景图，不擦掉原图或描摹结果里的文字。只保存到新的文件名；不联网，也不下载字体或模型。关闭窗口不导出，已启动的识别会在后台自行结束。
 
+### 框选文字区域
+
+在「OCR 文字校对」窗口勾选「框选文字区」，在原图预览上拖出最多 16 个不重叠的区域，再点「开始本机识别」。未框选时不会回退到整图；关闭该选项才会识别整图。结果仍需校对并确认后才能导出独立 SVG 文字层。
+
+命令行可以重复使用 `--region x,y,width,height`（从左上角起算，单位为原图像素）。例如：
+`vectorstudio ocr diagram.png review.json --input-kind diagram --lang chi_sim+eng --region 100,200,360,110`
+
 ### 导出基础图形候选
 
 `vectorstudio shapes diagram.png candidates.svg --input-kind diagram`

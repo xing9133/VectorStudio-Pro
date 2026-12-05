@@ -1,6 +1,7 @@
 """Desktop review for independent, offline SVG text layers."""
 
 from concurrent.futures import Future
+from math import ceil, floor
 from pathlib import Path
 from threading import Thread
 import tkinter as tk
@@ -8,7 +9,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from PIL import Image, ImageTk
 
-from .labels import LANGUAGES, _valid_label, scan_labels, write_label_layer
+from .labels import LANGUAGES, _valid_label, scan_labels, validate_regions, write_label_layer
 
 
 class OcrDialog:
@@ -19,6 +20,9 @@ class OcrDialog:
         self.draft = None
         self.timer = None
         self.future = None
+        self.regions = []
+        self.drag_start = None
+        self.transform = None
         self.window = w = tk.Toplevel(parent)
         w.title("离线文字识别与校对")
         w.geometry("900x520")
@@ -32,6 +36,7 @@ class OcrDialog:
         self.status = tk.StringVar(w, value="仅在本机识别。导出独立文本层，不覆盖或移除原图文字。")
         self.text = tk.StringVar(w)
         self.reviewed = tk.BooleanVar(w)
+        self.region_mode = tk.BooleanVar(w)
 
         toolbar = ttk.Frame(w, padding=10)
         toolbar.grid(row=0, column=0, columnspan=2, sticky="ew")
@@ -41,11 +46,19 @@ class OcrDialog:
         self.lang.pack(side="left")
         self.scan_button = ttk.Button(toolbar, text="开始本机识别", command=self.scan)
         self.scan_button.pack(side="left", padx=6)
+        self.region_toggle = ttk.Checkbutton(toolbar, text="框选文字区", variable=self.region_mode,
+                                             command=self.toggle_regions)
+        self.region_toggle.pack(side="left", padx=4)
+        self.clear_regions_button = ttk.Button(toolbar, text="清空框选", command=self.clear_regions)
+        self.clear_regions_button.pack(side="left", padx=4)
         ttk.Button(toolbar, text="关闭", command=self.close).pack(side="right")
 
         self.preview = tk.Canvas(w, background="#eef0f3", highlightthickness=0)
         self.preview.grid(row=1, column=0, sticky="nsew", padx=10)
         self.preview.bind("<Configure>", lambda _: self.draw_preview())
+        self.preview.bind("<ButtonPress-1>", self.start_region)
+        self.preview.bind("<B1-Motion>", self.preview_region)
+        self.preview.bind("<ButtonRelease-1>", self.finish_region)
         review = ttk.Frame(w)
         review.grid(row=1, column=1, sticky="nsew", padx=(0, 10))
         review.columnconfigure(0, weight=1)
@@ -81,9 +94,63 @@ class OcrDialog:
         self.text.trace_add("write", self.on_edit)
         w.grab_set()
 
+    def toggle_regions(self):
+        self.preview.configure(cursor="crosshair" if self.region_mode.get() else "")
+        self.draw_preview()
+        if self.region_mode.get():
+            self.status.set("在原图上拖出一个或多个不重叠的文字框，然后点击开始识别。")
+        else:
+            self.status.set("本次识别将使用整图。再次勾选可恢复现有框选。")
+
+    def clear_regions(self):
+        if self.future is None:
+            self.regions.clear()
+            self.draw_preview()
+            self.status.set("已清空框选。取消勾选可识别整图。")
+
+    def start_region(self, event):
+        if self.future is not None or not self.region_mode.get() or self.transform is None:
+            return
+        left, top, sx, sy = self.transform
+        if left <= event.x <= left + sx*self.image.width and top <= event.y <= top + sy*self.image.height:
+            self.drag_start = (event.x, event.y, self.transform)
+
+    def preview_region(self, event):
+        if self.drag_start is not None:
+            x, y, _ = self.drag_start
+            self.preview.delete("region-drag")
+            self.preview.create_rectangle(x, y, event.x, event.y, outline="#c65b12", width=2,
+                                          dash=(3, 2), tags="region-drag")
+
+    def finish_region(self, event):
+        if self.drag_start is None:
+            return
+        ax, ay, transform = self.drag_start
+        self.drag_start = None
+        self.preview.delete("region-drag")
+        if transform != self.transform:
+            self.status.set("预览尺寸已变动，请重新框选。")
+            return
+        left, top, sx, sy = transform
+        x1 = max(0, floor((min(ax, event.x)-left) / sx))
+        y1 = max(0, floor((min(ay, event.y)-top) / sy))
+        x2 = min(self.image.width, ceil((max(ax, event.x)-left) / sx))
+        y2 = min(self.image.height, ceil((max(ay, event.y)-top) / sy))
+        try:
+            self.regions = validate_regions([*self.regions, (x1, y1, x2-x1, y2-y1)], self.image.size)
+        except ValueError as exc:
+            self.status.set(str(exc))
+        else:
+            self.draw_preview()
+            self.status.set(f"已框选 {len(self.regions)} 个区域。开始识别后应用；目前候选不变。")
+
     def scan(self):
         if self.future is not None:
             return
+        if self.region_mode.get() and not self.regions:
+            self.status.set("请先框选文字区，或取消勾选来识别整图。")
+            return
+        boxes = tuple(self.regions) if self.region_mode.get() else ()
         if self.draft is not None and self.draft["labels"] and not messagebox.askyesno(
                 "重新识别", "放弃当前文字校对并重新识别？", parent=self.window):
             return
@@ -95,13 +162,17 @@ class OcrDialog:
         self.refresh_export()
         self.scan_button.configure(state="disabled")
         self.lang.configure(state="disabled")
+        self.region_toggle.configure(state="disabled")
+        self.clear_regions_button.configure(state="disabled")
+        self.drag_start = None
+        self.preview.delete("region-drag")
         self.status.set("正在本机识别。关闭窗口不会输出文件；后台识别将自行结束。")
         future = self.future = Future()
         source, language = self.source, self.language.get()
 
         def run():
             try:
-                future.set_result(scan_labels(source, language=language))
+                future.set_result(scan_labels(source, language=language, regions=boxes))
             except Exception as exc:
                 future.set_exception(exc)
 
@@ -128,6 +199,8 @@ class OcrDialog:
             self.future = None
             self.scan_button.configure(state="normal")
             self.lang.configure(state="readonly")
+            self.region_toggle.configure(state="normal")
+            self.clear_regions_button.configure(state="normal")
             self.refresh_export()
 
     def selected(self):
@@ -154,10 +227,15 @@ class OcrDialog:
         self.photo = ImageTk.PhotoImage(card, master=self.window)
         left, top = (canvas.winfo_width() - render.width) // 2, (canvas.winfo_height() - render.height) // 2
         canvas.create_image(left, top, image=self.photo, anchor="nw")
+        sx, sy = render.width / self.image.width, render.height / self.image.height
+        self.transform = (left, top, sx, sy)
+        if self.region_mode.get():
+            for x, y, w, h in self.regions:
+                canvas.create_rectangle(left+x*sx, top+y*sy, left+(x+w)*sx, top+(y+h)*sy,
+                                        outline="#c65b12", width=2, tags="roi-box")
         index = self.selected()
         if index is not None:
             x, y, w, h = self.draft["labels"][index]["box"]
-            sx, sy = render.width / self.image.width, render.height / self.image.height
             canvas.create_rectangle(left+x*sx, top+y*sy, left+(x+w)*sx, top+(y+h)*sy,
                                     outline="#175cff", width=2, tags="label-box")
 

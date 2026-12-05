@@ -7,6 +7,16 @@ from pathlib import Path
 from .engine import PRESETS, trace_diagram
 
 
+def source_box(argument):
+    try:
+        box = tuple(int(part) for part in argument.split(","))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("Use x,y,width,height in source pixels.") from exc
+    if len(box) != 4:
+        raise argparse.ArgumentTypeError("Use x,y,width,height in source pixels.")
+    return box
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="vectorstudio", description=__doc__)
     subs = parser.add_subparsers(dest="operation", required=True)
@@ -21,6 +31,8 @@ def main() -> int:
     ocr.add_argument("output", type=Path)
     ocr.add_argument("--lang", choices=LANGUAGES, default="eng")
     ocr.add_argument("--tessdata", type=Path)
+    ocr.add_argument("--region", action="append", type=source_box, default=[],
+                     help="recognize only the selected x,y,width,height block (repeatable)")
     layer = subs.add_parser("text-layer", help="export reviewed labels as native SVG text")
     layer.add_argument("input", type=Path)
     layer.add_argument("manifest", type=Path)
@@ -34,7 +46,8 @@ def main() -> int:
     args = parser.parse_args()
     try:
         if args.operation == "ocr":
-            result = recognize_labels(args.input, args.output, language=args.lang, tessdata=args.tessdata)
+            result = recognize_labels(args.input, args.output, language=args.lang, tessdata=args.tessdata,
+                                      regions=args.region)
         elif args.operation == "text-layer":
             result = export_label_layer(args.input, args.manifest, args.output)
         elif args.operation == "shapes":

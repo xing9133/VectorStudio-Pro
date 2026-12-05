@@ -13,9 +13,10 @@ import re
 import shutil
 import subprocess
 import tempfile
+from time import monotonic
 from xml.etree import ElementTree as ET
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 from .engine import read_diagram
 from ._free_svg.validate_vector_svg import audit_svg
@@ -25,6 +26,41 @@ SCHEMA = "vectorstudio-labels/v1"
 MAX_MANIFEST_BYTES = 2_000_000
 MAX_LABELS = 4096
 INVALID_XML_TEXT = re.compile(r"[\x00-\x1f\ud800-\udfff\ufffe\uffff]")
+
+
+MAX_REGIONS = 16
+REGION_PADDING = 10
+
+
+def validate_regions(regions, size):
+    if len(regions) > MAX_REGIONS:
+        raise ValueError(f"Select at most {MAX_REGIONS} OCR regions.")
+    boxes = []
+    for box in regions:
+        if not isinstance(box, (list, tuple)) or len(box) != 4 or not all(type(v) is int for v in box):
+            raise ValueError("Region must be x,y,width,height in source pixels.")
+        left, top, width, height = box
+        if (min(left, top) < 0 or min(width, height) < 8 or
+                left + width > size[0] or top + height > size[1]):
+            raise ValueError("Region must be inside the source and at least 8 × 8 pixels.")
+        for x, y, w, h in boxes:
+            if max(left, x) < min(left + width, x + w) and max(top, y) < min(top + height, y + h):
+                raise ValueError("OCR regions must not overlap; draw one larger area instead.")
+        boxes.append((left, top, width, height))
+    return boxes
+
+
+def _map_region_labels(payload, crop_size, region):
+    left, top, width, height = region
+    labels = []
+    pad = REGION_PADDING
+    for label in _parse_tsv(payload, crop_size):
+        x, y, w, h = label["box"]
+        x1, y1 = max(0, x - pad), max(0, y - pad)
+        x2, y2 = min(width, x+w-pad), min(height, y+h-pad)
+        if x2 > x1 and y2 > y1:
+            labels.append({**label, "box": [left+x1, top+y1, x2-x1, y2-y1]})
+    return labels
 
 
 def _digest(path: Path) -> str:
@@ -56,10 +92,10 @@ def _write_new(target: Path, payload: bytes, *, validate=False):
         os.link(staged, target)
 
 
-def _call(program: str, *args: str):
+def _call(program: str, *args: str, timeout=75):
     try:
         result = subprocess.run([program, *args], check=False, capture_output=True,
-                                encoding="utf-8", errors="replace", timeout=75,
+                                encoding="utf-8", errors="replace", timeout=timeout,
                                 stdin=subprocess.DEVNULL,
                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except subprocess.TimeoutExpired as exc:
@@ -108,10 +144,10 @@ def _parse_tsv(payload: str, size: tuple[int, int]):
     return labels
 
 
-def recognize_labels(source: Path, output: Path, *, language="eng", tessdata: Path | None = None):
+def recognize_labels(source: Path, output: Path, *, language="eng", tessdata: Path | None = None, regions=()):
     source = Path(source).resolve(strict=True)
     output = _output_path(output, ".json", source)
-    manifest = scan_labels(source, language=language, tessdata=tessdata)
+    manifest = scan_labels(source, language=language, tessdata=tessdata, regions=regions)
     payload = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     if len(payload) > MAX_MANIFEST_BYTES:
         raise ValueError("OCR manifest is too large.")
@@ -119,11 +155,15 @@ def recognize_labels(source: Path, output: Path, *, language="eng", tessdata: Pa
     return {"output": str(output), "labels": len(manifest["labels"]), "reviewed": False}
 
 
-def scan_labels(source: Path, *, language="eng", tessdata: Path | None = None):
+def scan_labels(source: Path, *, language="eng", tessdata: Path | None = None, regions=()):
     """Return a draft in memory; the desktop never saves a manifest by default."""
     if language not in LANGUAGES:
         raise ValueError("Choose a supported OCR language combination.")
     source = Path(source).resolve(strict=True)
+    digest = _digest(source)
+    image = read_diagram(source)
+    boxes = validate_regions(regions, image.size)
+    deadline = monotonic() + 100
     executable = shutil.which("tesseract")
     if not executable:
         raise RuntimeError("Install Tesseract 5 locally and add it to PATH; the app does not download OCR files.")
@@ -137,20 +177,36 @@ def scan_labels(source: Path, *, language="eng", tessdata: Path | None = None):
     missing = set(language.split("+")) - {line.strip() for line in languages[1:]}
     if missing:
         raise RuntimeError("Missing locally provisioned language data: " + ", ".join(sorted(missing)))
-    digest = _digest(source)
-    image = read_diagram(source)
     rgba = Image.new("RGBA", image.size, "white")
     rgba.alpha_composite(image)
+    labels = []
     with tempfile.TemporaryDirectory(prefix="vectorstudio-ocr-") as work:
         png = Path(work) / "scan.png"
-        rgba.convert("RGB").save(png)
-        result = _call(executable, str(png), "stdout", *options,
-                       "-l", language, "--oem", "1", "--psm", "11", "-c", "tessedit_create_tsv=1")
+        for box in boxes or [None]:
+            if box is not None:
+                x, y, w, h = box
+                frame = ImageOps.expand(rgba.crop((x, y, x+w, y+h)).convert("RGB"),
+                                        border=REGION_PADDING, fill="white")
+            else:
+                frame = rgba.convert("RGB")
+            frame.save(png)
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                raise RuntimeError("Local OCR timed out.")
+            result = _call(executable, str(png), "stdout", *options,
+                           "-l", language, "--oem", "1", "--psm", "6" if box else "11",
+                           "-c", "tessedit_create_tsv=1", timeout=min(75, remaining))
+            labels.extend(_map_region_labels(result, frame.size, box) if box else _parse_tsv(result, image.size))
+            if len(labels) > MAX_LABELS:
+                raise RuntimeError("Too many OCR labels; select smaller text regions.")
     if _digest(source) != digest:
         raise RuntimeError("Source changed during OCR; rerun with a stable file.")
-    return {"schema": SCHEMA, "reviewed": False, "language": language,
-            "source": {"sha256": digest, "width": image.width, "height": image.height},
-            "labels": _parse_tsv(result, image.size)}
+    result = {"schema": SCHEMA, "reviewed": False, "language": language,
+              "source": {"sha256": digest, "width": image.width, "height": image.height},
+              "labels": labels}
+    if boxes:
+        result["regions"] = [list(box) for box in boxes]
+    return result
 
 
 def export_label_layer(source: Path, manifest: Path, output: Path):
