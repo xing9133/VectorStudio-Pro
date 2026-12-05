@@ -289,6 +289,26 @@ class SVGDocument:
         x,y,w,h=self.viewbox
         return (x+box[0]*w/base.width,y+box[1]*h/base.height,x+box[2]*w/base.width,y+box[3]*h/base.height)
 
+    def path_points(self,key):
+        from .path_nodes import parse_path,coordinates
+        node=self.nodes[key]
+        if tag(node)!="path":raise ValueError("Select an SVG path")
+        world=multiply(self.parent_matrix(key),matrix(node.get("transform")))
+        a,b,c,d,e,f=world
+        points=[]
+        for index,offset,x,y,kind in coordinates(parse_path(node.get("d",""))):
+            points.append((index,offset,a*x+c*y+e,b*x+d*y+f,kind))
+        return points
+
+    def move_path_point(self,key,index,offset,x,y):
+        from .path_nodes import parse_path,update
+        node=self.nodes[key]
+        if tag(node)!="path":raise ValueError("Select an SVG path")
+        world=multiply(self.parent_matrix(key),matrix(node.get("transform")))
+        a,b,c,d,e,f=inverse(world)
+        new=update(parse_path(node.get("d","")),index,offset,a*x+c*y+e,b*x+d*y+f)
+        self.change(lambda:node.set("d",new))
+
     def group(self,keys):
         keys=list(dict.fromkeys(keys))
         if len(keys)<2:raise ValueError("Select at least two sibling objects")

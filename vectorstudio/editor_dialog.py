@@ -26,10 +26,13 @@ class EditorDialog:
         self.selected=None
         self.box=None
         self.drag=None
+        self.point_drag=None
+        self.points=[]
         self.photos=[None,None]
         self.mapping=None
         self.zoom=tk.DoubleVar(w,1)
         self.overlay=tk.BooleanVar(w,False)
+        self.anchor_mode=tk.BooleanVar(w,False)
         self.status=tk.StringVar(w,"在右侧对象列表选择，右图拖动已选对象。原图只读。")
         w.title("VectorStudio Pro · SVG 对象编辑")
         w.geometry("1200x720");w.minsize(820,480)
@@ -43,6 +46,7 @@ class EditorDialog:
             ttk.Button(bar,text=title,command=command).pack(side="left",padx=2)
         nav=ttk.Frame(w,padding=6);nav.pack(fill="x")
         ttk.Checkbutton(nav,text="叠加原图",variable=self.overlay,command=self.draw).pack(side="left")
+        ttk.Checkbutton(nav,text="路径锚点",variable=self.anchor_mode,command=self.selection_box).pack(side="left",padx=3)
         ttk.Label(nav,text="缩放").pack(side="left",padx=4)
         ttk.Scale(nav,from_=.5,to=3,variable=self.zoom,command=lambda _:self.draw(),length=150).pack(side="left")
         ttk.Button(nav,text="保存新 SVG",command=self.save).pack(side="right",padx=3)
@@ -94,6 +98,13 @@ class EditorDialog:
     def selection_box(self):
         try:self.box=self.doc.visible_box(self.selected,self.preview) if self.selected else None
         except Exception as exc:self.box=None;self.status.set(f"选区预览失败：{exc}")
+        self.points=[]
+        if self.anchor_mode.get() and self.selected:
+            try:
+                points=self.doc.path_points(self.selected)
+                if len(points)>2000:raise ValueError("路径点过多；请选择较小的独立路径")
+                self.points=points
+            except Exception as exc:self.status.set(f"路径锚点不可编辑：{exc}")
         self.draw()
 
     def draw(self):
@@ -118,6 +129,10 @@ class EditorDialog:
                     c.create_rectangle(x+(a-vx)*size[0]/vw,y+(b-vy)*size[1]/vh,
                                        x+(d-vx)*size[0]/vw,y+(e-vy)*size[1]/vh,
                                        outline="#2563eb",width=2,dash=(4,3))
+                for _,_,px,py,kind in self.points:
+                    xx=x+(px-vx)*size[0]/vw;yy=y+(py-vy)*size[1]/vh
+                    if kind=="handle":c.create_oval(xx-3,yy-3,xx+3,yy+3,fill="#fbbf24",outline="#92400e")
+                    else:c.create_rectangle(xx-3,yy-3,xx+3,yy+3,fill="white",outline="#2563eb")
 
     def execute(self,fn):
         try:
@@ -128,7 +143,15 @@ class EditorDialog:
         except Exception as exc:self.status.set(f"操作未完成：{exc}")
 
     def press(self,event):
-        self.drag=None
+        self.drag=None;self.point_drag=None
+        if self.anchor_mode.get():
+            if not self.mapping or not self.points:return
+            x,y,sx,sy=self.mapping;vx,vy,_,_=self.doc.viewbox
+            nearest=min(self.points,key=lambda p:(x+(p[2]-vx)*sx-event.x)**2+(y+(p[3]-vy)*sy-event.y)**2)
+            i,j,px,py,_=nearest
+            if (x+(px-vx)*sx-event.x)**2+(y+(py-vy)*sy-event.y)**2<=64:
+                self.point_drag=(self.selected,i,j,event.x,event.y,px,py,sx,sy)
+            return
         if self.selected and self.box and self.mapping:
             x,y,sx,sy=self.mapping;vx,vy,_,_=self.doc.viewbox
             a,b,d,e=self.box
@@ -136,6 +159,11 @@ class EditorDialog:
                 self.drag=(event.x,event.y,sx,sy,self.selected)
 
     def release(self,event):
+        if self.point_drag:
+            key,i,j,x,y,px,py,sx,sy=self.point_drag;self.point_drag=None
+            if abs(event.x-x)+abs(event.y-y)>2:
+                self.execute(lambda:self.doc.move_path_point(key,i,j,px+(event.x-x)/sx,py+(event.y-y)/sy))
+            return
         if self.drag:
             x,y,sx,sy,key=self.drag;self.drag=None
             if abs(event.x-x)+abs(event.y-y)>2:

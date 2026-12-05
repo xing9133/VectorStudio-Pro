@@ -98,3 +98,7 @@ V2.4e exact-head CI passed (47521593032); real external providers still pending.
 Added bounded self-contained project save/reopen with exact asset hashes, static SVG preflight, contiguous sibling grouping and safe plain-group ungroup. Project retains edited vector objects and reference pixels, not undo history. Regression pending. Anchor editing and local region replacement remain open.
 
 V2.5a first CI (47526338080) failed on both OSes because the selected-object difference render did not suppress the target using inline CSS !important. Replaced the temporary-only suppression with removal of the target in a cloned SVG tree. Regression must be checked at the new head.
+
+## V2.5c native path anchor candidate
+
+Added native SVG endpoint/control-point editing for supported absolute/relative M/L/H/V/C/Q/Z paths. Nested transforms map drag coordinates into path space. Unsupported path commands fail closed, and the current edit can be undone. New tests cover actual rendered curve changes; exact-head CI pending. Full Bézier tooling, locked layers, region replacement and Windows GUI acceptance remain open.

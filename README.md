@@ -181,3 +181,7 @@ After ordinary trace or reviewed OCR preview, use **矢量编辑**. The independ
 ## V2.5b editable projects and safe grouping
 
 Save a self-contained `.vsproj` snapshot from the editor, or reopen it from the desktop toolbar. The archive holds an integrity-checked SVG and normalized read-only PNG reference; it does not contain API keys, original absolute paths, external dependencies, or undo history. Reopened objects remain editable. Ctrl-select contiguous sibling objects for grouping; plain groups can be ungrouped without flattening or silently changing paint order. Transformed or styled groups are intentionally rejected by ungroup. SVG import is restricted to static, self-contained geometry; unsupported constructs fail closed. Exact-head regression pending.
+
+## V2.5c path anchor preview
+
+Select a path and enable **路径锚点**. The canvas shows endpoint squares and control-point circles; drag to edit the actual path coordinates, including nested affine transforms. Supported commands are M/L/H/V/C/Q/Z (absolute or relative); unsupported smooth and arc commands are refused instead of approximated. Editing very large paths is limited to 2,000 displayed points. Undo/redo and project save retain changed geometry. This is initial node editing, not a full Illustrator-compatible Bézier tool.
