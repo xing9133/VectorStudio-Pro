@@ -69,6 +69,7 @@ class OCRDialog:
         self.probe_button = ttk.Button(options,text="模型能力检测…",command=self.probe_ai)
         self.probe_button.grid(row=2,column=2,sticky="e",pady=3)
         self.detect_button = ttk.Button(actions,text="1. 离线识别",command=self.detect)
+        self.tiled_button = ttk.Button(actions,text="分区识别（高清）",command=lambda:self.detect(tiled=True))
         self.ai_button = ttk.Button(actions,text="AI 识别…",command=self.detect_ai)
         self.preview_button = ttk.Button(actions,text="2. 预览回填",command=self.preview)
         self.ai_edit_button = ttk.Button(actions,text="AI 去字预览…",command=self.preview_ai_edit)
@@ -81,7 +82,7 @@ class OCRDialog:
         self.fit_button = ttk.Button(actions,text="字体定位拟合预览",command=lambda:self.preview(fit_typography=True))
         self.flat_button = ttk.Button(actions,text="纯色背景修复预览",command=lambda:self.preview(fit_typography=True,flat_repair=True))
         # Two toolbar rows keep buttons visible on compact Windows displays.
-        for i,w in enumerate((self.detect_button,self.ai_button,self.manual_button,self.preview_button,self.ai_edit_button,self.professional_button,self.save_button,self.editor_button,self.pptx_button,self.quality_button,self.fit_button,self.flat_button)):
+        for i,w in enumerate((self.detect_button,self.ai_button,self.manual_button,self.preview_button,self.ai_edit_button,self.professional_button,self.save_button,self.editor_button,self.pptx_button,self.quality_button,self.fit_button,self.flat_button,self.tiled_button)):
             w.grid(row=i//4,column=i%4,sticky="ew",padx=4,pady=3)
         for i in range(4):
             actions.columnconfigure(i,weight=1)
@@ -142,7 +143,7 @@ class OCRDialog:
         busy = self.future is not None
         ready = self.review is not None and any(r["approved"] for r in self.review["text_elements"])
         selected = self.review is not None and bool(self.tree.selection())
-        for w in (self.detect_button,self.ai_button,self.settings_button,self.probe_button,*self.options):
+        for w in (self.detect_button,self.tiled_button,self.ai_button,self.settings_button,self.probe_button,*self.options):
             w.configure(state="disabled" if busy else "normal")
         self.manual_button.configure(state="normal" if self.review is not None and not busy else "disabled")
         self.preview_button.configure(state="normal" if ready and not busy else "disabled")
@@ -188,7 +189,7 @@ class OCRDialog:
         self.view.set("source")
         self.draw()
 
-    def detect(self):
+    def detect(self,*,tiled=False):
         if self.future is not None:
             return
         try:
@@ -205,9 +206,13 @@ class OCRDialog:
         def run():
             with TemporaryDirectory(dir=folder) as temp:
                 path=Path(temp)/"review.json"
-                ocr.detect(source,path,ocr.LocalRuntime(*options))
+                runtime=ocr.LocalRuntime(*options)
+                if tiled:
+                    from .tiled_ocr import detect_tiled
+                    detect_tiled(source,path,runtime)
+                else:ocr.detect(source,path,runtime)
                 return ocr._json(path)
-        self.status.set("正在离线识别。识别期间可查看原图，不会保存任何输出。")
+        self.status.set("正在分区离线识别，所有候选仍需核对。" if tiled else "正在离线识别。识别期间可查看原图，不会保存任何输出。")
         self.work_on(run,self.show_review)
 
     def choose_ai_mode(self):

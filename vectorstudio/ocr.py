@@ -117,7 +117,7 @@ def _approved(doc, identity):
                 any(type(x) not in (int,float) or not math.isfinite(x) for pair in box for x in pair)):
             raise ValueError("invalid OCR polygon")
         seen.add(key)
-        curated = {k:v for k,v in row.items() if k not in {"approved","refit","manual"}}
+        curated = {k:v for k,v in row.items() if k not in {"approved","refit","manual","alternatives"}}
         # Manual boxes lack stored text geometry; the upstream OCR tool fits
         # the baseline/font from the actual original ink, never invented pixels.
         if row.get("manual") is True:
@@ -249,6 +249,10 @@ def main(argv=None):
         cmd.add_argument("output",type=Path)
         cmd.add_argument("--input-kind",choices=["diagram"],required=True,
                          help="confirm a diagram, never a raw experimental or clinical image")
+        if name=="detect":
+            cmd.add_argument("--tiled",action="store_true")
+            cmd.add_argument("--tile",type=int,default=1024)
+            cmd.add_argument("--overlap",type=int,default=192)
         if name=="apply":
             cmd.add_argument("--review",type=Path,required=True)
             cmd.add_argument("--quality",choices=PRESETS,default="style")
@@ -270,7 +274,10 @@ def main(argv=None):
             raise FileExistsError(args.output)
         runtime = LocalRuntime(args.free_checkout,args.free_home,args.free_python)
         if args.operation=="detect":
-            result = detect(args.source,args.output,runtime)
+            if args.tiled:
+                from .tiled_ocr import detect_tiled
+                result=detect_tiled(args.source,args.output,runtime,tile=args.tile,overlap=args.overlap)
+            else:result = detect(args.source,args.output,runtime)
         else:
             cell_runtime = None
             if args.engine=="auto-fusion" and bool(args.cell_checkout)!=bool(args.cell_python):

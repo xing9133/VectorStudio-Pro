@@ -190,3 +190,7 @@ Private local 2048x2048 graphical abstract benchmark on previous project head: d
 ## High-resolution OCR investigation
 
 64-color preset and full-resolution metric exact-head standard CI passed (47538258616). Private 2048px abstract local experiment using the pinned Cell upstream Tesseract option (not the production reviewed RapidOCR workflow): 64 unreviewed live labels, SSIM 0.845894 / MAE 12.683032, versus 0.980315 / 2.083118 without OCR. False icons and missing scientific text. Two experimental restricted flat-background overlay/font fits on 13 reviewed labels rejected every patch under the chosen crop thresholds; no overlay feature shipped. No private source committed/uploaded. Production text-fit previously refused 2048x2048 (>4M); extend to 8MP with compact uint8 canvas buffers, signed strip MAE, normal-weight and condensed fonts, bounded larger glyph search. New CI pending; private real-image reviewed OCR improvement not established.
+
+## V2.7 Pro 11 tiled reviewed OCR
+
+High-resolution typography exact-head standard CI passed (47538915027). Added overlapping local tile recognition, source-bound coordinate lifting, edge and duplicate handling, review-only candidates, desktop entry and CLI, regression fixtures. Real high-resolution OCR improvement not yet measured. Latest CI pending; private abstract not uploaded.
