@@ -74,11 +74,12 @@ class XiaomiaoClient:
         if doc.get("ok") is not True or type(amount) not in (int,float) or not math.isfinite(amount) or amount<1:
             raise ValueError("Cannot verify sufficient available credits; upload refused")
         # If a service-specific deny is supplied, honor it.
-        services=doc.get("services",{})
-        if isinstance(services,dict):
-            for name in ("path","images","vectorization","path_recognition"):
-                if isinstance(services.get(name),dict) and services[name].get("can_submit") is False:
-                    raise ValueError("Path service does not permit submission")
+        services=doc.get("services")
+        if (doc.get("query_cost")!=0 or type(doc.get("query_cost")) is not int
+                or not isinstance(doc.get("checked_at"),str) or not doc["checked_at"]
+                or not isinstance(services,dict) or not isinstance(services.get("images"),dict)
+                or services["images"].get("can_submit") is not True):
+            raise ValueError("Path service permission or fresh balance metadata missing; upload refused")
         return amount
 
     def trace(self,image,svg):

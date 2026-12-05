@@ -169,3 +169,7 @@ Choose **codex-skill** in the main window. Provide a native Codex CLI executable
 ## V2.4d Professional path reconstruction
 
 The reviewed OCR dialog offers **小描专业重建**. It prepares the local text-cleaned PNG, checks fresh available credits, uploads once to the official path service, polls the job, downloads only its SVG result, validates canvas and vectors, and restores reviewed editable labels. First retrieval costs one credit even if subsequent validation fails. No auto retries; no watermark or journal generation API. Requires explicit consent and a user-supplied key (VECTORSTUDIO_XIAOMIAO_KEY or temporary dialog). CLI OCR apply: `--engine xiaomiao --allow-professional-upload`. See https://xiaomiao-ai.com/docs. Loopback protocol tests do not prove live service quality. No paid calls in CI.
+
+## V2.4e AI profile configuration and capability probes
+
+The OCR window now saves separate non-secret vision and image-edit API URLs/model IDs under the user's local configuration directory. Keys are requested per request and never persisted or silently reused at a third-party URL. Explicitly authorized capability probes send newly generated synthetic images only, distinguish valid response/expected text or canvas from scientific fidelity, and may incur charges. No external model probe runs in CI. The Xiaomiao adapter additionally requires documented fresh balance metadata and affirmative images.can_submit; the UI shows the job ID and charge response after successful reconstruction.

@@ -84,3 +84,7 @@ Added explicit desktop and CLI launcher for pinned Free-Svg skill via installed 
 ## V2.4d professional adapter candidate
 
 V2.4c exact-head CI passed (47520821592), still no authenticated Codex dispatch. Added Xiaomiao documented path recognition API to reviewed OCR, with live-balance preflight, one explicit paid-job authorization, fixed origin, one submission, result-only download and strict vector/canvas validation. Loopback tests added. No paid provider request performed; exact-head CI pending.
+
+## V2.4e configuration candidate
+
+Added independent local non-secret model profiles, explicit destination-specific ephemeral keys, synthetic vision/edit probes and compact toolbar layout. Strengthened Xiaomiao balance gate and display of billing metadata. Regression pending; real commercial provider, live Codex and professional service quality not accepted.

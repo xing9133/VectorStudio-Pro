@@ -32,7 +32,7 @@ class ProfessionalTests(unittest.TestCase):
             def do_GET(self):
                 case.calls.append(self.path)
                 if self.path=="/api/balance":
-                    self.send(200,json.dumps({"ok":True,"available_credits":case.amount}).encode())
+                    self.send(200,json.dumps({"ok":True,"available_credits":case.amount,"checked_at":"fixture","query_cost":0,"services":{"images":{"can_submit":True}}}).encode())
                 elif self.path.endswith("/result"):
                     self.send(200,case.svg,True)
                 elif self.path=="/api/images/img_1":

@@ -39,7 +39,13 @@ class OCRDialog:
         root = self.window
         root.columnconfigure(0, weight=1)
         root.rowconfigure(2, weight=1)
-        self.status = tk.StringVar(root, "只在本机处理。先配置已有的 Free-Svg，不会自动下载。")
+        self.status = tk.StringVar(root, "默认离线。AI 仅在明确授权时发送，不会自动下载。")
+        from .ai_profiles import load_profiles,Profile,MODES
+        try:
+            self.ai_profiles=load_profiles()
+        except (OSError,ValueError) as exc:
+            self.ai_profiles={m:Profile() for m in MODES}
+            self.status.set("AI配置文件无效，已使用默认设置；未覆盖原配置。")
         self.checkout = tk.StringVar(root, os.environ.get("VECTORSTUDIO_FREE_CHECKOUT", ""))
         self.home = tk.StringVar(root, os.environ.get("FREE_SVG_HOME", ""))
         options = ttk.Frame(root, padding=(12, 8))
@@ -55,6 +61,10 @@ class OCRDialog:
             self.options.extend((entry,browse))
         actions = ttk.Frame(root, padding=(12, 0))
         actions.grid(row=1, column=0, sticky="ew")
+        self.settings_button = ttk.Button(options,text="AI 模型设置…",command=self.configure_ai)
+        self.settings_button.grid(row=2,column=1,sticky="w",pady=3)
+        self.probe_button = ttk.Button(options,text="模型能力检测…",command=self.probe_ai)
+        self.probe_button.grid(row=2,column=2,sticky="e",pady=3)
         self.detect_button = ttk.Button(actions,text="1. 离线识别",command=self.detect)
         self.ai_button = ttk.Button(actions,text="AI 识别…",command=self.detect_ai)
         self.preview_button = ttk.Button(actions,text="2. 预览回填",command=self.preview)
@@ -63,8 +73,11 @@ class OCRDialog:
         self.save_button = ttk.Button(actions,text="3. 保存 SVG",command=self.save)
         self.pptx_button = ttk.Button(actions,text="导出 PPTX…",command=self.open_pptx)
         self.manual_button = ttk.Button(actions,text="补录漏识文字…",command=self.add_manual)
-        for w in (self.detect_button,self.ai_button,self.manual_button,self.preview_button,self.ai_edit_button,self.professional_button,self.save_button,self.pptx_button):
-            w.pack(side="left",padx=4,pady=4)
+        # Two toolbar rows keep buttons visible on compact Windows displays.
+        for i,w in enumerate((self.detect_button,self.ai_button,self.manual_button,self.preview_button,self.ai_edit_button,self.professional_button,self.save_button,self.pptx_button)):
+            w.grid(row=i//4,column=i%4,sticky="ew",padx=4,pady=3)
+        for i in range(4):
+            actions.columnconfigure(i,weight=1)
 
         body = ttk.Panedwindow(root,orient="horizontal")
         body.grid(row=2,column=0,sticky="nsew",padx=12,pady=5)
@@ -112,7 +125,7 @@ class OCRDialog:
         busy = self.future is not None
         ready = self.review is not None and any(r["approved"] for r in self.review["text_elements"])
         selected = self.review is not None and bool(self.tree.selection())
-        for w in (self.detect_button,self.ai_button,*self.options):
+        for w in (self.detect_button,self.ai_button,self.settings_button,self.probe_button,*self.options):
             w.configure(state="disabled" if busy else "normal")
         self.manual_button.configure(state="normal" if self.review is not None and not busy else "disabled")
         self.preview_button.configure(state="normal" if ready and not busy else "disabled")
@@ -175,30 +188,98 @@ class OCRDialog:
         self.status.set("正在离线识别。识别期间可查看原图，不会保存任何输出。")
         self.work_on(run,self.show_review)
 
+    def choose_ai_mode(self):
+        choice=simpledialog.askstring("模型类型","输入 vision（视觉识别）或 edit（图像编辑）：",
+                                      initialvalue="vision",parent=self.window)
+        if choice is None:
+            return None
+        choice=choice.strip().lower()
+        if choice not in ("vision","edit"):
+            self.status.set("请选择 vision 或 edit。")
+            return None
+        return choice
+
+    def configure_ai(self,mode=None):
+        from .ai_profiles import Profile,save_profiles
+        mode=mode or self.choose_ai_mode()
+        if not mode:
+            return None
+        old=self.ai_profiles[mode]
+        base=simpledialog.askstring("AI 接口","可信服务商 API Base URL（不含密钥）：",
+                                    initialvalue=old.base_url,parent=self.window)
+        if not base:
+            return None
+        model=simpledialog.askstring("模型 ID","输入此接口实际支持的模型 ID：",
+                                     initialvalue=old.model,parent=self.window)
+        if not model:
+            return None
+        profile=Profile(base.strip(),model.strip())
+        try:
+            config=profile.validate(mode)
+            proposed=dict(self.ai_profiles,**{mode:profile})
+            save_profiles(proposed)
+        except (OSError,ValueError) as exc:
+            self.status.set("配置保存失败："+str(exc))
+            return None
+        self.ai_profiles=proposed
+        self.status.set("模型地址及ID已保存；未保存密钥，也未调用模型。")
+        return config
+
+    def ai_config(self,mode):
+        profile=self.ai_profiles[mode]
+        if not profile.model:
+            return self.configure_ai(mode)
+        try:
+            return profile.validate(mode)
+        except ValueError as exc:
+            self.status.set(str(exc))
+            return None
+
+    def request_key(self,config):
+        # Never silently reuse a generic key at a user-configured third-party origin.
+        return simpledialog.askstring("API 密钥",
+            "请输入 "+config.base_url+" 的专用密钥（仅本次请求，不保存）：",
+            show="*",parent=self.window)
+
+    def probe_ai(self):
+        if self.future is not None:
+            return
+        from .ai_profiles import probe
+        mode=self.choose_ai_mode()
+        if not mode:
+            return
+        config=self.ai_config(mode)
+        if not config:
+            return
+        if not messagebox.askyesno("授权模型能力检测",
+            "只发送程序生成的测试图到 "+config.base_url+"，不发送当前科研图片。\n"
+            "测试可能计费，是否授权？",parent=self.window):
+            return
+        key=self.request_key(config)
+        if not key:
+            return
+        profile=self.ai_profiles[mode]
+        def ready(report):
+            detail=("测试文字匹配："+str(report["expected_label_found"])
+                    if mode=="vision" else "尺寸匹配："+str(report["same_canvas"]))
+            self.status.set("接口响应格式有效；"+detail+"。不代表科研图复刻精度通过。")
+        self.status.set("正在验证指定模型；只发送合成测试图。")
+        self.work_on(lambda:probe(profile,mode,key,consent=True),ready)
+
     def detect_ai(self):
         if self.future is not None:
             return
-        from .ai_vision import DEFAULT_URL, VisionConfig, suggest
-        base=simpledialog.askstring("AI 视觉接口","可信 OpenAI 兼容 API Base URL：",
-                                    initialvalue=DEFAULT_URL,parent=self.window)
-        if not base:
+        from .ai_vision import suggest
+        config=self.ai_config("vision")
+        if not config:
             return
-        model=simpledialog.askstring("AI 视觉模型","输入服务商实际支持的视觉模型 ID：",parent=self.window)
-        if not model:
-            return
-        config=VisionConfig(base,model)
-        try:
-            config.endpoint("/chat/completions")
-        except ValueError as exc:
-            self.status.set(str(exc))
-            return
+        base=config.base_url
         if not messagebox.askyesno("确认发送图片",
                 "将向 "+base+" 发送当前示意图，可能产生费用。\n"
                 "仅限有权限的非敏感图片；不可上传患者信息或未授权科研图。\n"
                 "成功后将替换当前识别清单。是否明确授权本次发送？",parent=self.window):
             return
-        key=os.environ.get("VECTORSTUDIO_AI_KEY") or simpledialog.askstring(
-            "API 密钥","密钥仅用于本次请求，不保存：",show="*",parent=self.window)
+        key=self.request_key(config)
         if not key:
             return
         folder,source=self.folder,self.source
@@ -304,29 +385,18 @@ class OCRDialog:
     def preview_ai_edit(self):
         if self.future is not None or self.review is None:
             return
-        from .ai_vision import DEFAULT_URL, VisionConfig
         from .ai_edit import MaskedCleaner
-        base=simpledialog.askstring("AI 去字接口","可信 OpenAI 兼容图像编辑 API Base URL：",
-                                    initialvalue=DEFAULT_URL,parent=self.window)
-        if not base:
+        config=self.ai_config("edit")
+        if not config:
             return
-        model=simpledialog.askstring("图像编辑模型","输入服务商支持的图像编辑模型 ID：",parent=self.window)
-        if not model:
-            return
-        config=VisionConfig(base,model,240)
-        try:
-            config.endpoint("/images/edits")
-        except ValueError as exc:
-            self.status.set(str(exc))
-            return
+        base=config.base_url
         if not messagebox.askyesno("授权本次图像编辑",
                 "将向 "+base+" 发送原图及文字掩膜，可能计费。\n"
                 "仅限有授权的非敏感示意图。不会上传原始实验数据。\n"
                 "AI 仅用于核准文字区域；结果仍须对照原图核查。是否授权？",
                 parent=self.window):
             return
-        key=os.environ.get("VECTORSTUDIO_AI_KEY") or simpledialog.askstring(
-            "API 密钥","密钥仅用于本次请求，不保存：",show="*",parent=self.window)
+        key=self.request_key(config)
         if not key:
             return
         self.preview(cleaner=MaskedCleaner(config,key,consent=True))
@@ -392,7 +462,9 @@ class OCRDialog:
         self.result,self.preview_image,stats=result
         self.view.set("preview")
         self.draw()
-        self.status.set(f"预览完成：{stats['restored_labels']} 条可编辑文字。请检查位置与图形后保存。")
+        billing=stats.get("professional_billing")
+        suffix=(f" 小描任务 {billing['job_id']}；扣费响应 {billing['charged']}。" if billing else "")
+        self.status.set(f"预览完成：{stats['restored_labels']} 条可编辑文字。请检查位置与图形后保存。"+suffix)
 
     def draw(self):
         canvas=self.canvas
