@@ -202,3 +202,7 @@ Added exact RGBA restoration outside explicitly approved OCR quadrilaterals on t
 ## V2.7 Pro 11b high-resolution review detail
 
 Tiled OCR first head standard CI passed (47539298930). Added source/preview detail zoom with shared coordinates, explicit apply-and-next review, and crop regression tests. No automatic approval. Exact latest CI pending; actual private 2048px RapidOCR comparison not yet available in local runtime.
+
+## V2.7 Pro 13a native gradient candidate
+
+Previous detail-review standard CI passed (47539741770). Added opt-in contiguous opaque polygon/rectangle union and native linear/radial gradient fitting with silhouette and local source-error guards. Synthetic actual-render success and rollback tests added; exact head CI pending. Private 2048px abstract not uploaded. No automatic semantic segmentation or arbitrary gradient recovery claimed.

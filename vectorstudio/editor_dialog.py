@@ -68,6 +68,7 @@ class EditorDialog:
         ttk.Button(tools,text="空间拆分…",command=self.spatial_split).pack(side="left",padx=3)
         ttk.Button(tools,text="简化路径…",command=self.simplify_paths).pack(side="left",padx=3)
         ttk.Button(nav,text="曲线拟合…",command=self.fit_curves).pack(side="left",padx=3)
+        ttk.Button(tools,text="重建渐变…",command=self.reconstruct_gradient).pack(side="left",padx=3)
         sets=ttk.Frame(w,padding=(6,0,6,4));sets.pack(fill="x")
         ttk.Label(sets,text="跨颜色对象集合").pack(side="left",padx=3)
         self.set_name=tk.StringVar(w)
@@ -444,6 +445,17 @@ class EditorDialog:
     def remove_set(self):
         name=self.set_name.get()
         if name:self.execute(lambda:self.doc.remove_object_set(name))
+
+    def reconstruct_gradient(self):
+        keys=self.tree.selection()
+        if len(keys)<3:self.status.set("请选择至少3个连续、纯色、不透明的根层色块。");return
+        if not messagebox.askyesno("原生渐变重建",
+            "将所选色块的联合轮廓拟合成一个可编辑线性或径向渐变。仅限连续纯色多边形或矩形；不支持文字、描边、复杂遮挡。"
+            "原图局部误差或轮廓检查失败则回滚。请复核，可撤销。继续？",parent=self.window):return
+        result={}
+        self.execute(lambda:result.update(self.doc.reconstruct_gradient(keys,self.original)))
+        if result:self.status.set(f"渐变：{result['kind']}；色块 {result['bands_before']}→1；坐标点 {result['vertices_before']}→{result['vertices_after']}；"
+                                  f"原图局部 MAE {result['source_mae_before']:.3f}→{result['source_mae_after']:.3f}。请复核。")
 
     def fit_curves(self):
         keys=self.tree.selection()

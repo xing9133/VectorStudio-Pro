@@ -228,6 +228,37 @@ class SVGDocument:
             else:node.attrib.pop("data-vs-locked",None)
         self.change(action)
 
+    def reconstruct_gradient(self,keys,reference):
+        import numpy as np
+        from .gradient_rebuild import replace
+        keys=list(dict.fromkeys(keys))
+        for key in keys:self.require_editable(key)
+        nodes=[self.nodes[k] for k in keys]
+        if any(self.parents[n] is not self.root for n in nodes):raise ValueError("Select root-level color bands")
+        before=self.preview()
+        reference=reference.convert("RGBA")
+        if reference.size!=before.size or self.viewbox!=(0.,0.,float(before.width),float(before.height)):
+            raise ValueError("Gradient fitting requires matching source pixel coordinates")
+        report={}
+        def action():
+            report.update(replace(self.root,nodes,reference))
+            after=render(self.root)
+            if before.size!=after.size:raise ValueError("Canvas changed")
+            x,y,X,Y=report["box"]
+            for box in [(0,0,before.width,y),(0,Y,before.width,before.height),(0,y,x,Y),(X,y,before.width,Y)]:
+                if before.crop(box).tobytes()!=after.crop(box).tobytes():raise ValueError("Gradient changed outside selected bounds")
+            a=np.asarray(white(reference.crop((x,y,X,Y))),dtype=np.int16)
+            b=np.asarray(white(before.crop((x,y,X,Y))),dtype=np.int16)
+            c=np.asarray(white(after.crop((x,y,X,Y))),dtype=np.int16)
+            old=np.abs(a-b);new=np.abs(a-c)
+            report["source_mae_before"]=float(old.mean());report["source_mae_after"]=float(new.mean())
+            report["source_p95_after"]=float(np.percentile(new.max(axis=2),95))
+            if new.mean()>min(5.,old.mean()+.1) or report["source_p95_after"]>20:
+                raise ValueError("Gradient fails local source error budget; original retained")
+            report["outside_pixels_equal"]=True;report["human_review_required"]=True
+        self.change(action)
+        return report
+
     def fit_curves(self,keys=None,tolerance=.6):
         import numpy as np
         from .curve_fit import fit

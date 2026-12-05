@@ -277,3 +277,7 @@ Choose 分区识别（高清） or OCR detect --tiled. Overlapping 1024px tiles 
 Use 保护框外·文字回填 or OCR apply --protect-outside --fit-typography. After local removal, restore exact source RGBA pixels outside approved text polygons before tracing. Reject invalid, overly broad (>45% canvas) or empty removal masks. The protection covers only the raster working copy, not final vector geometry; crossing lines inside a box still require review. Tiled transcription alternatives appear in the review UI. Added actual overlapping RapidOCR/Cell-64 integration test in Linux CI, distinct from synthetic mask invariant tests.
 
 The OCR review has aligned original/preview label-detail modes (up to 6×, same source-coordinate crop) and an explicit Apply and Next button. No automatic approval; invalidated previews display the source with a notice. This is intended for glyph-level checking of dense high-resolution labels.
+
+## V2.7 Pro 13a native gradient reconstruction
+
+Select 3–64 consecutive root-level opaque, unreferenced flat polygon or rectangle color bands and choose 重建渐变. Uses a pathops union silhouette and nine-stop linear/radial model against original source pixels. Requires fewer coordinates, isolated alpha agreement, exact outside-bound pixels, and bounded local source error; otherwise rolls back. Native SVG gradient, no bitmap. Manually selected regions only; not general automatic decomposition of complex illustrations. Undo and native SVG export remain available.
