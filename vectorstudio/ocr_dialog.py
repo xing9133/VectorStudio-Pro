@@ -58,10 +58,11 @@ class OCRDialog:
         self.detect_button = ttk.Button(actions,text="1. 离线识别",command=self.detect)
         self.ai_button = ttk.Button(actions,text="AI 识别…",command=self.detect_ai)
         self.preview_button = ttk.Button(actions,text="2. 预览回填",command=self.preview)
+        self.ai_edit_button = ttk.Button(actions,text="AI 去字预览…",command=self.preview_ai_edit)
         self.save_button = ttk.Button(actions,text="3. 保存 SVG",command=self.save)
         self.pptx_button = ttk.Button(actions,text="导出 PPTX…",command=self.open_pptx)
         self.manual_button = ttk.Button(actions,text="补录漏识文字…",command=self.add_manual)
-        for w in (self.detect_button,self.ai_button,self.manual_button,self.preview_button,self.save_button,self.pptx_button):
+        for w in (self.detect_button,self.ai_button,self.manual_button,self.preview_button,self.ai_edit_button,self.save_button,self.pptx_button):
             w.pack(side="left",padx=4,pady=4)
 
         body = ttk.Panedwindow(root,orient="horizontal")
@@ -114,6 +115,7 @@ class OCRDialog:
             w.configure(state="disabled" if busy else "normal")
         self.manual_button.configure(state="normal" if self.review is not None and not busy else "disabled")
         self.preview_button.configure(state="normal" if ready and not busy else "disabled")
+        self.ai_edit_button.configure(state="normal" if ready and not busy else "disabled")
         self.save_button.configure(state="normal" if self.result and not busy else "disabled")
         self.pptx_button.configure(state="normal" if self.result and not busy else "disabled")
         for w in (self.entry,self.tick,self.update_button):
@@ -297,7 +299,37 @@ class OCRDialog:
         self.status.set("已添加未批准文字。请核对范围后确认并预览。")
         self.refresh()
 
-    def preview(self):
+    def preview_ai_edit(self):
+        if self.future is not None or self.review is None:
+            return
+        from .ai_vision import DEFAULT_URL, VisionConfig
+        from .ai_edit import MaskedCleaner
+        base=simpledialog.askstring("AI 去字接口","可信 OpenAI 兼容图像编辑 API Base URL：",
+                                    initialvalue=DEFAULT_URL,parent=self.window)
+        if not base:
+            return
+        model=simpledialog.askstring("图像编辑模型","输入服务商支持的图像编辑模型 ID：",parent=self.window)
+        if not model:
+            return
+        config=VisionConfig(base,model,240)
+        try:
+            config.endpoint("/images/edits")
+        except ValueError as exc:
+            self.status.set(str(exc))
+            return
+        if not messagebox.askyesno("授权本次图像编辑",
+                "将向 "+base+" 发送原图及文字掩膜，可能计费。\n"
+                "仅限有授权的非敏感示意图。不会上传原始实验数据。\n"
+                "AI 仅用于核准文字区域；结果仍须对照原图核查。是否授权？",
+                parent=self.window):
+            return
+        key=os.environ.get("VECTORSTUDIO_AI_KEY") or simpledialog.askstring(
+            "API 密钥","密钥仅用于本次请求，不保存：",show="*",parent=self.window)
+        if not key:
+            return
+        self.preview(cleaner=MaskedCleaner(config,key,consent=True))
+
+    def preview(self, *, cleaner=None):
         if self.future is not None or self.review is None:
             return
         self.capture_draft()
@@ -320,11 +352,12 @@ class OCRDialog:
             ocr._write_json(path,state)
             runtime = ocr.LocalRuntime(*options)
             if self.engine == "free-svg":
-                stats=ocr.apply(source,path,dest,runtime,quality)
+                stats=(ocr.apply(source,path,dest,runtime,quality,cleaner=cleaner)
+                       if cleaner else ocr.apply(source,path,dest,runtime,quality))
             else:
                 from .cell_engine import LocalCellRuntime
                 cell=LocalCellRuntime(self.cell_checkout,self.cell_python)
-                stats=ocr.apply(source,path,dest,runtime,quality,engine=self.engine,cell_runtime=cell)
+                stats=ocr.apply(source,path,dest,runtime,quality,engine=self.engine,cell_runtime=cell,cleaner=cleaner)
             with Image.open(io.BytesIO(resvg_py.svg_to_bytes(svg_path=str(dest)))) as img:
                 return dest,img.convert("RGBA"),stats
         self.status.set("正在生成本地 SVG 预览；校对只应用到工作副本。")

@@ -72,3 +72,7 @@ The selected geometry backend now participates in the reviewed RapidOCR pipeline
 ## V2.4a AI vision candidate
 
 V2.3 exact-head Linux/Windows CI passed (47517534958); Linux exercised actual RapidOCR and Cell Precision combined reconstruction. Added explicit opt-in OpenAI-compatible vision OCR suggestions and GUI entry; source-bound and unapproved review records use existing local reconstruction. Loopback HTTP tests added; CI pending. Live provider, AI image edit, Codex Skill, professional service and Windows desktop remain unverified.
+
+## V2.4b masked image-edit candidate
+
+Added opt-in masked image edit to reviewed OCR preview and CLI. Local mask is intersected with approved polygons; original pixels outside mask are protected by explicit compositing and invariant check. Tests use real HTTP transport against a synthetic local service. Live provider capability, scientific accuracy and Codex remain unaccepted. Exact-head CI pending.

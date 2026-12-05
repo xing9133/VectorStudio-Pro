@@ -172,7 +172,7 @@ def add_manual_label(doc, text, box):
     return row
 
 
-def apply(source, review, output, runtime, quality="style", *, engine="free-svg", cell_runtime=None):
+def apply(source, review, output, runtime, quality="style", *, engine="free-svg", cell_runtime=None, cleaner=None):
     if engine not in ENGINES:
         raise ValueError("Unknown tracing engine")
     if engine != "free-svg" and cell_runtime is None:
@@ -186,10 +186,18 @@ def apply(source, review, output, runtime, quality="style", *, engine="free-svg"
         _write_json(curated,{"schema_version":"1.0",**identity,"text_elements":approved})
         runtime.prepare(source,work,curated)
         raw, final = work/"geometry.svg", work/"diagram.svg"
+        cleaned = work/"text-free.png"
+        edit_report = None
+        if cleaner is not None:
+            if _identity(source) != identity:
+                raise ValueError("Source changed before image edit")
+            candidate = work/"ai-cleaned.png"
+            edit_report = cleaner(source,cleaned,candidate,approved)
+            cleaned = candidate
         if engine == "free-svg":
-            trace_diagram(work/"text-free.png",raw,quality=quality)
+            trace_diagram(cleaned,raw,quality=quality)
         else:
-            trace_cell(work/"text-free.png",raw,runtime=cell_runtime,engine=engine)
+            trace_cell(cleaned,raw,runtime=cell_runtime,engine=engine)
         runtime.merge(raw,work/"text-manifest.json",final)
         if engine != "free-svg":
             safe_svg(final)
@@ -205,7 +213,7 @@ def apply(source, review, output, runtime, quality="style", *, engine="free-svg"
         if _digest(source) != identity["source_sha256"]:
             raise ValueError("source changed during OCR")
         _publish(final,output)
-    return {"output":str(output),"restored_labels":len(approved),"engine":engine}
+    return {"output":str(output),"restored_labels":len(approved),"engine":engine,"ai_edit":edit_report}
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
@@ -225,6 +233,9 @@ def main(argv=None):
             cmd.add_argument("--engine",choices=ENGINES,default="free-svg")
             cmd.add_argument("--cell-checkout",type=Path)
             cmd.add_argument("--cell-python",type=Path)
+            cmd.add_argument("--ai-edit-model")
+            cmd.add_argument("--ai-base-url",default="https://api.openai.com/v1")
+            cmd.add_argument("--allow-ai-edit-upload",action="store_true")
     args = parser.parse_args(argv)
     try:
         suffix = ".json" if args.operation == "detect" else ".svg"
@@ -241,8 +252,15 @@ def main(argv=None):
                 if not args.cell_checkout or not args.cell_python:
                     raise ValueError("Cell engine requires --cell-checkout and --cell-python")
                 cell_runtime = LocalCellRuntime(args.cell_checkout,args.cell_python)
+            cleaner = None
+            if args.ai_edit_model:
+                from .ai_edit import MaskedCleaner
+                from .ai_vision import VisionConfig
+                cleaner=MaskedCleaner(VisionConfig(args.ai_base_url,args.ai_edit_model,240),
+                                      os.environ.get("VECTORSTUDIO_AI_KEY",""),
+                                      consent=args.allow_ai_edit_upload)
             result = apply(args.source,args.review,args.output,runtime,args.quality,
-                           engine=args.engine,cell_runtime=cell_runtime)
+                           engine=args.engine,cell_runtime=cell_runtime,cleaner=cleaner)
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         print(f"vectorstudio OCR: {error}",file=sys.stderr)
         return 1
