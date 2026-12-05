@@ -204,3 +204,80 @@ class ShapeTests(unittest.TestCase):
                                (100, 303), (258, 280), (329, 300),
                                (529, 303), (51, 410), (267, 430)):
                         self.assertEqual(alpha.getpixel(pt), 0, pt)
+
+    def test_unambiguous_line_and_arrow_associate_two_shape_ids(self):
+        for ext in ("png", "jpg"):
+            with self.subTest(ext=ext), tempfile.TemporaryDirectory() as temp:
+                src, target = Path(temp) / ("nodes." + ext), Path(temp) / "layer.svg"
+                img = Image.new("RGB", (500, 495), "white")
+                d = ImageDraw.Draw(img)
+                d.rectangle((30, 37, 117, 111), fill="#355663")
+                d.rectangle((123, 71, 221, 77), fill="#345275")
+                d.ellipse((227, 38, 306, 110), fill="#942461")
+                d.rectangle((39, 190, 130, 246), outline="#448633", width=7)
+                pts = [(0, 11), (77, 11), (77, 0), (105, 14),
+                       (77, 28), (77, 17), (0, 17)]
+                d.polygon([(70 + b, 252 + a) for a, b in pts], fill="#914850")
+                d.ellipse((54, 363, 114, 423), fill="#455248")
+                # Near a corner, not an eligible facing attachment.
+                d.rectangle((316, 91, 423, 97), fill="#395363")
+                img.save(src, quality=95)
+                before = src.read_bytes()
+
+                result = self.run_cli(src, target)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)["linked_candidates"], 2)
+                nodes = list(ET.parse(target).getroot().find(NS + "g"))
+                by_id = {node.get("id"): node for node in nodes}
+                edges = [node for node in nodes if node.tag in (NS + "line", NS + "polygon")]
+                self.assertEqual(len(edges), 3)
+                linked_line, loose_line, linked_arrow = edges
+                for edge, kinds in ((linked_line, ("rect", "ellipse")),
+                                    (linked_arrow, ("rect", "circle"))):
+                    start, finish = (by_id[edge.get(key)] for key in ("data-vs-from", "data-vs-to"))
+                    self.assertEqual((start.tag, finish.tag), tuple(NS + kind for kind in kinds))
+                self.assertIsNone(loose_line.get("data-vs-from"))
+                self.assertIsNone(loose_line.get("data-vs-to"))
+                self.assertEqual(src.read_bytes(), before)
+                with Image.open(io.BytesIO(resvg_py.svg_to_bytes(svg_path=str(target)))) as png:
+                    alpha = png.convert("RGBA").getchannel("A")
+                    # Suggestions do not move endpoints or fill the original gaps.
+                    self.assertEqual(alpha.getpixel((120, 74)), 0)
+                    self.assertEqual(alpha.getpixel((84, 249)), 0)
+                    self.assertEqual(alpha.getpixel((84, 296)), 255)
+
+    def test_ambiguous_nearby_shapes_are_not_forcibly_linked(self):
+        with tempfile.TemporaryDirectory() as temp:
+            src, out = Path(temp) / "nested.png", Path(temp) / "layer.svg"
+            img = Image.new("RGB", (350, 165), "white")
+            d = ImageDraw.Draw(img)
+            d.rectangle((35, 25, 133, 140), outline="#184625", width=3)
+            d.rectangle((45, 32, 126, 133), outline="#943c51", width=3)
+            d.rectangle((138, 78, 225, 83), fill="#1b4473")
+            d.rectangle((231, 48, 315, 114), fill="#326443")
+            img.save(src)
+            result = self.run_cli(src, out)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            payload = json.loads(result.stdout)
+            self.assertEqual(payload["counts"], {"rect": 3, "line": 1})
+            self.assertEqual(payload["linked_candidates"], 0)
+            line = ET.parse(out).find(".//" + NS + "line")
+            self.assertIsNone(line.get("data-vs-from"))
+            self.assertIsNone(line.get("data-vs-to"))
+
+    def test_corner_alignment_does_not_count_as_a_facing_attachment(self):
+        with tempfile.TemporaryDirectory() as temp:
+            src, out = Path(temp) / "corners.png", Path(temp) / "layer.svg"
+            img = Image.new("RGB", (365, 180), "white")
+            d = ImageDraw.Draw(img)
+            d.rectangle((27, 39, 119, 132), fill="#184625")
+            d.rectangle((125, 43, 227, 48), fill="#1b4473")
+            d.rectangle((234, 20, 324, 74), fill="#326443")
+            img.save(src)
+            result = self.run_cli(src, out)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            payload = json.loads(result.stdout)
+            self.assertEqual(payload["counts"], {"rect": 2, "line": 1})
+            self.assertEqual(payload["linked_candidates"], 0)
+            line = ET.parse(out).find(".//" + NS + "line")
+            self.assertIsNone(line.get("data-vs-from"))

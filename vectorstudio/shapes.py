@@ -8,6 +8,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from .connector_candidates import suggest_links
 from .engine import read_diagram
 from .flow_primitives import match_flow
 from .labels import _digest, _output_path, _write_new
@@ -123,11 +124,13 @@ def export_candidate_shapes(source: Path, output: Path):
         raise RuntimeError("Source changed during shape detection; rerun with a stable file.")
     if not shapes:
         return {"output": None, "candidates": 0, "counts": {},
-                "reason": reason or "no_matching_shapes", "review_required": True}
+                "reason": reason or "no_matching_shapes", "linked_candidates": 0,
+                "review_required": True}
     svg = ET.Element("svg", {"xmlns": "http://www.w3.org/2000/svg",
                             "width": str(width), "height": str(height),
                             "viewBox": f"0 0 {width} {height}"})
     group = ET.SubElement(svg, "g", {"id": "vs-shape-candidates"})
+    links = suggest_links(shapes)
     for i, (y, x, w, h, kind, color, stroke, points) in enumerate(shapes, 1):
         tag = kind
         if kind == "line":
@@ -147,7 +150,12 @@ def export_candidate_shapes(source: Path, output: Path):
             else:
                 attrs.update(rx=f"{(w - stroke) / 2:g}", ry=f"{(h - stroke) / 2:g}")
         paint = {"fill": "none", "stroke": color, "stroke-width": str(stroke)} if stroke else {"fill": color}
+        if i in links:
+            origin, destination = links[i]
+            attrs.update({"data-vs-from": f"vs-candidate-{origin}",
+                          "data-vs-to": f"vs-candidate-{destination}"})
         ET.SubElement(group, tag, {"id": f"vs-candidate-{i}", **paint, **attrs})
     _write_new(output, ET.tostring(svg, encoding="UTF-8", xml_declaration=True), validate=True)
     return {"output": str(output), "candidates": len(shapes),
-            "counts": dict(Counter(shape[4] for shape in shapes)), "review_required": True}
+            "counts": dict(Counter(shape[4] for shape in shapes)),
+            "linked_candidates": len(links), "review_required": True}
