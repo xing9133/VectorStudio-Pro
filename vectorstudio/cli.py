@@ -25,7 +25,7 @@ def main() -> int:
     layer.add_argument("input", type=Path)
     layer.add_argument("manifest", type=Path)
     layer.add_argument("output", type=Path)
-    shapes = subs.add_parser("shapes", help="export isolated solid shape candidates to a separate SVG")
+    shapes = subs.add_parser("shapes", help="export isolated diagram shape candidates to a separate SVG")
     shapes.add_argument("input", type=Path)
     shapes.add_argument("output", type=Path)
     for command in (trace, ocr, layer, shapes):

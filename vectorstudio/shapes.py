@@ -16,6 +16,39 @@ MAX_PIXELS = 4_000_000
 MAX_CANDIDATES = 1000
 
 
+def _disk(w, h):
+    xs = ((np.arange(w) + 0.5 - w / 2) / (w / 2)) ** 2
+    ys = ((np.arange(h) + 0.5 - h / 2) / (h / 2)) ** 2
+    return (ys[:, None] + xs[None, :]) <= 1
+
+
+def _iou(left, right):
+    return np.count_nonzero(left & right) / np.count_nonzero(left | right)
+
+
+def _outline(active, contours, children, w, h):
+    """Match a single centered hole with consistent stroke thickness."""
+    if len(children) != 1:
+        return None
+    hx, hy, hw, hh = cv2.boundingRect(contours[int(children[0])])
+    # The contour traces the neighboring foreground pixels, not the hole interior.
+    sides = (hx + 1, hy + 1, w - hx - hw + 1, h - hy - hh + 1)
+    stroke = float(np.median(sides))
+    if stroke < 3 or stroke > 0.2 * min(w, h) or max(sides) - min(sides) > max(2, 0.3 * stroke):
+        return None
+    t = round(stroke)
+    box = np.ones((h, w), dtype=bool)
+    box[t:h-t, t:w-t] = False
+    ellipse = _disk(w, h)
+    ellipse[t:h-t, t:w-t] &= ~_disk(w - 2*t, h - 2*t)
+    rect_score, ellipse_score = _iou(active, box), _iou(active, ellipse)
+    if rect_score >= 0.86 and rect_score > ellipse_score:
+        return "rect", t
+    if ellipse_score >= 0.84:
+        return ("circle" if w == h else "ellipse"), t
+    return None
+
+
 def _detect(source: Path):
     original = read_diagram(source)
     if original.width * original.height > MAX_PIXELS:
@@ -38,26 +71,27 @@ def _detect(source: Path):
         if x == 0 or y == 0 or x + w == original.width or y + h == original.height:
             continue
         density = area / (w * h)
-        if density < 0.72:
+        if density < 0.05:
             continue
         active = groups[y:y+h, x:x+w] == i
-        _, hierarchy = cv2.findContours(active.astype(np.uint8), cv2.RETR_CCOMP,
-                                        cv2.CHAIN_APPROX_SIMPLE)
-        if hierarchy is not None and np.any(hierarchy[0, :, 3] >= 0):
-            continue
-        if density >= 0.97:
-            kind = "rect"
-        else:
-            xs = ((np.arange(w) + 0.5 - w/2) / (w/2)) ** 2
-            ys = ((np.arange(h) + 0.5 - h/2) / (h/2)) ** 2
-            model = (ys[:, None] + xs[None, :]) <= 1
-            intersection = np.count_nonzero(active & model)
-            score = intersection / (np.count_nonzero(model) + area - intersection)
-            if score < 0.965:
+        contours, hierarchy = cv2.findContours(active.astype(np.uint8), cv2.RETR_CCOMP,
+                                               cv2.CHAIN_APPROX_SIMPLE)
+        children = np.flatnonzero(hierarchy[0, :, 3] >= 0) if hierarchy is not None else []
+        stroke = 0
+        if len(children):
+            outline = _outline(active, contours, children, w, h)
+            if outline is None:
                 continue
+            kind, stroke = outline
+        elif density >= 0.97:
+            kind = "rect"
+        elif density >= 0.72 and _iou(active, _disk(w, h)) >= 0.965:
             kind = "circle" if w == h else "ellipse"
-        # Use interior pixels so anti-aliasing and JPEG edge ringing do not dominate color.
-        interior = cv2.erode(active.astype(np.uint8), np.ones((5, 5), dtype=np.uint8),
+        else:
+            continue
+        # Interior color excludes most of the anti-aliased/JPEG edge.
+        kernel = 3 if stroke else 5
+        interior = cv2.erode(active.astype(np.uint8), np.ones((kernel, kernel), dtype=np.uint8),
                              borderType=cv2.BORDER_CONSTANT, borderValue=0).astype(bool)
         colors = rgb[y:y+h, x:x+w][interior]
         if not len(colors):
@@ -65,7 +99,7 @@ def _detect(source: Path):
         median = np.median(colors, axis=0).astype(int)
         if np.mean(np.max(np.abs(colors - median), axis=1) <= 24) < 0.95:
             continue
-        found.append((y, x, w, h, kind, "#" + "".join(f"{v:02x}" for v in median)))
+        found.append((y, x, w, h, kind, "#" + "".join(f"{v:02x}" for v in median), stroke))
         if len(found) > MAX_CANDIDATES:
             raise ValueError("Too many shape candidates; crop the diagram first.")
     return original.size, sorted(found), None
@@ -81,21 +115,23 @@ def export_candidate_shapes(source: Path, output: Path):
         raise RuntimeError("Source changed during shape detection; rerun with a stable file.")
     if not shapes:
         return {"output": None, "candidates": 0, "counts": {},
-                "reason": reason or "no_matching_solid_shapes", "review_required": True}
+                "reason": reason or "no_matching_shapes", "review_required": True}
     svg = ET.Element("svg", {"xmlns": "http://www.w3.org/2000/svg",
                             "width": str(width), "height": str(height),
                             "viewBox": f"0 0 {width} {height}"})
     group = ET.SubElement(svg, "g", {"id": "vs-shape-candidates"})
-    for i, (y, x, w, h, kind, fill) in enumerate(shapes, 1):
+    for i, (y, x, w, h, kind, color, stroke) in enumerate(shapes, 1):
         if kind == "rect":
-            attrs = {"x": str(x), "y": str(y), "width": str(w), "height": str(h)}
+            attrs = {"x": f"{x + stroke / 2:g}", "y": f"{y + stroke / 2:g}",
+                     "width": str(w - stroke), "height": str(h - stroke)}
         else:
-            attrs = {"cx": str(x + w / 2), "cy": str(y + h / 2)}
+            attrs = {"cx": f"{x + w / 2:g}", "cy": f"{y + h / 2:g}"}
             if kind == "circle":
-                attrs["r"] = str(w / 2)
+                attrs["r"] = f"{(w - stroke) / 2:g}"
             else:
-                attrs.update(rx=str(w / 2), ry=str(h / 2))
-        ET.SubElement(group, kind, {"id": f"vs-candidate-{i}", "fill": fill, **attrs})
+                attrs.update(rx=f"{(w - stroke) / 2:g}", ry=f"{(h - stroke) / 2:g}")
+        paint = {"fill": "none", "stroke": color, "stroke-width": str(stroke)} if stroke else {"fill": color}
+        ET.SubElement(group, kind, {"id": f"vs-candidate-{i}", **paint, **attrs})
     _write_new(output, ET.tostring(svg, encoding="UTF-8", xml_declaration=True), validate=True)
     return {"output": str(output), "candidates": len(shapes),
             "counts": dict(Counter(shape[4] for shape in shapes)), "review_required": True}

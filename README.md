@@ -60,4 +60,4 @@ See TEST_REPORT.md for observed results, PROJECT_STATUS.md for current acceptanc
 
 `vectorstudio shapes diagram.png candidates.svg --input-kind diagram`
 
-对于平坦背景、不超过 400 万像素的 PNG/JPG 示意图，尝试识别独立的实心矩形、圆和椭圆，并生成透明的原生 SVG 图形层，须人工核对。没有匹配项时命令返回原因而不写文件。不处理轮廓框、箭头和连接线；不自动替换主描摹，不修改原图，不覆盖已有文件。
+对于平坦背景、不超过 400 万像素的 PNG/JPG 示意图，尝试识别独立的实心或均匀描边矩形、圆和椭圆，并生成透明的原生 SVG 图形层，须人工核对。没有匹配项时命令返回原因而不写文件。暂不处理虚线框、箭头和连接线；不自动替换主描摹，不修改原图，不覆盖已有文件。

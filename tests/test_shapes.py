@@ -22,7 +22,8 @@ def fixture():
     draw.ellipse((207, 53, 328, 136), fill="#23945f")
     draw.ellipse((408, 53, 468, 113), fill="#6a259c")
     draw.polygon([(50, 330), (90, 183), (134, 330)], fill="#733545")
-    draw.ellipse((190, 180, 301, 288), outline="#533354", width=7)
+    draw.ellipse((190, 180, 301, 288), fill="#533354")
+    draw.ellipse((210, 189, 292, 280), fill="#f3f7f8")
     draw.rounded_rectangle((349, 172, 486, 292), radius=40, fill="#415571")
     draw.rectangle((355, 320, 505, 365), fill="#185a99")
     draw.rectangle((430, 320, 505, 365), fill="#c72c4b")
@@ -80,7 +81,9 @@ class ShapeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             src, target = Path(temp) / "source.png", Path(temp) / "output.svg"
             blank = Image.new("RGB", (180, 140), "white")
-            ImageDraw.Draw(blank).ellipse((24, 24, 100, 110), outline="black", width=4)
+            draw = ImageDraw.Draw(blank)
+            draw.ellipse((24, 24, 100, 110), outline="black", width=4)
+            draw.rectangle((20, 57, 31, 77), fill="white")  # not a closed outline
             blank.save(src)
             self.assertNotEqual(self.run_cli(src, target, confirm=False).returncode, 0)
             result = self.run_cli(src, target)
@@ -113,3 +116,38 @@ class ShapeTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(json.loads(result.stdout)["reason"], "nonuniform_border")
             self.assertFalse(target.exists())
+
+    def test_outlines_preserve_holes_with_native_strokes(self):
+        for ext in ("png", "jpg"):
+            with self.subTest(ext=ext), tempfile.TemporaryDirectory() as temp:
+                src, target = Path(temp) / ("outlined." + ext), Path(temp) / "shapes.svg"
+                image = Image.new("RGB", (660, 390), "white")
+                draw = ImageDraw.Draw(image)
+                draw.rectangle((34, 41, 162, 138), outline="#346594", width=7)
+                draw.ellipse((222, 41, 374, 152), outline="#8d346a", width=8)
+                draw.ellipse((450, 53, 535, 138), outline="#336331", width=6)
+                draw.rectangle((67, 82, 128, 86), fill="#4b5871")  # not part of the stroke
+                draw.rectangle((53, 210, 192, 328), outline="#62385a", width=9)
+                draw.rectangle((53, 259, 70, 277), fill="white")  # broken outline
+                draw.rectangle((294, 213, 458, 340), fill="#285c78")
+                draw.rectangle((315, 235, 362, 280), fill="white")
+                draw.rectangle((388, 238, 433, 316), fill="white")  # two holes
+                image.save(src, quality=95)
+                before = src.read_bytes()
+                result = self.run_cli(src, target)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)["counts"],
+                                 {"rect": 1, "ellipse": 1, "circle": 1})
+                shapes = list(ET.parse(target).getroot().find(NS + "g"))
+                self.assertEqual([item.tag for item in shapes],
+                                 [NS + "rect", NS + "ellipse", NS + "circle"])
+                for element, width in zip(shapes, (7, 8, 6)):
+                    self.assertEqual(element.get("fill"), "none")
+                    self.assertAlmostEqual(float(element.get("stroke-width")), width, delta=1)
+                with Image.open(io.BytesIO(resvg_py.svg_to_bytes(svg_path=str(target)))) as png:
+                    alpha = png.convert("RGBA").getchannel("A")
+                    for point in ((90, 43), (300, 43), (492, 56)):
+                        self.assertGreaterEqual(alpha.getpixel(point), 200)
+                    for point in ((80, 85), (300, 96), (493, 96), (90, 212), (300, 213)):
+                        self.assertEqual(alpha.getpixel(point), 0)
+                self.assertEqual(src.read_bytes(), before)

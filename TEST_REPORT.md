@@ -60,4 +60,8 @@ Local Linux, with real bilingual CLI OCR: 18 discovered, 15 passed, three GUI te
 
 ## Stage 3 solid shape candidates
 
-Four local CLI tests include PNG and JPEG, real independent SVG rendering, native rect/circle/ellipse nodes, geometry within 2 px and interior color error at most 3 channel levels on those controlled fixtures. Tests also check unchanged source, output no-clobber, transparent sources, and rejection of hollow shapes, triangles, rounded rectangles, touching colors, edge-touching objects and nonuniform borders. No real-world accuracy claim; current-head cloud results pending.
+Four local CLI tests include PNG and JPEG, real independent SVG rendering, native rect/circle/ellipse nodes, geometry within 2 px and interior color error at most 3 channel levels on those controlled fixtures. Tests also check unchanged source, output no-clobber, transparent sources, and rejection of hollow shapes, triangles, rounded rectangles, touching colors, edge-touching objects and nonuniform borders. No real-world accuracy claim. [Exact head run 47487442895](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47487442895) verified all four shape tests on Linux and Windows (checked both job logs).
+
+## Stage 3 closed outlines
+
+Local PNG and JPEG tests also exercise isolated uniform strokes exported as native rectangle, circle and ellipse, checking rendered transparent interiors, independent stroke locations, widths and unchanged input bytes. Broken outlines, asymmetrical holes and components with two holes are not accepted. Cross-platform rerun of this change pending.
