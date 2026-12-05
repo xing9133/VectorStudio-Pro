@@ -186,3 +186,7 @@ Curve CI 47534594620 rejected the transparent synthetic success fixture at the i
 ## V2.7 Pro high-resolution 64-color preset
 
 Private local 2048x2048 graphical abstract benchmark on previous project head: default Cell Precision full-size SSIM 0.975165 / MAE 2.5783; explicit 64-color experiment 0.980315 / 2.0831; no raster nodes, no live text. Source kept local, not committed. Added named 64-color preset and exact-size white-composite metric with bounded strips, tests and GUI integration. New head CI pending; gradient/semantic separation and editable text remain open. No change to default Auto Fusion candidate policy.
+
+## High-resolution OCR investigation
+
+64-color preset and full-resolution metric exact-head standard CI passed (47538258616). Private 2048px abstract local experiment using the pinned Cell upstream Tesseract option (not the production reviewed RapidOCR workflow): 64 unreviewed live labels, SSIM 0.845894 / MAE 12.683032, versus 0.980315 / 2.083118 without OCR. False icons and missing scientific text. Two experimental restricted flat-background overlay/font fits on 13 reviewed labels rejected every patch under the chosen crop thresholds; no overlay feature shipped. No private source committed/uploaded. Production text-fit previously refused 2048x2048 (>4M); extend to 8MP with compact uint8 canvas buffers, signed strip MAE, normal-weight and condensed fonts, bounded larger glyph search. New CI pending; private real-image reviewed OCR improvement not established.

@@ -265,3 +265,5 @@ After spatial splitting, draw a rectangular source region, then choose 轮廓套
 ## High-resolution precision preset and native-resolution quality
 
 Select `cell-precision-64` in the desktop or CLI `--engine cell-precision-64` (including reviewed OCR). This explicit preset uses the pinned Cell engine with exactly 64 colors instead of its default 32. The normal preset and four-candidate Auto Fusion policy remain unchanged. Larger SVG and more paths are expected. Quality Analysis now separately reports unscaled white-background RGB SSIM/MAE alongside bounded multi-background metrics, with 7x7 SSIM strip halos and a 16MP cap. No scientific correctness or text editability inference.
+
+High-resolution font-fit now allows up to 8MP, up to 80-pixel plain horizontal normal/bold text and known installed condensed fonts, with bounded crop search and strip MAE. The label cap remains 100; source text content is not changed. Only actual SVG-render improvements are published. This is not a guarantee for dense graphical abstracts.
