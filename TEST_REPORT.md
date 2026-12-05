@@ -40,4 +40,4 @@ Linux local tests: nine passed; one display-dependent test skipped in the shell 
 
 ## Stage 2 queue checkpoint
 
-Batch tests exercise PNG/JPEG conversion, corrupt-file isolation, duplicate-input removal, same-stem collision-safe naming, preservation of original and pre-existing files, and cancellation after a completed file. Added a two-file real Tk batch workflow test to Linux CI. New-head CI still pending.
+Batch tests exercise PNG/JPEG conversion, corrupt-file isolation, duplicate-input removal, same-stem collision-safe naming, preservation of original and pre-existing files, and cancellation after a completed file. Added a two-file real Tk batch workflow test to Linux CI. [Run 47484488969](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47484488969) passed both Ubuntu GUI tests. Windows completed a real batch and cancellation, but one assertion compared two spellings (8.3 and long paths) of the same destination. The assertion now requires one file and verifies identity with samefile; rerun pending.

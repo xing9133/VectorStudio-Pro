@@ -59,4 +59,7 @@ class BatchTests(unittest.TestCase):
         queue.cancel()
         self.assertEqual([e.state for e in queue.entries], ["done", "cancelled", "cancelled"])
         self.assertTrue(queue.finished)
-        self.assertEqual(list(self.output.glob("*.svg")), [queue.entries[0].target])
+        written = list(self.output.glob("*.svg"))
+        self.assertEqual(len(written), 1)
+        # Windows can spell the same temp directory with an 8.3 alias.
+        self.assertTrue(written[0].samefile(queue.entries[0].target))
