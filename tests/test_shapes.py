@@ -323,3 +323,47 @@ class ShapeTests(unittest.TestCase):
                     for x, y in ((39, 48), (145, 174), (518, 115), (530, 270)):
                         self.assertEqual(rgba.getpixel((x, y))[3], 0)
                 self.assertEqual(src.read_bytes(), before)
+
+    def test_attached_outline_arrows_preserve_hollow_heads_and_direction(self):
+        for ext in ("png", "jpg"):
+            with self.subTest(ext=ext), tempfile.TemporaryDirectory() as temp:
+                src, out = Path(temp) / ("links." + ext), Path(temp) / "layer.svg"
+                im = Image.new("RGB", (505, 480), "white")
+                d = ImageDraw.Draw(im)
+                ink = "#262435"
+                for low, high in [(40, 120), (182, 262), (324, 404)]:
+                    d.rounded_rectangle((35, low, 172, high), 12, fill="#eeafc3", outline=ink, width=4)
+                    d.rounded_rectangle((321, low, 463, high), 12, fill="#acd8ed", outline=ink, width=4)
+                # Right-facing, attached arrow; nearby caption is not part of the stroke.
+                d.line([(172, 80), (282, 80)], fill=ink, width=4)
+                d.line([(282, 60), (321, 80), (282, 100), (282, 60)], fill=ink, width=4)
+                d.text((217, 59), "Yes", fill=ink)
+                # Left-facing, attached arrow; verify metadata direction independently of ID order.
+                d.line([(321, 222), (214, 222)], fill=ink, width=4)
+                d.line([(214, 202), (172, 222), (214, 242), (214, 202)], fill=ink, width=4)
+                # T-junction between facing nodes: no head, so no suggestion.
+                d.line([(172, 364), (321, 364)], fill=ink, width=4)
+                d.line([(282, 344), (282, 384)], fill=ink, width=4)
+                im.save(src, quality=95, subsampling=0)
+                before = src.read_bytes()
+                result = self.run_cli(src, out)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                value = json.loads(result.stdout)
+                self.assertEqual(value["counts"], {"rounded_rect": 6, "arrow": 2})
+                self.assertEqual(value["linked_candidates"], 2)
+                root = ET.parse(out)
+                edges = [e for e in root.findall(".//" + NS + "path")
+                         if e.get("data-vs-shape") == "outlined-arrow"]
+                self.assertEqual(len(edges), 2)
+                nodes = {el.get("id"): el for el in root.findall(".//" + NS + "rect")}
+                self.assertLess(float(nodes[edges[0].get("data-vs-from")].get("x")),
+                                float(nodes[edges[0].get("data-vs-to")].get("x")))
+                self.assertGreater(float(nodes[edges[1].get("data-vs-from")].get("x")),
+                                   float(nodes[edges[1].get("data-vs-to")].get("x")))
+                with Image.open(io.BytesIO(resvg_py.svg_to_bytes(svg_path=str(out)))) as img:
+                    alpha = img.convert("RGBA").getchannel("A")
+                    for pt in ((216, 80), (248, 222)):
+                        self.assertGreater(alpha.getpixel(pt), 110)
+                    for pt in ((298, 81), (194, 223), (274, 364)):
+                        self.assertEqual(alpha.getpixel(pt), 0)
+                self.assertEqual(src.read_bytes(), before)

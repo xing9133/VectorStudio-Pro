@@ -87,3 +87,9 @@ Local tests run actual Tesseract 5 on two bounded Chinese/English blocks, exclud
 ## Colored workflow nodes
 
 Local PNG/JPEG regression confirms rounded nodes/diamonds with text and touching lines recover as editable filled and stroked shapes, independently re-rendered. Broken outlines and a non-diamond parallelogram remain rejected in the test. On the two pinned published diagrams, structured object matches improved from 0/23 to 8/23 (6/11 and 2/12); real links remain 0/8. No hospital data used. New commit cross-platform CI pending.
+
+[Run 47495689672](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47495689672) passed the colored workflow node regression on both Linux and Windows; confirmed named test in both logs.
+
+## Straight attached hollow-head arrows
+
+Local PNG/JPEG fixtures test both connection directions, verify a transparent arrowhead interior and independent rendering, and reject a T-junction. No source edits. The published benchmark found five of five Lamp arrow links, giving 11/11 objects and 5/5 links on Lamp; FlowChart remains 2/12 and 0/3. Total 13/23 objects and 5/8 links on these two development inputs. New API head cloud verification pending.

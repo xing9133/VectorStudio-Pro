@@ -24,3 +24,7 @@ Current interpretation: the core trace reproduces their appearance as paths, not
 ## Interior segmentation follow-up
 
 Rerunning the same pinned originals and same match criteria after separating colored interiors from dark strokes recovered all six workflow nodes in Lamp, but none of its five attached arrows (6/11 objects). On FlowChart it recovered the decision diamond and square-corner rectangle (2/12 objects); the near-edge rounded nodes, parallelogram and arrows remain misses. Thus 8/23 objects total, 0/8 verified links. Whole-image and manually bounded OCR remained 4/12 and 12/12 respectively. Improvement is measured on the two development samples, not a general accuracy estimate.
+
+## Attached-arrow follow-up
+
+The candidate detector verifies a straight shaft, closed hollow head and facing colored nodes, and records directed SVG association metadata. Rerunning the exact same published sources yielded Lamp 11/11 objects and 5/5 links; FlowChart 2/12 objects and 0/3 links. Combined 13/23 objects and 5/8 links. Whole-image labels remained 4/12; human-defined region score remained 12/12. Unsupported bent and other arrow styles remain unresolved. These examples were used to guide development, so scores are not held-out estimates.

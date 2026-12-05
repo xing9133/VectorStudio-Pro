@@ -19,3 +19,4 @@
 - Add an offline, provenance-pinned published diagram baseline for visual trace, native objects, links and OCR phrases.
 - Support explicit source-pixel OCR regions in the CLI and desktop, retaining source coordinates and mandatory review.
 - Separate colored workflow-node fills from touching dark outlines/connectors, recovering native rounded rectangles and diamonds.
+- Predict straight attached hollow-arrow candidates and directed endpoint links from independently supported shaft/head geometry.

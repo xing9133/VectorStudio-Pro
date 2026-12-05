@@ -8,6 +8,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from .attached_arrows import recover_attached
 from .connector_candidates import suggest_links
 from .engine import read_diagram
 from .flow_primitives import match_flow
@@ -62,7 +63,7 @@ def _detect(source: Path):
     border = np.concatenate((rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]))
     background = np.median(border, axis=0)
     if np.mean(np.max(np.abs(border - background), axis=1) <= 24) < 0.92:
-        return original.size, [], "nonuniform_border"
+        return original.size, [], [], "nonuniform_border"
     contrast = np.max(np.abs(rgb - background), axis=2)
     count, groups, stats, _ = cv2.connectedComponentsWithStats(
         (contrast >= 42).astype(np.uint8), connectivity=8)
@@ -117,7 +118,11 @@ def _detect(source: Path):
         found.append(candidate)
         if len(found) > MAX_CANDIDATES:
             raise ValueError("Too many shape candidates; crop the diagram first.")
-    return original.size, sorted(found, key=lambda shape: shape[:2]), None
+    found.sort(key=lambda shape: shape[:2])
+    attached = recover_attached(rgb, found)
+    if len(found) + len(attached) > MAX_CANDIDATES:
+        raise ValueError("Too many shape candidates; crop the diagram first.")
+    return original.size, found, attached, None
 
 
 def export_candidate_shapes(source: Path, output: Path):
@@ -125,7 +130,7 @@ def export_candidate_shapes(source: Path, output: Path):
     source = Path(source).resolve(strict=True)
     output = _output_path(output, ".svg", source)
     before = _digest(source)
-    (width, height), shapes, reason = _detect(source)
+    (width, height), shapes, attached, reason = _detect(source)
     if _digest(source) != before:
         raise RuntimeError("Source changed during shape detection; rerun with a stable file.")
     if not shapes:
@@ -172,7 +177,19 @@ def export_candidate_shapes(source: Path, output: Path):
             attrs.update({"data-vs-from": f"vs-candidate-{origin}",
                           "data-vs-to": f"vs-candidate-{destination}"})
         ET.SubElement(group, tag, {"id": f"vs-candidate-{i}", **paint, **attrs})
+    for i, arrow in enumerate(attached, len(shapes)+1):
+        ET.SubElement(group, "path", {
+            "id": f"vs-candidate-{i}", "d": arrow.path,
+            "data-vs-shape": "outlined-arrow",
+            "data-vs-bounds": " ".join(f"{v:g}" for v in arrow.bounds),
+            "data-vs-from": f"vs-candidate-{arrow.origin}", "data-vs-to": f"vs-candidate-{arrow.target}",
+            "stroke": arrow.color, "stroke-width": str(arrow.stroke),
+            "stroke-linejoin": "round", "stroke-linecap": "round", "fill": "none",
+        })
     _write_new(output, ET.tostring(svg, encoding="UTF-8", xml_declaration=True), validate=True)
-    return {"output": str(output), "candidates": len(shapes),
-            "counts": dict(Counter(shape[4] for shape in shapes)),
-            "linked_candidates": len(links), "review_required": True}
+    counts = Counter(shape[4] for shape in shapes)
+    if attached:
+        counts["arrow"] += len(attached)
+    return {"output": str(output), "candidates": len(shapes) + len(attached),
+            "counts": dict(counts),
+            "linked_candidates": len(links) + len(attached), "review_required": True}

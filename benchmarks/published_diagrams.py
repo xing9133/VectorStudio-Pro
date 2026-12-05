@@ -57,6 +57,9 @@ def geometry(node):
         tag = node.get("data-vs-shape", "arrow")
         x, y = zip(*(tuple(map(float, pt.split(","))) for pt in node.get("points").split()))
         box = min(x)-pad, min(y)-pad, max(x)+pad, max(y)+pad
+    elif tag == "path" and node.get("data-vs-shape") == "outlined-arrow":
+        tag = "arrow"
+        box = tuple(map(float, node.get("data-vs-bounds").split()))
     else:
         raise ValueError(f"Unexpected candidate {tag}")
     return tag, box
