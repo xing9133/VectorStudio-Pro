@@ -30,6 +30,9 @@ class EditorDialog:
         self.points=[]
         self.photos=[None,None]
         self.mapping=None
+        self.source_mapping=None
+        self.region=None
+        self.region_start=None
         self.zoom=tk.DoubleVar(w,1)
         self.overlay=tk.BooleanVar(w,False)
         self.anchor_mode=tk.BooleanVar(w,False)
@@ -51,11 +54,15 @@ class EditorDialog:
         ttk.Scale(nav,from_=.5,to=3,variable=self.zoom,command=lambda _:self.draw(),length=150).pack(side="left")
         ttk.Button(nav,text="保存新 SVG",command=self.save).pack(side="right",padx=3)
         ttk.Button(nav,text="保存项目…",command=self.save_session).pack(side="right",padx=3)
-        ttk.Button(nav,text="组合",command=self.group).pack(side="left",padx=3)
-        ttk.Button(nav,text="取消组合",command=self.ungroup).pack(side="left",padx=3)
-        ttk.Button(nav,text="线宽",command=self.line_width).pack(side="left",padx=3)
-        ttk.Button(nav,text="字体",command=self.font_family).pack(side="left",padx=3)
-        ttk.Button(nav,text="局部重建…",command=self.rebuild_region).pack(side="left",padx=3)
+        tools=ttk.Frame(w,padding=(6,0,6,6));tools.pack(fill="x")
+        ttk.Button(tools,text="组合",command=self.group).pack(side="left",padx=3)
+        ttk.Button(tools,text="取消组合",command=self.ungroup).pack(side="left",padx=3)
+        ttk.Button(tools,text="线宽",command=self.line_width).pack(side="left",padx=3)
+        ttk.Button(tools,text="字体",command=self.font_family).pack(side="left",padx=3)
+        ttk.Button(tools,text="局部重建…",command=self.rebuild_region).pack(side="left",padx=3)
+        ttk.Button(tools,text="清除选区",command=self.clear_region).pack(side="left",padx=3)
+        self.region_info=tk.StringVar(w,"在左侧原图拖动框选区域")
+        ttk.Label(tools,textvariable=self.region_info).pack(side="left",padx=6)
         ttk.Button(nav,text="导出 PPTX…",command=self.export_pptx).pack(side="right",padx=3)
         panes=ttk.Panedwindow(w,orient="horizontal");panes.pack(fill="both",expand=True,padx=6)
         self.views=[]
@@ -72,6 +79,9 @@ class EditorDialog:
         self.tree.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right",fill="y");self.tree.pack(fill="both",expand=True)
         self.tree.bind("<<TreeviewSelect>>",self.select)
+        self.views[0].bind("<ButtonPress-1>",self.region_press)
+        self.views[0].bind("<B1-Motion>",self.region_motion)
+        self.views[0].bind("<ButtonRelease-1>",self.region_release)
         self.views[1].bind("<ButtonPress-1>",self.press)
         self.views[1].bind("<ButtonRelease-1>",self.release)
         ttk.Label(w,textvariable=self.status,wraplength=1000,padding=6).pack(fill="x")
@@ -125,6 +135,13 @@ class EditorDialog:
             x=(c.winfo_width()-size[0])/2;y=(c.winfo_height()-size[1])/2
             self.photos[i]=ImageTk.PhotoImage(shown,master=self.window)
             c.create_image(x,y,image=self.photos[i],anchor="nw")
+            if i==0:
+                sx,sy=size[0]/self.original.width,size[1]/self.original.height
+                self.source_mapping=(x,y,sx,sy)
+                if self.region:
+                    a,b,d,f=self.region
+                    c.create_rectangle(x+a*sx,y+b*sy,x+d*sx,y+f*sy,
+                                       outline="#e07b18",width=2,dash=(4,3),tags="repair-region")
             if i==1:
                 vx,vy,vw,vh=self.doc.viewbox
                 self.mapping=(x,y,size[0]/vw,size[1]/vh)
@@ -235,11 +252,43 @@ class EditorDialog:
     def undo(self):self.execute(self.doc.undo)
     def redo(self):self.execute(self.doc.redo)
 
+    def source_point(self,event):
+        if not self.source_mapping:return None
+        x,y,sx,sy=self.source_mapping
+        return (max(0,min(self.original.width,round((event.x-x)/sx))),
+                max(0,min(self.original.height,round((event.y-y)/sy))))
+
+    def region_press(self,event):
+        self.region_start=self.source_point(event)
+
+    def region_motion(self,event):
+        end=self.source_point(event)
+        if self.region_start is None or end is None:return
+        a,b=self.region_start;c,d=end
+        self.region=(min(a,c),min(b,d),max(a,c),max(b,d))
+        self.region_info.set("原图选区："+",".join(map(str,self.region)))
+        # Update only the overlay, not the expensive preview image.
+        canvas=self.views[0];canvas.delete("repair-region")
+        x,y,sx,sy=self.source_mapping
+        a,b,c,d=self.region
+        canvas.create_rectangle(x+a*sx,y+b*sy,x+c*sx,y+d*sy,
+                                outline="#e07b18",width=2,dash=(4,3),tags="repair-region")
+
+    def region_release(self,event):
+        self.region_motion(event);self.region_start=None
+        if self.region and (self.region[2]-self.region[0]<16 or self.region[3]-self.region[1]<16):
+            self.clear_region()
+
+    def clear_region(self):
+        self.region=None;self.region_start=None
+        self.views[0].delete("repair-region")
+        self.region_info.set("在左侧原图拖动框选区域")
+
     def rebuild_region(self):
         keys=self.tree.selection()
         if not keys:return
         raw=simpledialog.askstring("局部重新描摹","原图像素 x0,y0,x1,y1（选中连续根对象；不可覆盖文字）",
-                                   parent=self.window)
+                                   initialvalue=",".join(map(str,self.region)) if self.region else "",parent=self.window)
         if not raw:return
         try:
             box=tuple(int(v.strip()) for v in raw.split(","))

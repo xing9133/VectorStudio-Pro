@@ -193,3 +193,5 @@ Lock/unlock individual SVG objects or groups in the editor. Locked ancestry and 
 ## V2.5e guarded local region retracing
 
 Select contiguous root-level shapes or groups, then use **局部重建** with source-pixel coordinates. Only isolated regions (16x16 minimum, 1 MP maximum) are allowed. Uses actual local Free-Svg tracing and inserts a translated vector group with new IDs. Locked objects, existing live text, referenced objects, nonuniform overlapping artwork or changes outside the selected rectangle reject the operation. Undo/redo preserves the original candidate. The preview may still need scientific review; labels originally baked into raster can become paths. This is a synchronous initial local patch, not general arbitrary cross-layer fusion or AI repair.
+
+The left read-only source canvas also supports drag-to-select for region coordinates; the repair dialog pre-fills the selected bounds for explicit confirmation.

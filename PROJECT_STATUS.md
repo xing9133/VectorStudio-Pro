@@ -110,3 +110,5 @@ V2.5c exact-head CI passed (47526740030). Added hierarchy-aware object locks, pe
 ## V2.5e region replacement candidate
 
 Added explicit isolated region retracing from reference pixels, contiguous root-object replacement, unique IDs, outside-region pixel equality guard and undo. Actual Free-Svg tracing test plus rejection cases. Exact-head CI pending; arbitrary overlapping layers and semantic repair remain unsupported.
+
+Added visual rectangle selection on the original image and coordinate prefill for the guarded local repair dialog, with a Tk regression. Exact-head acceptance pending.
