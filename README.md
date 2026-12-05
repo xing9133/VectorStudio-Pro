@@ -239,3 +239,7 @@ Select a native text object and open 文字 to edit content, font family/size/we
 ## V2.7 Pro 3b optional bounded polygon simplification
 
 The editor offers **简化路径** for selected eligible root-level polygons or all when none selected. Closed rings retain their count and winding; short/tiny rings, referenced objects, strokes, locks and unsupported constructs are skipped. At most 0.5 source-pixel tolerance and 2.5% ring-area change; global RGBA MAE <=0.15 and <=0.5% pixels with channel delta >16 or rollback. This is explicitly approximate, not topology or semantic preservation and not Bézier smoothing. User must review at magnification. No automatic default simplification.
+
+## V2.7 Pro 4a cross-color object sets
+
+After spatial splitting and manual selection, name an object set (e.g. mitochondrion 1). Unlike an SVG group, a logical set links noncontiguous objects through metadata without changing paint order. Re-select the saved set, drag or apply a shared translation/scale/rotation to its members; batch style and undo remain available. Membership persists in SVG and .vsproj. Naming requires exact render equality. This is manually verified membership, not automatic biological segmentation or an Illustrator-native group; external editors need not interpret metadata.

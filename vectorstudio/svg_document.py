@@ -264,11 +264,58 @@ class SVGDocument:
         self.change(action)
         return report
 
+    def object_sets(self):
+        """Logical groups keep the original XML painter order; not SVG <g>."""
+        sets={}
+        for key,node in self.nodes.items():
+            name=node.get("data-vs-object-set")
+            if name:sets.setdefault(name,[]).append(key)
+        return sets
+
+    def name_object_set(self,keys,name):
+        keys=list(dict.fromkeys(keys))
+        name=name.strip()
+        if not 1<=len(name)<=80 or any(ord(c)<32 for c in name):
+            raise ValueError("Enter a nonempty object name of at most 80 characters")
+        if len(keys)<2:raise ValueError("Select at least two objects")
+        if name in self.object_sets():raise ValueError("Object name already exists")
+        selected={self.nodes[k] for k in keys}
+        for key in keys:
+            self.require_editable(key)
+            node=self.nodes[key]
+            if node.get("data-vs-object-set") or any(n.get("data-vs-object-set") for n in node.iter()):
+                raise ValueError("Remove existing object-set membership first")
+            parent=self.parents.get(node)
+            while parent is not None:
+                if parent in selected or parent.get("data-vs-object-set"):
+                    raise ValueError("Do not combine an ancestor and its children")
+                parent=self.parents.get(parent)
+        before=self.preview()
+        def action():
+            for node in selected:node.set("data-vs-object-set",name)
+            if render(self.root).tobytes()!=before.tobytes():
+                raise ValueError("Object set changed rendering")
+        self.change(action)
+
+    def remove_object_set(self,name):
+        keys=self.object_sets().get(name)
+        if not keys:raise ValueError("Unknown object set")
+        for key in keys:self.require_editable(key)
+        def action():
+            for key in keys:self.nodes[key].attrib.pop("data-vs-object-set",None)
+        self.change(action)
+
     def move_many(self,keys,dx,dy):
+        self.transform_many(keys,dx=dx,dy=dy)
+
+    def transform_many(self,keys,dx=0,dy=0,sx=1,sy=1,angle=0,pivot=None):
         keys=list(dict.fromkeys(keys))
         if not keys:raise ValueError("Select at least one object")
-        if not all(math.isfinite(v) for v in (dx,dy)) or max(abs(dx),abs(dy))>max(self.viewbox[2:])*4:
-            raise ValueError("Invalid translation")
+        x,y=pivot or (0,0)
+        if not all(math.isfinite(v) for v in (dx,dy,sx,sy,angle,x,y)) or not .01<=sx<=100 or not .01<=sy<=100 or max(abs(dx),abs(dy))>max(self.viewbox[2:])*4:
+            raise ValueError("Invalid transformation")
+        a=math.radians(angle);c,s=math.cos(a),math.sin(a)
+        world=(c*sx,s*sx,-s*sy,c*sy,x-c*sx*x+s*sy*y+dx,y-s*sx*x-c*sy*y+dy)
         selected={self.nodes[key] for key in keys}
         edits=[]
         for key in keys:
@@ -279,7 +326,6 @@ class SVGDocument:
                 if parent in selected:raise ValueError("Do not select both an object and its ancestor")
                 parent=self.parents.get(parent)
             parent=self.parent_matrix(key)
-            world=(1,0,0,1,dx,dy)
             local=multiply(multiply(inverse(parent),world),parent)
             merged=multiply(local,matrix(node.get("transform")))
             if not all(math.isfinite(v) and abs(v)<1e9 for v in merged):raise ValueError("Invalid translation")
@@ -289,20 +335,7 @@ class SVGDocument:
         self.change(action)
 
     def transform(self,key,dx=0,dy=0,sx=1,sy=1,angle=0,pivot=None):
-        self.require_editable(key)
-        vals=(dx,dy,sx,sy,angle)
-        if not all(math.isfinite(v) for v in vals) or not .01<=sx<=100 or not .01<=sy<=100 or max(abs(dx),abs(dy))>max(self.viewbox[2:])*4:
-            raise ValueError("Invalid transform parameters")
-        x,y=pivot or (0,0)
-        a=math.radians(angle);c,s=math.cos(a),math.sin(a)
-        world=(c*sx,s*sx,-s*sy,c*sy,x-c*sx*x+s*sy*y+dx,y-s*sx*x-c*sy*y+dy)
-        parent=self.parent_matrix(key)
-        local=multiply(multiply(inverse(parent),world),parent)
-        node=self.nodes[key]
-        merged=multiply(local,matrix(node.get("transform")))
-        if not all(math.isfinite(v) and abs(v)<1e9 for v in merged):
-            raise ValueError("Invalid resulting transform")
-        self.change(lambda:node.set("transform","matrix("+" ".join(f"{v:.10g}" for v in merged)+")"))
+        self.transform_many([key],dx=dx,dy=dy,sx=sx,sy=sy,angle=angle,pivot=pivot)
 
     def style(self,key,**kwargs):
         self.style_many([key],**kwargs)
@@ -385,15 +418,18 @@ class SVGDocument:
 
     def visible_box(self,key,base=None):
         """Actual visible contribution, not a guessed path bounding box."""
+        return self.visible_box_many([key],base)
+
+    def visible_box_many(self,keys,base=None):
+        keys=set(keys)
+        if not keys:return None
         base=base or self.preview()
         copy=deepcopy(self.root)
         # Remove the selected object only from the temporary render copy.
         # Some SVG renderers ignore CSS !important on presentation properties.
         for parent in copy.iter():
-            target=next((n for n in parent if n.get("id")==key),None)
-            if target is not None:
-                parent.remove(target)
-                break
+            for target in list(parent):
+                if target.get("id") in keys:parent.remove(target)
         hidden=render(copy)
         box=ImageChops.difference(white(base),white(hidden)).getbbox()
         if box is None:return None

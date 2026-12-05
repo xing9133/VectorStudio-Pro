@@ -156,3 +156,7 @@ Typography exact-head standard CI and real SCI acceptance passed (47531326956, 4
 ## V2.7 Pro 3b bounded simplification candidate
 
 Independent local CairoSVG test on spatial SCI SVG: exact collinear removal yielded no changes. 0.5-pixel RDP prototype removed 2424/70802 eligible polygon vertices, RGBA MAE 0.096365 vs spatial baseline, 0.3308% pixels with max channel delta >16; no claim of lossless or semantic equivalence. Added opt-in guarded document transaction, editor controls and benchmark; exact-head CI pending. Also preserves unchanged text properties and disallows overlapping ancestor/child batch styles.
+
+## V2.7 Pro 4a cross-color logical object sets
+
+Previous bounded simplification CI and real SCI run passed (47532070707, 47532070743); actual eligible vertices 70802→68378, SSIM 0.97298, maximum channel delta 82, hence opt-in only. Added named noncontiguous cross-color object sets, persistent metadata and atomic shared transformations plus multi-selection bounding box and drag. Initial tests pending. No automatic semantic recognition or Illustrator-native grouping claim.

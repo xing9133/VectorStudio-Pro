@@ -25,6 +25,7 @@ class EditorDialog:
         self.pptx=None
         self.quality_dialog=None
         self.selected=None
+        self.selected_keys=()
         self.box=None
         self.drag=None
         self.point_drag=None
@@ -65,6 +66,14 @@ class EditorDialog:
         ttk.Button(tools,text="质量分析…",command=self.open_quality).pack(side="left",padx=3)
         ttk.Button(tools,text="空间拆分…",command=self.spatial_split).pack(side="left",padx=3)
         ttk.Button(tools,text="简化路径…",command=self.simplify_paths).pack(side="left",padx=3)
+        sets=ttk.Frame(w,padding=(6,0,6,4));sets.pack(fill="x")
+        ttk.Label(sets,text="跨颜色对象集合").pack(side="left",padx=3)
+        self.set_name=tk.StringVar(w)
+        self.set_picker=ttk.Combobox(sets,textvariable=self.set_name,state="readonly",width=22)
+        self.set_picker.pack(side="left",padx=3)
+        ttk.Button(sets,text="命名集合…",command=self.create_set).pack(side="left",padx=3)
+        ttk.Button(sets,text="选中集合",command=self.select_set).pack(side="left",padx=3)
+        ttk.Button(sets,text="解除集合",command=self.remove_set).pack(side="left",padx=3)
         self.region_info=tk.StringVar(w,"在左侧原图拖动框选区域")
         ttk.Label(tools,textvariable=self.region_info).pack(side="left",padx=6)
         ttk.Button(nav,text="专业导出…",command=self.export_pptx).pack(side="right",padx=3)
@@ -93,31 +102,37 @@ class EditorDialog:
         self.refresh_tree();w.grab_set()
 
     def refresh_tree(self):
-        selected=self.selected
+        selected=tuple(self.tree.selection()) or ((self.selected,) if self.selected else ())
         self.tree.delete(*self.tree.get_children())
         for key,node in self.doc.nodes.items():
             parent=self.doc.parents[node].get("id","")
             parent=parent if self.tree.exists(parent) else ""
             suffix=" [隐藏]" if node.get("display")=="none" else ""
             if self.doc.is_locked(key):suffix+=" [锁定]"
+            if node.get("data-vs-object-set"):suffix+=" ["+node.get("data-vs-object-set")+"]"
             content=(node.text or "")[:25] if tag(node)=="text" else ""
             self.tree.insert(parent,"end",iid=key,text=f"{tag(node)} {key} {content}{suffix}",open=False)
-        if selected in self.doc.nodes:
-            self.tree.selection_set(selected);self.tree.see(selected)
-        else:self.selected=None;self.box=None
+        kept=tuple(k for k in selected if k in self.doc.nodes)
+        self.selected_keys=kept;self.selected=kept[0] if kept else None
+        if kept:self.tree.selection_set(kept);self.tree.see(kept[0])
+        else:self.box=None
+        names=list(self.doc.object_sets())
+        self.set_picker.configure(values=names)
+        if self.set_name.get() not in names:self.set_name.set(names[0] if names else "")
 
     def select(self,_event=None):
         rows=self.tree.selection()
         key=rows[0] if rows else None
-        if key==self.selected and key is not None:return
+        if rows==self.selected_keys:return
+        self.selected_keys=rows
         self.selected=key
         self.selection_box()
 
     def selection_box(self):
-        try:self.box=self.doc.visible_box(self.selected,self.preview) if self.selected else None
+        try:self.box=self.doc.visible_box_many(self.tree.selection(),self.preview)
         except Exception as exc:self.box=None;self.status.set(f"选区预览失败：{exc}")
         self.points=[]
-        if self.anchor_mode.get() and self.selected and not self.doc.is_locked(self.selected):
+        if self.anchor_mode.get() and len(self.tree.selection())==1 and self.selected and not self.doc.is_locked(self.selected):
             try:
                 points=self.doc.path_points(self.selected)
                 if len(points)>2000:raise ValueError("路径点过多；请选择较小的独立路径")
@@ -183,7 +198,7 @@ class EditorDialog:
             x,y,sx,sy=self.mapping;vx,vy,_,_=self.doc.viewbox
             a,b,d,e=self.box
             if a-3<=vx+(event.x-x)/sx<=d+3 and b-3<=vy+(event.y-y)/sy<=e+3:
-                self.drag=(event.x,event.y,sx,sy,self.selected)
+                self.drag=(event.x,event.y,sx,sy,tuple(self.tree.selection()))
 
     def release(self,event):
         if self.point_drag:
@@ -192,9 +207,9 @@ class EditorDialog:
                 self.execute(lambda:self.doc.move_path_point(key,i,j,px+(event.x-x)/sx,py+(event.y-y)/sy))
             return
         if self.drag:
-            x,y,sx,sy,key=self.drag;self.drag=None
+            x,y,sx,sy,keys=self.drag;self.drag=None
             if abs(event.x-x)+abs(event.y-y)>2:
-                self.execute(lambda:self.doc.transform(key,dx=(event.x-x)/sx,dy=(event.y-y)/sy))
+                self.execute(lambda:self.doc.move_many(keys,dx=(event.x-x)/sx,dy=(event.y-y)/sy))
 
     def move_dialog(self):
         keys=self.tree.selection()
@@ -211,7 +226,7 @@ class EditorDialog:
         if raw:
             def action():
                 sx,sy,angle=map(float,raw.split(","));a,b,c,d=self.box
-                self.doc.transform(self.selected,sx=sx,sy=sy,angle=angle,pivot=((a+c)/2,(b+d)/2))
+                self.doc.transform_many(self.tree.selection(),sx=sx,sy=sy,angle=angle,pivot=((a+c)/2,(b+d)/2))
             self.execute(action)
 
     def paint(self,kind):
@@ -295,6 +310,23 @@ class EditorDialog:
         self.region=None;self.region_start=None
         self.views[0].delete("repair-region")
         self.region_info.set("在左侧原图拖动框选区域")
+
+    def create_set(self):
+        keys=self.tree.selection()
+        if len(keys)<2:self.status.set("请先框选拆分或多选至少两个对象。");return
+        name=simpledialog.askstring("命名对象集合","例如：线粒体1（人工确认成员，不改变绘制顺序）",parent=self.window)
+        if name:
+            self.execute(lambda:self.doc.name_object_set(keys,name))
+            if name.strip() in self.doc.object_sets():self.set_name.set(name.strip())
+
+    def select_set(self):
+        keys=self.doc.object_sets().get(self.set_name.get(),[])
+        if keys:
+            self.tree.selection_set(keys);self.tree.see(keys[0]);self.select()
+
+    def remove_set(self):
+        name=self.set_name.get()
+        if name:self.execute(lambda:self.doc.remove_object_set(name))
 
     def simplify_paths(self):
         keys=self.tree.selection()
