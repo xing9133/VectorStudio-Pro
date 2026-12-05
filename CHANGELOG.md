@@ -6,3 +6,5 @@
 - Stable generated IDs, structural SVG validation, and atomic no-clobber output.
 - Seven CLI/engine cases and a re-render benchmark for editable path count and pixel error.
 - Linux/Windows CI configuration; remote execution not yet verified.
+
+- Fix Windows offline audit false positive for local hostname retrieval; prove the guard still blocks socket creation.

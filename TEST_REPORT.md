@@ -26,3 +26,7 @@ Run date: 2026-12-05, Linux x86-64, Python 3.12.16, direct and transitive runtim
 | Flowchart JPEG | fidelity | 1.183 | 0.564 | 92 | 1.893 |
 
 Smaller error does not guarantee better editability. For holes/strokes, fidelity added 433 nodes to slightly reduce MAE, so style remains the default. No broad fidelity claim from these small fixtures: no complex real-work diagram corpus, color-profile validation or human editability review yet. OCR text accuracy, Windows, PowerPoint and Illustrator acceptance are unverified for the independent product.
+
+## GitHub CI: first run
+
+[Run 47481784389](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47481784389) on `faa8d72`: Ubuntu install, tests and benchmark passed. Windows installed successfully and passed six engine/CLI tests, but the offline guard incorrectly blocked `socket.gethostname` (local hostname retrieval). Windows benchmark was skipped by CI after that failure. The guard now permits only this local lookup, still rejects other socket audit events, and explicitly checks that Python socket creation is rejected. This is Python audit coverage, not native network monitoring. The corrected-head CI result is pending.

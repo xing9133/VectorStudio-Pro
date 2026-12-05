@@ -1,4 +1,4 @@
-"""Assert no Python socket use in a real CLI trace."""
+"""Trace via the CLI while blocking Python network socket activity."""
 import os
 from pathlib import Path
 import subprocess
@@ -16,14 +16,26 @@ class OfflineTrace(unittest.TestCase):
             image = Image.new("RGB", (128, 96), "white")
             ImageDraw.Draw(image).rectangle((12, 15, 103, 82), fill="#123c88")
             image.save(root / "source.png")
-            # sys.audit catches Python socket events. This is not an OS-level
-            # claim about arbitrary C extensions.
+            # Local hostname lookup does not resolve DNS or open a socket.
+            # This test does not claim OS-level coverage of native extensions.
             launcher = """
+import socket
 import sys
+
 def guard(event, _):
-    if event.startswith("socket."):
+    if event.startswith("socket.") and event != "socket.gethostname":
         raise RuntimeError(f"network event blocked: {event}")
 sys.addaudithook(guard)
+socket.gethostname()
+try:
+    with socket.socket():
+        pass
+except RuntimeError as exc:
+    if str(exc) != "network event blocked: socket.__new__":
+        raise
+else:
+    raise AssertionError("the audit hook did not prevent socket creation")
+
 from vectorstudio.cli import main
 raise SystemExit(main())
 """
