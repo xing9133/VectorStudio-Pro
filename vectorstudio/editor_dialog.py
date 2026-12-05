@@ -69,6 +69,7 @@ class EditorDialog:
         ttk.Button(tools,text="简化路径…",command=self.simplify_paths).pack(side="left",padx=3)
         ttk.Button(nav,text="曲线拟合…",command=self.fit_curves).pack(side="left",padx=3)
         ttk.Button(tools,text="重建渐变…",command=self.reconstruct_gradient).pack(side="left",padx=3)
+        ttk.Button(tools,text="渐变色标…",command=self.gradient_editor).pack(side="left",padx=3)
         sets=ttk.Frame(w,padding=(6,0,6,4));sets.pack(fill="x")
         ttk.Label(sets,text="跨颜色对象集合").pack(side="left",padx=3)
         self.set_name=tk.StringVar(w)
@@ -445,6 +446,42 @@ class EditorDialog:
     def remove_set(self):
         name=self.set_name.get()
         if name:self.execute(lambda:self.doc.remove_object_set(name))
+
+    def gradient_editor(self):
+        keys=self.tree.selection()
+        if len(keys)!=1:self.status.set("请选择一个原生渐变对象。");return
+        key=keys[0]
+        try:
+            self.doc.require_editable(key)
+            _,rows=self.doc.gradient_stops(key)
+        except Exception as exc:self.status.set(str(exc));return
+        popup=tk.Toplevel(self.window);popup.title("原生渐变色标");popup.transient(self.window)
+        prior=self.window.grab_current()
+        frame=ttk.Frame(popup,padding=10);frame.pack(fill="both",expand=True)
+        lst=tk.Listbox(frame,width=48,height=min(12,len(rows)),exportselection=False)
+        lst.pack(fill="both",expand=True)
+        for i,row in enumerate(rows):lst.insert("end",f"{i+1} | {row['offset']:.3f} | {row['color']} | α {row['opacity']:.2f}")
+        lst.selection_set(0)
+        ttk.Label(frame,text="编辑单个色标；共享渐变自动复制，不改变其他对象。",wraplength=400).pack(pady=4)
+        def close():
+            popup.destroy()
+            if prior is not None and prior.winfo_exists():prior.grab_set()
+        def apply():
+            indices=lst.curselection()
+            if not indices:return
+            i=indices[0];row=rows[i]
+            color=colorchooser.askcolor(color=row["color"],parent=popup)[1]
+            if color is None:return
+            opacity=simpledialog.askfloat("色标透明度","0–1",initialvalue=row["opacity"],minvalue=0,maxvalue=1,parent=popup)
+            if opacity is None:return
+            offset=simpledialog.askfloat("色标位置","0–1（保持顺序）",initialvalue=row["offset"],minvalue=0,maxvalue=1,parent=popup)
+            if offset is None:return
+            try:self.doc.edit_gradient_stop(key,i,color=color,opacity=opacity,offset=offset)
+            except Exception as exc:messagebox.showerror("未修改",str(exc),parent=popup);return
+            close();self.preview=self.doc.preview();self.refresh_tree();self.selection_box()
+            self.status.set("已更新原生渐变色标，可撤销。")
+        ttk.Button(frame,text="编辑选中色标",command=apply).pack(pady=5)
+        popup.protocol("WM_DELETE_WINDOW",close);popup.grab_set()
 
     def reconstruct_gradient(self):
         keys=self.tree.selection()

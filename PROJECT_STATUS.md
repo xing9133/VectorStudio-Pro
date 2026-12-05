@@ -206,3 +206,7 @@ Tiled OCR first head standard CI passed (47539298930). Added source/preview deta
 ## V2.7 Pro 13a native gradient candidate
 
 Previous detail-review standard CI passed (47539741770). Added opt-in contiguous opaque polygon/rectangle union and native linear/radial gradient fitting with silhouette and local source-error guards. Synthetic actual-render success and rollback tests added; exact head CI pending. Private 2048px abstract not uploaded. No automatic semantic segmentation or arbitrary gradient recovery claimed.
+
+## V2.7 Pro 13b gradient editing
+
+Added native gradient stop color/opacity/position editor and copy-on-write protection for shared gradients. Actual render and undo regression added. Exact-head CI pending. Local inspection of the prior private 64-color SVG confirms one existing native linear gradient (background), but does not establish additional successful gradient reconstruction on that image.

@@ -228,6 +228,70 @@ class SVGDocument:
             else:node.attrib.pop("data-vs-locked",None)
         self.change(action)
 
+    def gradient_stops(self,key):
+        """Read only self-contained native fills; reject CSS and linked gradients."""
+        node=self.nodes[key]
+        if tag(node) not in {"path","rect","circle","ellipse","polygon"} or node.get("style"):
+            raise ValueError("Select a shape with a direct native gradient fill")
+        match=re.fullmatch(r"url\(#([\w.-]+)\)",node.get("fill",""))
+        if not match:raise ValueError("Selected object has no supported native gradient")
+        found=[n for n in self.root.iter() if n.get("id")==match[1]]
+        if len(found)!=1 or tag(found[0]) not in {"linearGradient","radialGradient"}:
+            raise ValueError("Gradient reference is invalid")
+        gradient=found[0]
+        if self.parents.get(gradient) is None or tag(self.parents[gradient])!="defs":
+            raise ValueError("Unsupported gradient location")
+        allowed={"id","gradientUnits","gradientTransform","spreadMethod","x1","x2","y1","y2","cx","cy","r","fx","fy","fr"}
+        if set(gradient.attrib)-allowed or not 2<=len(gradient)<=64:
+            raise ValueError("Linked or complex gradient is unsupported")
+        rows=[]
+        for stop in gradient:
+            if tag(stop)!="stop" or len(stop) or set(stop.attrib)-{"offset","stop-color","stop-opacity"}:
+                raise ValueError("Only explicit color stops are supported")
+            color=stop.get("stop-color","#000000")
+            if not re.fullmatch(r"#[0-9a-fA-F]{6}",color):raise ValueError("Unsupported stop color format")
+            raw=stop.get("offset","0")
+            offset=float(raw[:-1])/100 if raw.endswith("%") else float(raw)
+            opacity=float(stop.get("stop-opacity","1"))
+            if not all(math.isfinite(v) and 0<=v<=1 for v in (offset,opacity)) or (rows and offset<rows[-1]["offset"]):
+                raise ValueError("Invalid gradient stop")
+            rows.append({"offset":offset,"color":color,"opacity":opacity})
+        return gradient,rows
+
+    def edit_gradient_stop(self,key,index,*,color=None,opacity=None,offset=None):
+        self.require_editable(key)
+        gradient,rows=self.gradient_stops(key)
+        if type(index) is not int or not 0<=index<len(rows):raise ValueError("Invalid stop index")
+        row=rows[index]
+        color=row["color"] if color is None else color
+        opacity=row["opacity"] if opacity is None else opacity
+        offset=row["offset"] if offset is None else offset
+        if not isinstance(color,str) or not re.fullmatch(r"#[0-9a-fA-F]{6}",color):
+            raise ValueError("Color must be #RRGGBB")
+        if not all(math.isfinite(v) and 0<=v<=1 for v in (offset,opacity)):
+            raise ValueError("Opacity/offset must be in 0–1")
+        lo=rows[index-1]["offset"] if index else 0
+        hi=rows[index+1]["offset"] if index+1<len(rows) else 1
+        if not lo<=offset<=hi:raise ValueError("Stop must remain in order")
+        if (color,opacity,offset)==(row["color"],row["opacity"],row["offset"]):return
+        # Never modify another object's shared paint server. Clone only when
+        # referenced by more than one attribute, including CSS/internal links.
+        gid=gradient.get("id")
+        used={n.get("id") for n in self.root.iter()}
+        refs=sum(len(re.findall(r"#"+re.escape(gid)+r"(?![\w.-])",v)) for n in self.root.iter() for k,v in n.attrib.items() if k!="id")
+        def action():
+            target=gradient
+            if refs!=1:
+                target=deepcopy(gradient);i=1
+                while f"vs-paint-{i}" in used:i+=1
+                new=f"vs-paint-{i}";target.set("id",new)
+                self.parents[gradient].append(target)
+                self.nodes[key].set("fill","url(#"+new+")")
+            target[index].set("stop-color",color)
+            target[index].set("stop-opacity",format(opacity,".9g"))
+            target[index].set("offset",format(offset,".9g"))
+        self.change(action)
+
     def reconstruct_gradient(self,keys,reference):
         import numpy as np
         from .gradient_rebuild import replace

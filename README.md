@@ -281,3 +281,5 @@ The OCR review has aligned original/preview label-detail modes (up to 6×, same 
 ## V2.7 Pro 13a native gradient reconstruction
 
 Select 3–64 consecutive root-level opaque, unreferenced flat polygon or rectangle color bands and choose 重建渐变. Uses a pathops union silhouette and nine-stop linear/radial model against original source pixels. Requires fewer coordinates, isolated alpha agreement, exact outside-bound pixels, and bounded local source error; otherwise rolls back. Native SVG gradient, no bitmap. Manually selected regions only; not general automatic decomposition of complex illustrations. Undo and native SVG export remain available.
+
+Native gradient shapes now have a 渐变色标 editor for the individual color, opacity and position of a simple explicit stop. Shared paint servers are copied on write; linked/CSS gradient definitions are not edited. Undo supported.
