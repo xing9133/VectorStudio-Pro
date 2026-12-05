@@ -35,6 +35,16 @@ def _supply_missing_ids(svg: Path) -> None:
             svg.write_bytes(doc.toxml(encoding="utf-8"))
 
 
+def read_diagram(source: Path) -> Image.Image:
+    """Read a size-limited diagram, normalizing EXIF orientation for display."""
+    with Image.open(source) as image:
+        if image.format not in SUPPORTED or getattr(image, "n_frames", 1) != 1:
+            raise ValueError("only single-frame PNG and JPEG diagrams are supported")
+        if image.width * image.height > MAX_INPUT_PIXELS:
+            raise ValueError(f"diagram exceeds {MAX_INPUT_PIXELS} pixels")
+        return ImageOps.exif_transpose(image).convert("RGBA")
+
+
 def trace_diagram(source: Path, output: Path, *, quality: str = "style",
                   overwrite: bool = False) -> dict:
     """Trace a single-frame PNG/JPEG diagram; not for scientific source data."""
@@ -50,12 +60,7 @@ def trace_diagram(source: Path, output: Path, *, quality: str = "style",
         raise ValueError("output cannot alias the source")
     if not overwrite and (output.exists() or output.is_symlink()):
         raise FileExistsError(output)
-    with Image.open(source) as image:
-        if image.format not in SUPPORTED or getattr(image, "n_frames", 1) != 1:
-            raise ValueError("only single-frame PNG and JPEG diagrams are supported")
-        if image.width * image.height > MAX_INPUT_PIXELS:
-            raise ValueError(f"diagram exceeds {MAX_INPUT_PIXELS} pixels")
-        normalized = ImageOps.exif_transpose(image).convert("RGBA")
+    normalized = read_diagram(source)
     from ._free_svg.tracer import trace_file
     from ._free_svg.validate_vector_svg import audit_svg
 

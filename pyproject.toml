@@ -21,5 +21,8 @@ dependencies = [
 [project.scripts]
 vectorstudio = "vectorstudio.cli:main"
 
+[project.gui-scripts]
+vectorstudio-desktop = "vectorstudio.desktop:main"
+
 [tool.setuptools.packages.find]
 include = ["vectorstudio*"]

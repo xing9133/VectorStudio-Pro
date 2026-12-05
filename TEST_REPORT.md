@@ -33,3 +33,11 @@ Smaller error does not guarantee better editability. For holes/strokes, fidelity
 ## Stage 1 acceptance
 
 [Run 47482534997](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47482534997) passed on exact PR head `fbe232c` on both GitHub-hosted Ubuntu and Windows. Each job passed installation, dependency validation, all seven tests, benchmark execution and metric artifact upload. PR #1 was merged as `68e7723`. Windows runner validation is for the Python engine, not an EXE or a physical Windows 10/11 desktop.
+
+## Stage 2 desktop checkpoint
+
+Linux local tests: nine passed; one display-dependent test skipped in the shell environment, which has no usable display. The desktop controller exercised real child-process traces for PNG and JPEG, loaded the SVG renders, saved SVGs whose hashes match the validation report, refused overwrite by default, verified original image bytes, and checked cancellation cleanup. GitHub CI now runs a real Tk-widget import/trace/preview/save smoke on Linux under a virtual display, in addition to controller tests on both operating systems. [Run 47483762924](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47483762924) passed at exact head `e0d8fec`: Ubuntu exercised the actual Tk single-image import/trace/preview/save GUI, and Windows passed engine and controller tests. The Windows hosted job did not exercise Tk widgets and this is not a Windows EXE test.
+
+## Stage 2 queue checkpoint
+
+Batch tests exercise PNG/JPEG conversion, corrupt-file isolation, duplicate-input removal, same-stem collision-safe naming, preservation of original and pre-existing files, and cancellation after a completed file. Added a two-file real Tk batch workflow test to Linux CI. [Run 47484488969](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47484488969) passed both Ubuntu GUI tests. Windows completed a real batch and cancellation, but one assertion compared two spellings (8.3 and long paths) of the same destination. The assertion now requires one file and verifies identity with samefile; rerun pending.

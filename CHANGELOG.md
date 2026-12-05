@@ -8,3 +8,5 @@
 - Linux/Windows CI configuration; remote execution not yet verified.
 
 - Fix Windows offline audit false positive for local hostname retrieval; prove the guard still blocks socket creation.
+- Begin Stage 2 on a separate branch: desktop PNG/JPG import, actual SVG render preview, cancellable tracing and explicit export.
+- Add a cancellable batch queue with collision-safe output naming and per-file result status.
