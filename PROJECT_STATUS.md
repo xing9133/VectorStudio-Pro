@@ -1,4 +1,4 @@
-# Project status: Stage 1 accepted; Stage 2 desktop preview and batch workflow
+| Accepted | Stage 1 engine and Stage 2 single/batch flow. Native Windows desktop, Windows EXE, Web, OCR and PPTX not yet accepted. |
 
 | Category | State |
 |---|---|
@@ -12,6 +12,6 @@
 ## Actions in order
 
 1. Done: both corrected-head CI jobs passed, and PR #1 was merged without deleting the feature branch.
-2. Verify batch/queue via GitHub tests. Verify physical Windows desktop interaction separately; do not treat CI as EXE validation.
+2. Done: desktop single and batch smoke passed on Linux, and Windows controller CI passed. Native Windows application/EXE verification remains a release gate.
 3. Use approved, de-identified diagrams as a separately managed real-world corpus. Never check hospital images, unpublished figures, credentials or any data requiring permission into Git.
 4. Review license conflict before public/commercial release. Review exact third-party binary dependencies, font policies and model terms before redistributing artifacts.
