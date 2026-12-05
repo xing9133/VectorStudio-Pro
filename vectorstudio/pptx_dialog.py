@@ -33,6 +33,7 @@ class PPTXDialog:
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.checkout = tk.StringVar(root, os.environ.get("VECTORSTUDIO_CELL_CHECKOUT",""))
         self.python = tk.StringVar(root, os.environ.get("VECTORSTUDIO_CELL_PYTHON",""))
+        self.mode = tk.StringVar(root,"complex")
         self.status = tk.StringVar(root, "使用已安装的 cell_su7 本地后端。生成一张新幻灯片，不下载组件、不覆盖文件。")
         self.controls = []
         for i,(label,variable,choose) in enumerate((
@@ -51,6 +52,10 @@ class PPTXDialog:
         self.controls.append(self.export_button)
         ttk.Label(root,textvariable=self.status,wraplength=535,padding=8,
                   justify="left").grid(row=3,column=0,columnspan=3,sticky="ew")
+        ttk.Label(root,text="导出模式").grid(row=4,column=0,sticky="w",padx=8,pady=4)
+        mode=ttk.Combobox(root,textvariable=self.mode,values=("complex","standard"),state="readonly")
+        mode.grid(row=4,column=1,sticky="ew",pady=4)
+        self.controls.append(mode)
         root.grab_set()
 
     def choose(self, var, confirm):
@@ -63,7 +68,8 @@ class PPTXDialog:
         if self.future is not None:
             return
         checkout,python=(v.get().strip() for v in (self.checkout,self.python))
-        if not checkout or not python:
+        mode=self.mode.get()
+        if mode=="complex" and (not checkout or not python):
             self.status.set("请选择已安装的源码目录与后端 Python 程序。不会自动安装。")
             return
         name=filedialog.asksaveasfilename(parent=self.window,defaultextension=".pptx",
@@ -78,6 +84,9 @@ class PPTXDialog:
 
         svg=self.svg
         def run():
+            if mode=="standard":
+                from .pptx_standard import export
+                return export(svg,output)
             runtime=pptx_export.LocalOOXML(Path(checkout).expanduser(),Path(python).expanduser())
             return pptx_export.export(svg,output,runtime)
 
@@ -101,7 +110,7 @@ class PPTXDialog:
         finally:
             self.future=None
             for w in self.controls:
-                w.configure(state="normal")
+                w.configure(state="readonly" if isinstance(w,ttk.Combobox) else "normal")
 
     def close(self):
         if self.future is not None:

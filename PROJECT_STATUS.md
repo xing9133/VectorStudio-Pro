@@ -112,3 +112,7 @@ V2.5c exact-head CI passed (47526740030). Added hierarchy-aware object locks, pe
 Added explicit isolated region retracing from reference pixels, contiguous root-object replacement, unique IDs, outside-region pixel equality guard and undo. Actual Free-Svg tracing test plus rejection cases. Exact-head CI pending; arbitrary overlapping layers and semantic repair remain unsupported.
 
 Added visual rectangle selection on the original image and coordinate prefill for the guarded local repair dialog, with a Tk regression. Exact-head acceptance pending.
+
+## V2.6a native standard PPTX candidate
+
+V2.5f exact-head CI passed (47527242321). Added a second strict native standard-shape exporter with editable rectangles/ellipses, straight connectors, text, horizontal/vertical linear gradients and opacity. Existing complex path backend retained. Actual PPTX generation and structure tests added; visual/Office acceptance pending.
