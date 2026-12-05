@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vectorstudio-pro"
+version = "0.1.0.dev1"
+description = "Offline diagram vectorization"
+requires-python = ">=3.12"
+license-files = ["LICENSE-Free-Svg", "THIRD_PARTY_NOTICES.md"]
+dependencies = [
+  "numpy==2.5.5",
+  "opencv-python-headless==5.1.0.95",
+  "Pillow==13.0.0",
+  "resvg-py==0.5.0",
+  "scikit-image==0.26.0",
+  "scipy==1.18.1",
+  "skia-pathops==0.9.2",
+  "fonttools==4.68.0",
+]
+[project.scripts]
+vectorstudio = "vectorstudio.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["vectorstudio*"]

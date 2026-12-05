@@ -1,0 +1,66 @@
+{
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "python": "3.12.16",
+  "cases": [
+    {
+      "case": "flowchart.png",
+      "quality": "style",
+      "seconds": 0.529,
+      "mae_rgb_0_255": 0.714,
+      "pixel_pct_with_max_channel_error_gt_32": 0.832,
+      "editable_nodes": 23,
+      "raster_nodes": 0,
+      "bytes": 14254
+    },
+    {
+      "case": "flowchart.png",
+      "quality": "fidelity",
+      "seconds": 0.185,
+      "mae_rgb_0_255": 0.714,
+      "pixel_pct_with_max_channel_error_gt_32": 0.832,
+      "editable_nodes": 23,
+      "raster_nodes": 0,
+      "bytes": 14254
+    },
+    {
+      "case": "holes_and_strokes.png",
+      "quality": "style",
+      "seconds": 0.125,
+      "mae_rgb_0_255": 0.359,
+      "pixel_pct_with_max_channel_error_gt_32": 0.662,
+      "editable_nodes": 3,
+      "raster_nodes": 0,
+      "bytes": 612
+    },
+    {
+      "case": "holes_and_strokes.png",
+      "quality": "fidelity",
+      "seconds": 0.175,
+      "mae_rgb_0_255": 0.232,
+      "pixel_pct_with_max_channel_error_gt_32": 0.42,
+      "editable_nodes": 436,
+      "raster_nodes": 0,
+      "bytes": 59794
+    },
+    {
+      "case": "flowchart_jpeg.jpg",
+      "quality": "style",
+      "seconds": 2.686,
+      "mae_rgb_0_255": 1.607,
+      "pixel_pct_with_max_channel_error_gt_32": 1.034,
+      "editable_nodes": 23,
+      "raster_nodes": 0,
+      "bytes": 16636
+    },
+    {
+      "case": "flowchart_jpeg.jpg",
+      "quality": "fidelity",
+      "seconds": 1.893,
+      "mae_rgb_0_255": 1.183,
+      "pixel_pct_with_max_channel_error_gt_32": 0.564,
+      "editable_nodes": 92,
+      "raster_nodes": 0,
+      "bytes": 29423
+    }
+  ]
+}

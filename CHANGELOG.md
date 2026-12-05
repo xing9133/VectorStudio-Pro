@@ -1,0 +1,8 @@
+# Changelog
+
+## 0.1.0.dev1 (unreleased)
+- Narrow offline diagram tracing engine adapted from Free-Svg revision a4902ec.
+- Python package and independent CLI for PNG/JPEG; four quality presets.
+- Stable generated IDs, structural SVG validation, and atomic no-clobber output.
+- Seven CLI/engine cases and a re-render benchmark for editable path count and pixel error.
+- Linux/Windows CI configuration; remote execution not yet verified.
