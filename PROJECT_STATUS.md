@@ -168,3 +168,7 @@ Added opt-in local background correction limited to already changed, approved OC
 ## V2.7 Pro 4b geometry and vision region candidates
 
 Flat repair exact-head standard CI passed (47533174367). Added region-based contained/crossing selection, optional explicitly consented AI visual region proposals with strict pixel-identity binding and manual import/review. No automatic semantic or arrow-direction acceptance. Real published-figure candidate-count test and synthetic/mock tests added; exact-head CI pending.
+
+## V2.7 Pro 4c direct AI candidate UI
+
+Actual flat-repair published benchmark completed (47533174364): 36 candidates, 0 repaired components, 0 modified pixels; fitted SSIM 0.948602 and MAE 3.876097 unchanged. Retain optional mode, no real-image improvement claim. Added direct editor AI region request with explicit endpoint/model/key and consent, background UI worker, and review-only selection. Tk refusal/review regression added. No live provider test, semantic segmentation or arrow-relation verification yet. Latest CI pending.

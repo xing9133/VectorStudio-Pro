@@ -24,6 +24,7 @@ class EditorDialog:
         self.previous_grab=parent.grab_current()
         self.pptx=None
         self.quality_dialog=None
+        self.region_request=None
         self.selected=None
         self.selected_keys=()
         self.box=None
@@ -76,6 +77,7 @@ class EditorDialog:
         ttk.Button(sets,text="解除集合",command=self.remove_set).pack(side="left",padx=3)
         ttk.Button(sets,text="区域候选",command=self.select_region_candidates).pack(side="left",padx=3)
         ttk.Button(sets,text="导入AI候选…",command=self.import_proposals).pack(side="left",padx=3)
+        ttk.Button(sets,text="AI定位…",command=self.request_proposals).pack(side="left",padx=3)
         self.region_info=tk.StringVar(w,"在左侧原图拖动框选区域")
         ttk.Label(tools,textvariable=self.region_info).pack(side="left",padx=6)
         ttk.Button(nav,text="专业导出…",command=self.export_pptx).pack(side="right",padx=3)
@@ -335,6 +337,59 @@ class EditorDialog:
         if not path:return
         try:rows=load(path,self.original)
         except Exception as exc:self.status.set(f"导入失败：{exc}");return
+        self.show_proposals(rows)
+
+    def request_proposals(self):
+        if self.region_request is not None:return
+        from .ai_profiles import load_profiles
+        from .ai_vision import VisionConfig
+        from .ai_regions import suggest,load
+        from concurrent.futures import ThreadPoolExecutor
+        try:profile=load_profiles()["vision"]
+        except Exception as exc:self.status.set(f"AI配置无法读取：{exc}");return
+        base=simpledialog.askstring("AI 区域定位","视觉接口基础地址",initialvalue=profile.base_url,parent=self.window)
+        if not base:return
+        model=simpledialog.askstring("AI 区域定位","支持图片输入的模型名",initialvalue=profile.model,parent=self.window)
+        if not model:return
+        try:
+            config=VisionConfig(base.strip(),model.strip())
+            config.endpoint("/chat/completions")
+        except ValueError as exc:self.status.set(str(exc));return
+        if not messagebox.askyesno("授权本次图片发送",
+                "向 "+config.base_url+" 发送当前原图，可能计费。仅发送有授权且非敏感的科研示意图；"
+                "不发送患者信息、密钥文件或其他资料。返回结果只作为候选框。是否授权？",parent=self.window):return
+        key=simpledialog.askstring("接口密钥","请输入该服务专用密钥（仅此次使用，不保存）",show="*",parent=self.window)
+        if not key:return
+        original=self.original.copy()
+        def run():
+            with TemporaryDirectory(prefix="vs-regions-") as tmp:
+                src=Path(tmp)/"reference.png";dest=Path(tmp)/"regions.json"
+                original.save(src,format="PNG")
+                suggest(src,dest,config,key,consent=True)
+                return load(dest,original)
+        executor=ThreadPoolExecutor(max_workers=1)
+        try:future=executor.submit(run)
+        except Exception:
+            executor.shutdown(wait=False);raise
+        self.region_request=(executor,future)
+        busy=tk.Toplevel(self.window);busy.title("AI 区域定位");busy.transient(self.window)
+        ttk.Label(busy,text="正在请求已授权的视觉接口。返回后需人工核对。",padding=16).pack()
+        progress=ttk.Progressbar(busy,mode="indeterminate",length=270);progress.pack(padx=12,pady=8);progress.start(15)
+        busy.protocol("WM_DELETE_WINDOW",lambda:None);busy.grab_set()
+        self.status.set("正在请求 AI 区域候选…")
+        def poll():
+            if not future.done():
+                self.window.after(80,poll);return
+            self.region_request=None
+            executor.shutdown(wait=False)
+            progress.stop();busy.destroy();self.window.grab_set()
+            try:rows=future.result()
+            except Exception as exc:self.status.set("AI候选请求失败："+str(exc));return
+            self.status.set(f"收到 {len(rows)} 个待核对候选，不自动编辑图形。")
+            self.show_proposals(rows)
+        self.window.after(80,poll)
+
+    def show_proposals(self,rows):
         if not rows:self.status.set("没有候选区域。");return
         dlg=tk.Toplevel(self.window);dlg.title("审核视觉候选（不代表科学结论）");dlg.transient(self.window)
         ttk.Label(dlg,text="选择一个候选，仅在原图上显示框；可手动调整。不会自动编辑或创建集合。",wraplength=520,padding=8).pack()
@@ -468,6 +523,8 @@ class EditorDialog:
         except Exception as exc:self.status.set(f"未导出：{exc}")
 
     def close(self):
+        if self.region_request is not None:
+            self.status.set("请等待已授权的接口请求结束后再关闭。");return False
         if self.pptx is not None and self.pptx.window.winfo_exists() and not self.pptx.close():return False
         if xml(self.doc.root)!=self.saved_state and not messagebox.askyesno("关闭编辑器","关闭当前编辑会话？未保存的修改将丢失。",parent=self.window):return False
         self.window.destroy()
