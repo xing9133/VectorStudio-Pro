@@ -228,6 +228,25 @@ class SVGDocument:
             else:node.attrib.pop("data-vs-locked",None)
         self.change(action)
 
+    def cut_polygon(self,keys,points):
+        from .polygon_cut import partition
+        keys=list(dict.fromkeys(keys))
+        for key in keys:self.require_editable(key)
+        nodes=[self.nodes[k] for k in keys]
+        if any(self.parents[n] is not self.root for n in nodes):raise ValueError("Select root-level flat objects")
+        before=self.preview()
+        if self.viewbox!=(0.,0.,float(before.width),float(before.height)):
+            raise ValueError("Polygon cutting requires matching source pixels")
+        result={}
+        def action():
+            result.update(partition(self.root,nodes,points,before.size))
+            after=render(self.root)
+            if after.size!=before.size or before.tobytes()!=after.tobytes():
+                raise ValueError("Combined cut changed full-document pixels; original retained")
+            result["document_pixels_exact"]=True
+        self.change(action)
+        return result
+
     def gradient_stops(self,key):
         """Read only self-contained native fills; reject CSS and linked gradients."""
         node=self.nodes[key]

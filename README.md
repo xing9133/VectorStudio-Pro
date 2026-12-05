@@ -285,3 +285,7 @@ Select 3–64 consecutive root-level opaque, unreferenced flat polygon or rectan
 Native gradient shapes now have a 渐变色标 editor for the individual color, opacity and position of a simple explicit stop. Shared paint servers are copied on write; linked/CSS gradient definitions are not edited. Undo supported.
 
 Use 渐变候选 after framing a region to identify a bounded list of adjacent, consecutive flat color-band groups with similar colors. This only selects candidates; apply 重建渐变 separately. The published figure benchmark attempts up to three groups and records accepted/rejected results without touching the baseline SVG. Heuristic proposal counts do not establish gradient accuracy.
+
+## V2.7 Pro 14a guarded polygon cut
+
+Select 1–16 reviewed root-level opaque flat shapes crossing an outlined region, then choose 切分选中路径. Native pathops intersection/difference partitions the shape in place, preserving both pieces and paint order. Each isolated crop and the full document must be RGBA pixel-exact; antialias seams or unsupported shapes are rejected. Accepted inside pieces can be selected/moved/combined and undone. No inferred biological object membership or reconstruction of occluded structures. Published figure benchmark attempts up to eight crossing paths.

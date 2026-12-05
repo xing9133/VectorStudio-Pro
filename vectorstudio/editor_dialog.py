@@ -81,6 +81,7 @@ class EditorDialog:
         ttk.Button(sets,text="解除集合",command=self.remove_set).pack(side="left",padx=3)
         ttk.Button(sets,text="区域候选",command=self.select_region_candidates).pack(side="left",padx=3)
         ttk.Button(sets,text="轮廓套索…",command=self.lasso_candidates).pack(side="left",padx=3)
+        ttk.Button(sets,text="切分选中路径…",command=self.cut_lasso).pack(side="left",padx=3)
         ttk.Button(sets,text="导入AI候选…",command=self.import_proposals).pack(side="left",padx=3)
         ttk.Button(sets,text="AI定位…",command=self.request_proposals).pack(side="left",padx=3)
         self.region_info=tk.StringVar(w,"在左侧原图拖动框选区域")
@@ -319,6 +320,25 @@ class EditorDialog:
         self.region=None;self.region_start=None
         self.views[0].delete("repair-region")
         self.region_info.set("在左侧原图拖动框选区域")
+
+    def cut_lasso(self):
+        keys=tuple(self.tree.selection())
+        if not self.region or not 1<=len(keys)<=16:
+            self.status.set("先框选原图区域，并选择1–16个需要切分的纯色跨界路径。");return
+        if self.doc.viewbox!=(0.,0.,float(self.original.width),float(self.original.height)):
+            self.status.set("原图与 SVG 坐标不一致。");return
+        from .mask_picker import PolygonPicker
+        def evaluate(points):
+            if not messagebox.askyesno("确认几何切分","沿刚才的轮廓切分所选路径，保留内外两部分。若出现任何像素差异则拒绝。"
+                "不会恢复被遮挡结构，也不会识别生物学对象。请核查轮廓及后续移动效果。",parent=self.window):return
+            result={}
+            self.execute(lambda:result.update(self.doc.cut_polygon(keys,points)))
+            if result and result.get("document_pixels_exact"):
+                ids=result["inside_ids"]
+                if ids:self.tree.selection_set(ids);self.tree.see(ids[0]);self.select()
+                self.status.set(f"成功切分 {len(ids)} 条；跳过 {len(result['skipped'])} 条。原始渲染完全一致。"
+                                +(" 可将内侧路径加入命名集合。" if ids else " 未改变原图。"))
+        PolygonPicker(self.window,self.original,self.region,evaluate)
 
     def lasso_candidates(self):
         if not self.region:

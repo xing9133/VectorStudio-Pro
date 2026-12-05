@@ -74,6 +74,14 @@ try:
             print("REAL_MASK_CANDIDATES",json.dumps(maskfacts),flush=True)
             outline=reference.copy();ImageDraw.Draw(outline).line(polygon+[polygon[0]],fill="#ff9900",width=1)
             outline.save(out/"review-mask.png")
+            crossing=[r["id"] for r in maskfacts["rows"] if not r["whole"]][:8]
+            if crossing:
+                cut=maskdoc.cut_polygon(crossing,polygon)
+                report["polygon_cut"]=cut
+                print("REAL_POLYGON_CUT",json.dumps(cut),flush=True)
+                if cut["inside_ids"]:
+                    outcut=out/"review-mask-cut.svg";maskdoc.export(outcut)
+                    record("review-mask-cut",outcut,cut)
         except Exception as exc:
             report["mask_failure"]=str(exc)[:500]
             print("MASK_BENCHMARK_FAILED",report["mask_failure"],flush=True)

@@ -214,3 +214,7 @@ Added native gradient stop color/opacity/position editor and copy-on-write prote
 ## V2.7 Pro 13c region gradient candidate prefilter
 
 Gradient reconstruction standard CI passed (47541958928). Added bounded read-only color/geometry candidate selection and a real published-figure benchmark that attempts up to three groups and records rejections as well as successes. Gradient stop edit and candidate latest-head CI pending. Private IPF local preflight shows 2962 opaque flat polygon/rect objects but no private gradient success has been measured; no source uploaded. No automated whole-figure replacement.
+
+## V2.7 Pro 14a geometric object partition
+
+Added manually confirmed polygon cuts on selected flat vector shapes using native intersection/difference and exact isolated/full-document render guards. Preserves both pieces and paint order; no automatic semantic segmentation. Tests for integer cuts, holes, movement, rollback/skip and invalid polygons; actual published figure crossing-path benchmark added. Latest CI pending. No private input uploaded.
