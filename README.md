@@ -108,3 +108,24 @@ contours and exact editable text, and rejects embedded media before publication.
 Geometry is editable as freeforms, not necessarily semantic PowerPoint
 connectors or preset shapes. No desktop PPTX button, insertion into an existing
 deck, Microsoft PowerPoint real-app, or EXE acceptance is claimed.
+
+### Export PPTX from the desktop
+
+After a regular SVG preview or a reviewed OCR preview, choose **导出 PPTX…**.
+The dialog needs the pinned `cell_su7` checkout and the Python executable from
+its separately prepared runtime. Set `VECTORSTUDIO_CELL_CHECKOUT` and
+`VECTORSTUDIO_CELL_PYTHON` to populate the fields automatically, or browse to
+them in the dialog. No automatic setup or account is used. Select a new
+destination; existing files will not be overwritten. Conversion runs in the
+background on a snapshot of the preview. The failure reason appears in the
+dialog; the original, preview and existing SVG remain intact. If OCR edits
+have not been applied and previewed, the app refuses to export a stale copy.
+
+The output is a one-slide PowerPoint with individually editable freeforms
+and approved text boxes. Trace-only labels remain outlines. Diagram arrows
+are editable forms, not yet connectors that reattach on object movement.
+Common solid line caps and joins (including round) are written as native
+DrawingML properties. Gradients, dashed lines and other unsupported
+features remain fail-closed. LibreOffice validation does not replace a
+real Windows PowerPoint pass; do not treat synthetic checks as evidence of
+near-exact fidelity for arbitrary real figures.

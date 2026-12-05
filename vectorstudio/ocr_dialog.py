@@ -27,6 +27,7 @@ class OCRDialog:
         self.work = TemporaryDirectory(prefix="vectorstudio-ocr-review-")
         self.folder = Path(self.work.name)
         self.future = None
+        self.pptx_dialog = None
         self.review = None
         self.drafts = {}
         self.selected_key = None
@@ -55,7 +56,8 @@ class OCRDialog:
         self.detect_button = ttk.Button(actions,text="1. 离线识别",command=self.detect)
         self.preview_button = ttk.Button(actions,text="2. 预览回填",command=self.preview)
         self.save_button = ttk.Button(actions,text="3. 保存 SVG",command=self.save)
-        for w in (self.detect_button,self.preview_button,self.save_button):
+        self.pptx_button = ttk.Button(actions,text="导出 PPTX…",command=self.open_pptx)
+        for w in (self.detect_button,self.preview_button,self.save_button,self.pptx_button):
             w.pack(side="left",padx=4,pady=4)
 
         body = ttk.Panedwindow(root,orient="horizontal")
@@ -108,6 +110,7 @@ class OCRDialog:
             w.configure(state="disabled" if busy else "normal")
         self.preview_button.configure(state="normal" if ready and not busy else "disabled")
         self.save_button.configure(state="normal" if self.result and not busy else "disabled")
+        self.pptx_button.configure(state="normal" if self.result and not busy else "disabled")
         for w in (self.entry,self.tick,self.update_button):
             w.configure(state="normal" if selected and not busy else "disabled")
 
@@ -154,10 +157,11 @@ class OCRDialog:
         self.selected_key=None
         self.tree.delete(*self.tree.get_children())
         self.invalidate()
+        folder,source=self.folder,self.source
         def run():
-            with TemporaryDirectory(dir=self.folder) as temp:
+            with TemporaryDirectory(dir=folder) as temp:
                 path=Path(temp)/"review.json"
-                ocr.detect(self.source,path,ocr.LocalRuntime(*options))
+                ocr.detect(source,path,ocr.LocalRuntime(*options))
                 return ocr._json(path)
         self.status.set("正在离线识别。识别期间可查看原图，不会保存任何输出。")
         self.work_on(run,self.show_review)
@@ -237,13 +241,14 @@ class OCRDialog:
             return
         state=deepcopy(self.review)
         self.invalidate()
+        folder,source,quality=self.folder,self.source,self.quality
         def run():
             import resvg_py
-            dest=self.folder/"preview.svg"
+            dest=folder/"preview.svg"
             dest.unlink(missing_ok=True)
-            path=self.folder/"approved.json"
+            path=folder/"approved.json"
             ocr._write_json(path,state)
-            stats=ocr.apply(self.source,path,dest,ocr.LocalRuntime(*options),self.quality)
+            stats=ocr.apply(source,path,dest,ocr.LocalRuntime(*options),quality)
             with Image.open(io.BytesIO(resvg_py.svg_to_bytes(svg_path=str(dest)))) as img:
                 return dest,img.convert("RGBA"),stats
         self.status.set("正在生成本地 SVG 预览；校对只应用到工作副本。")
@@ -274,6 +279,26 @@ class OCRDialog:
                     (x+a*image.width/original.width,y+b*image.height/original.height)]
             canvas.create_polygon(points,outline="#d14425",width=2,fill="")
 
+    def open_pptx(self):
+        if not self.result or self.future is not None:
+            return
+        self.capture_draft()
+        if self.drafts:
+            self.status.set("有未应用的修改，请应用并重新预览后再导出。")
+            return
+        from .pptx_dialog import PPTXDialog
+        try:
+            if any(self.review.get(key)!=value for key,value in ocr._identity(self.source).items()):
+                raise ValueError("原图已变化，请重新导入并校对。")
+            if self.pptx_dialog is None or not self.pptx_dialog.window.winfo_exists():
+                result=self.result
+                self.pptx_dialog=PPTXDialog(self.window,lambda path:shutil.copyfile(result,path),
+                                            self.source.stem+"-OCR")
+            else:
+                self.pptx_dialog.window.lift()
+        except (OSError,ValueError,RuntimeError) as exc:
+            self.status.set(f"未导出：{exc}")
+
     def save(self):
         if not self.result or self.future is not None:
             return
@@ -302,10 +327,15 @@ class OCRDialog:
             self.status.set(f"已保存 {destination.name}。")
 
     def close(self):
+        if self.pptx_dialog is not None and self.pptx_dialog.window.winfo_exists():
+            if not self.pptx_dialog.close():
+                return False
         if self.future is not None:
             self.status.set("本地处理尚未完成，请等待结束再关闭。")
             return False
         self.pool.shutdown(wait=False)
         self.work.cleanup()
         self.window.destroy()
+        self.photo=None
+        self.status=self.checkout=self.home=self.view=self.edit=self.approved=None
         return True

@@ -18,6 +18,7 @@ class Desktop:
         self.job = None
         self.batch_dialog = None
         self.ocr_dialog = None
+        self.pptx_dialog = None
         self.timer = None
         self.images = [None, None]
         self.photos = [None, None]
@@ -58,6 +59,8 @@ class Desktop:
         self.ocr_button = ttk.Button(details, text="离线 OCR 校对（PNG）",
                                      command=self.open_ocr, state="disabled")
         self.ocr_button.pack(side="right")
+        self.pptx_button = ttk.Button(details, text="导出 PPTX…", command=self.open_pptx, state="disabled")
+        self.pptx_button.pack(side="right", padx=6)
 
         body = ttk.Frame(root, padding=(16, 6))
         body.grid(row=3, column=0, sticky="nsew")
@@ -133,6 +136,7 @@ class Desktop:
         self.diagram_confirmed.set(False)
         self.source_label.set(f"{source.name}   ·   {original.width} × {original.height}")
         self.save_button.configure(state="disabled")
+        self.pptx_button.configure(state="disabled")
         self.enable_start()
         self.draw(0)
         self.draw(1)
@@ -147,6 +151,7 @@ class Desktop:
         self.images[1] = None
         self.draw(1)
         self.save_button.configure(state="disabled")
+        self.pptx_button.configure(state="disabled")
         try:
             self.job = TraceJob(self.source, self.quality.get())
         except (OSError, ValueError) as exc:
@@ -172,6 +177,7 @@ class Desktop:
             self.images[1] = self.job.preview()
             self.draw(1)
             self.save_button.configure(state="normal")
+            self.pptx_button.configure(state="normal")
             self.status.set(f"已生成 {report['audit']['vector_element_count']} 个矢量对象，可保存 SVG。")
         except (OSError, ValueError, RuntimeError) as exc:
             self.status.set("描摹失败，未保存任何文件。")
@@ -196,6 +202,18 @@ class Desktop:
         self.set_idle()
         self.status.set("已取消，未保存任何文件。")
 
+    def open_pptx(self):
+        if not self.job or self.timer is not None or self.images[1] is None:
+            return
+        from .pptx_dialog import PPTXDialog
+        if self.pptx_dialog is None or not self.pptx_dialog.window.winfo_exists():
+            try:
+                self.pptx_dialog = PPTXDialog(self.root, self.job.export, self.source.stem)
+            except (OSError, ValueError, RuntimeError) as exc:
+                messagebox.showerror("无法准备导出", str(exc), parent=self.root)
+        else:
+            self.pptx_dialog.window.lift()
+
     def choose_destination(self):
         if not self.job or self.images[1] is None:
             return
@@ -215,6 +233,9 @@ class Desktop:
             self.status.set(f"已保存：{destination.name}")
 
     def close(self):
+        if self.pptx_dialog is not None and self.pptx_dialog.window.winfo_exists():
+            if not self.pptx_dialog.close():
+                return
         if self.ocr_dialog is not None and self.ocr_dialog.window.winfo_exists():
             if not self.ocr_dialog.close():
                 return
@@ -226,6 +247,8 @@ class Desktop:
         if self.job:
             self.job.close()
         self.root.destroy()
+        self.photos[:]=[None,None]
+        self.quality=self.diagram_confirmed=self.status=self.source_label=None
 
 
 def main():

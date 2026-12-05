@@ -1,0 +1,768 @@
+[
+  {
+    "category": "sci_mechanism",
+    "svg_sha256": "f0f3d01461eae3d82d8d77b29ec944a7fe48fe80bfa4793a759b9e5f869112c2",
+    "native_objects": 25,
+    "native_labels": [
+      "Synthetic signal model",
+      "Input A",
+      "NF-κB",
+      "Ca²⁺",
+      "Block B",
+      "Output",
+      "Diagram only; not experimental data."
+    ],
+    "rgb_mae_svg_to_pptx": 2.096,
+    "pixels_delta_gt32_pct": 1.735,
+    "probes": [
+      {
+        "name": "ring",
+        "point": [
+          269,
+          310
+        ],
+        "source": [
+          128,
+          188,
+          179
+        ],
+        "pptx_render": [
+          128,
+          188,
+          179
+        ],
+        "delta": 0
+      },
+      {
+        "name": "hole",
+        "point": [
+          310,
+          316
+        ],
+        "source": [
+          234,
+          244,
+          250
+        ],
+        "pptx_render": [
+          234,
+          244,
+          250
+        ],
+        "delta": 0
+      },
+      {
+        "name": "nucleus",
+        "point": [
+          368,
+          107
+        ],
+        "source": [
+          220,
+          236,
+          247
+        ],
+        "pptx_render": [
+          220,
+          236,
+          247
+        ],
+        "delta": 0
+      },
+      {
+        "name": "signal_right",
+        "point": [
+          267,
+          179
+        ],
+        "source": [
+          32,
+          53,
+          83
+        ],
+        "pptx_render": [
+          32,
+          53,
+          83
+        ],
+        "delta": 0
+      },
+      {
+        "name": "signal_right_outside",
+        "point": [
+          267,
+          167
+        ],
+        "source": [
+          212,
+          230,
+          242
+        ],
+        "pptx_render": [
+          218,
+          234,
+          245
+        ],
+        "delta": 6
+      },
+      {
+        "name": "target_right",
+        "point": [
+          503,
+          181
+        ],
+        "source": [
+          32,
+          53,
+          83
+        ],
+        "pptx_render": [
+          32,
+          53,
+          83
+        ],
+        "delta": 0
+      },
+      {
+        "name": "target_right_outside",
+        "point": [
+          503,
+          169
+        ],
+        "source": [
+          234,
+          244,
+          250
+        ],
+        "pptx_render": [
+          234,
+          244,
+          250
+        ],
+        "delta": 0
+      },
+      {
+        "name": "signal_left",
+        "point": [
+          480,
+          285
+        ],
+        "source": [
+          32,
+          53,
+          83
+        ],
+        "pptx_render": [
+          32,
+          53,
+          83
+        ],
+        "delta": 0
+      },
+      {
+        "name": "signal_left_outside",
+        "point": [
+          480,
+          273
+        ],
+        "source": [
+          234,
+          244,
+          250
+        ],
+        "pptx_render": [
+          234,
+          244,
+          250
+        ],
+        "delta": 0
+      },
+      {
+        "name": "inhibit",
+        "point": [
+          249,
+          271
+        ],
+        "source": [
+          32,
+          53,
+          83
+        ],
+        "pptx_render": [
+          32,
+          53,
+          83
+        ],
+        "delta": 0
+      },
+      {
+        "name": "inhibit_outside",
+        "point": [
+          249,
+          263
+        ],
+        "source": [
+          234,
+          244,
+          250
+        ],
+        "pptx_render": [
+          234,
+          244,
+          250
+        ],
+        "delta": 0
+      }
+    ],
+    "raw_raster_reconstruction": {
+      "native_objects": 509,
+      "editable_text_boxes": 0,
+      "embedded_media": 0,
+      "wide_text_boxes_adjusted": 0,
+      "native_stroke_styles_restored": 317,
+      "png_to_pptx_render_mae": 1.348,
+      "png_to_svg_mae": 1.191,
+      "ocr_exact_only_probe": {
+        "candidates": 7,
+        "exact_approved": [
+          "Block B",
+          "Ca²⁺",
+          "Diagram only; not experimental data.",
+          "Input A",
+          "NF-κB",
+          "Output",
+          "Synthetic signal model"
+        ],
+        "expected_count": 7,
+        "native_labels": [
+          "Synthetic signal model",
+          "NF-κB",
+          "Input A",
+          "Ca²⁺",
+          "Block B",
+          "Output",
+          "Diagram only; not experimental data."
+        ],
+        "native_objects": 282,
+        "png_to_reviewed_pptx_mae": 3.734,
+        "png_to_reviewed_pptx_probe_delta": {
+          "ring": 0,
+          "hole": 0,
+          "nucleus": 0,
+          "signal_right": 0,
+          "signal_right_outside": 8,
+          "target_right": 0,
+          "target_right_outside": 0,
+          "signal_left": 0,
+          "signal_left_outside": 0,
+          "inhibit": 0,
+          "inhibit_outside": 0
+        }
+      },
+      "png_to_pptx_probe_delta": {
+        "ring": 0,
+        "hole": 0,
+        "nucleus": 0,
+        "signal_right": 0,
+        "signal_right_outside": 8,
+        "target_right": 0,
+        "target_right_outside": 0,
+        "signal_left": 0,
+        "signal_left_outside": 0,
+        "inhibit": 0,
+        "inhibit_outside": 0
+      }
+    }
+  },
+  {
+    "category": "graphical_abstract",
+    "svg_sha256": "adfecff2a4148c76b19205f5adc909334edaa3317fb06c5409b2d60340a3d1da",
+    "native_objects": 23,
+    "native_labels": [
+      "From input to readout",
+      "Input",
+      "Process",
+      "Output",
+      "Illustration"
+    ],
+    "rgb_mae_svg_to_pptx": 2.108,
+    "pixels_delta_gt32_pct": 1.685,
+    "probes": [
+      {
+        "name": "layer",
+        "point": [
+          379,
+          227
+        ],
+        "source": [
+          190,
+          215,
+          177
+        ],
+        "pptx_render": [
+          189,
+          214,
+          176
+        ],
+        "delta": 1
+      },
+      {
+        "name": "body",
+        "point": [
+          330,
+          264
+        ],
+        "source": [
+          78,
+          167,
+          158
+        ],
+        "pptx_render": [
+          78,
+          167,
+          158
+        ],
+        "delta": 0
+      },
+      {
+        "name": "panel",
+        "point": [
+          420,
+          313
+        ],
+        "source": [
+          217,
+          237,
+          220
+        ],
+        "pptx_render": [
+          217,
+          237,
+          220
+        ],
+        "delta": 0
+      },
+      {
+        "name": "step_one",
+        "point": [
+          260,
+          208
+        ],
+        "source": [
+          32,
+          53,
+          83
+        ],
+        "pptx_render": [
+          32,
+          53,
+          83
+        ],
+        "delta": 0
+      },
+      {
+        "name": "step_one_outside",
+        "point": [
+          260,
+          196
+        ],
+        "source": [
+          217,
+          237,
+          220
+        ],
+        "pptx_render": [
+          217,
+          237,
+          220
+        ],
+        "delta": 0
+      },
+      {
+        "name": "step_two",
+        "point": [
+          486,
+          208
+        ],
+        "source": [
+          32,
+          53,
+          83
+        ],
+        "pptx_render": [
+          32,
+          53,
+          83
+        ],
+        "delta": 0
+      },
+      {
+        "name": "step_two_outside",
+        "point": [
+          486,
+          196
+        ],
+        "source": [
+          248,
+          215,
+          222
+        ],
+        "pptx_render": [
+          248,
+          215,
+          222
+        ],
+        "delta": 0
+      }
+    ],
+    "raw_raster_reconstruction": {
+      "native_objects": 367,
+      "editable_text_boxes": 0,
+      "embedded_media": 0,
+      "wide_text_boxes_adjusted": 0,
+      "native_stroke_styles_restored": 236,
+      "png_to_pptx_render_mae": 1.373,
+      "png_to_svg_mae": 1.225,
+      "ocr_exact_only_probe": {
+        "candidates": 5,
+        "exact_approved": [
+          "From input to readout",
+          "Illustration",
+          "Input",
+          "Output",
+          "Process"
+        ],
+        "expected_count": 5,
+        "native_labels": [
+          "From input to readout",
+          "Input",
+          "Process",
+          "Output",
+          "Illustration"
+        ],
+        "native_objects": 242,
+        "png_to_reviewed_pptx_mae": 3.994,
+        "png_to_reviewed_pptx_probe_delta": {
+          "layer": 0,
+          "body": 0,
+          "panel": 0,
+          "step_one": 185,
+          "step_one_outside": 0,
+          "step_two": 216,
+          "step_two_outside": 0
+        }
+      },
+      "png_to_pptx_probe_delta": {
+        "layer": 0,
+        "body": 0,
+        "panel": 0,
+        "step_one": 185,
+        "step_one_outside": 0,
+        "step_two": 216,
+        "step_two_outside": 0
+      }
+    }
+  },
+  {
+    "category": "technical_roadmap",
+    "svg_sha256": "f051c88b4fcff68c0d95255590a8f1fa9047c1d99a169428e2fdacfc21169b45",
+    "native_objects": 27,
+    "native_labels": [
+      "Technical roadmap",
+      "Acquire",
+      "Preprocess",
+      "Inspect",
+      "Archive",
+      "Validate",
+      "Reconstruct",
+      "Review loop"
+    ],
+    "rgb_mae_svg_to_pptx": 2.062,
+    "pixels_delta_gt32_pct": 1.877,
+    "probes": [
+      {
+        "name": "a_to_b",
+        "point": [
+          253,
+          133
+        ],
+        "source": [
+          32,
+          53,
+          83
+        ],
+        "pptx_render": [
+          32,
+          53,
+          83
+        ],
+        "delta": 0
+      },
+      {
+        "name": "a_to_b_outside",
+        "point": [
+          253,
+          121
+        ],
+        "source": [
+          250,
+          252,
+          255
+        ],
+        "pptx_render": [
+          250,
+          252,
+          255
+        ],
+        "delta": 0
+      },
+      {
+        "name": "b_to_c",
+        "point": [
+          489,
+          133
+        ],
+        "source": [
+          32,
+          53,
+          83
+        ],
+        "pptx_render": [
+          32,
+          53,
+          83
+        ],
+        "delta": 0
+      },
+      {
+        "name": "b_to_c_outside",
+        "point": [
+          489,
+          121
+        ],
+        "source": [
+          250,
+          252,
+          255
+        ],
+        "pptx_render": [
+          250,
+          252,
+          255
+        ],
+        "delta": 0
+      },
+      {
+        "name": "f_to_e",
+        "point": [
+          446,
+          280
+        ],
+        "source": [
+          32,
+          53,
+          83
+        ],
+        "pptx_render": [
+          32,
+          53,
+          83
+        ],
+        "delta": 0
+      },
+      {
+        "name": "f_to_e_outside",
+        "point": [
+          446,
+          268
+        ],
+        "source": [
+          250,
+          252,
+          255
+        ],
+        "pptx_render": [
+          250,
+          252,
+          255
+        ],
+        "delta": 0
+      },
+      {
+        "name": "e_to_d",
+        "point": [
+          217,
+          280
+        ],
+        "source": [
+          32,
+          53,
+          83
+        ],
+        "pptx_render": [
+          32,
+          53,
+          83
+        ],
+        "delta": 0
+      },
+      {
+        "name": "e_to_d_outside",
+        "point": [
+          217,
+          268
+        ],
+        "source": [
+          250,
+          252,
+          255
+        ],
+        "pptx_render": [
+          250,
+          252,
+          255
+        ],
+        "delta": 0
+      },
+      {
+        "name": "down_arrow",
+        "point": [
+          589,
+          238
+        ],
+        "source": [
+          32,
+          53,
+          83
+        ],
+        "pptx_render": [
+          32,
+          53,
+          83
+        ],
+        "delta": 0
+      },
+      {
+        "name": "down_outside",
+        "point": [
+          599,
+          236
+        ],
+        "source": [
+          250,
+          252,
+          255
+        ],
+        "pptx_render": [
+          250,
+          252,
+          255
+        ],
+        "delta": 0
+      },
+      {
+        "name": "loop",
+        "point": [
+          221,
+          355
+        ],
+        "source": [
+          70,
+          123,
+          163
+        ],
+        "pptx_render": [
+          70,
+          123,
+          163
+        ],
+        "delta": 0
+      },
+      {
+        "name": "loop_outside",
+        "point": [
+          221,
+          365
+        ],
+        "source": [
+          250,
+          252,
+          255
+        ],
+        "pptx_render": [
+          250,
+          252,
+          255
+        ],
+        "delta": 0
+      }
+    ],
+    "raw_raster_reconstruction": {
+      "native_objects": 462,
+      "editable_text_boxes": 0,
+      "embedded_media": 0,
+      "wide_text_boxes_adjusted": 0,
+      "native_stroke_styles_restored": 261,
+      "png_to_pptx_render_mae": 1.38,
+      "png_to_svg_mae": 1.219,
+      "ocr_exact_only_probe": {
+        "candidates": 8,
+        "exact_approved": [
+          "Acquire",
+          "Archive",
+          "Inspect",
+          "Preprocess",
+          "Reconstruct",
+          "Review loop",
+          "Technical roadmap",
+          "Validate"
+        ],
+        "expected_count": 8,
+        "native_labels": [
+          "Technical roadmap",
+          "Acquire",
+          "Preprocess",
+          "Inspect",
+          "Archive",
+          "Validate",
+          "Reconstruct",
+          "Review loop"
+        ],
+        "native_objects": 244,
+        "png_to_reviewed_pptx_mae": 3.671,
+        "png_to_reviewed_pptx_probe_delta": {
+          "a_to_b": 0,
+          "a_to_b_outside": 0,
+          "b_to_c": 0,
+          "b_to_c_outside": 0,
+          "f_to_e": 0,
+          "f_to_e_outside": 0,
+          "e_to_d": 0,
+          "e_to_d_outside": 0,
+          "down_arrow": 0,
+          "down_outside": 0,
+          "loop": 0,
+          "loop_outside": 0
+        }
+      },
+      "png_to_pptx_probe_delta": {
+        "a_to_b": 0,
+        "a_to_b_outside": 0,
+        "b_to_c": 0,
+        "b_to_c_outside": 0,
+        "f_to_e": 0,
+        "f_to_e_outside": 0,
+        "e_to_d": 0,
+        "e_to_d_outside": 0,
+        "down_arrow": 0,
+        "down_outside": 0,
+        "loop": 0,
+        "loop_outside": 0
+      }
+    }
+  },
+  {
+    "category": "graphical_abstract_gradient",
+    "rejected": "unsupported SVG: <linearGradient> cannot be preserved as native PPTX. Keep the original SVG; nothing was flattened."
+  }
+]

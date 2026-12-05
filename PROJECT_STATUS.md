@@ -39,3 +39,15 @@ See [V2 audit](docs/V2_UPSTREAM_AUDIT.md), [benchmark](BENCHMARK.md) and [test r
   deliberately block conversion rather than degrade. CJK edge overflow blocks.
 - Microsoft PowerPoint real app, Windows use of the external renderer, semantic
   connectors, original deck insertion and EXE remain unaccepted.
+
+## Desktop PPTX checkpoint
+
+- Tk now exposes native PPTX export for both ordinary trace and reviewed OCR.
+  It needs an already prepared separate backend, does not overwrite and leaves
+  the displayed SVG in place on failure.
+- Real Linux tests covered both desktop entry points with native output.
+  Added precision checks on three complex original drawings and a negative
+  gradient. Standard round strokes work as native lines.
+- True Office/Windows runtime acceptance, preservation of arbitrary
+  gradients, diagram connectors as semantic Office connectors, and installer
+  release remain open. Inspect TEST_REPORT.md for fidelity and OCR limits.

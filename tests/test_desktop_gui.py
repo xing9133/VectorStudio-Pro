@@ -1,5 +1,6 @@
 """Drive real Tk widgets plus raster/vector pipeline when a display is available."""
 import os
+import gc
 from pathlib import Path
 import tempfile
 import time
@@ -9,8 +10,73 @@ from unittest.mock import patch
 from test_desktop_job import example
 
 
+def exercise_pptx_button(test, root, parent, target, expected_text_boxes=None, force_fake=False):
+    from contextlib import ExitStack
+    from xml.etree import ElementTree as ET
+    from zipfile import ZipFile
+    from vectorstudio import pptx_export
+    from vectorstudio.pptx_dialog import PPTXDialog
+    actual = not force_fake and os.environ.get("VECTORSTUDIO_CELL_CHECKOUT") and os.environ.get("VECTORSTUDIO_CELL_PYTHON")
+    parent.pptx_button.invoke()
+    dialog=parent.pptx_dialog
+    test.assertIsInstance(dialog, PPTXDialog)
+    root.update()
+    snapshot=dialog.svg.read_bytes()
+    test.assertIn(b"svg",snapshot)
+    with ExitStack() as stack:
+        if not actual:
+            dialog.checkout.set(str(target.parent))
+            dialog.python.set("stub")
+            def write_test_result(src,out,_runtime):
+                test.assertEqual(src.read_bytes(),snapshot)
+                out.write_bytes(b"simulated desktop-only unit result")
+                return {"output":str(out),"native_objects":6,"editable_text_boxes":2}
+            stack.enter_context(patch.object(pptx_export,"LocalOOXML",return_value=object()))
+            stack.enter_context(patch.object(pptx_export,"export",side_effect=write_test_result))
+        with patch("vectorstudio.pptx_dialog.filedialog.asksaveasfilename",return_value=str(target)):
+            dialog.export_button.invoke()
+            deadline=time.monotonic()+50
+            while dialog.future is not None and time.monotonic()<deadline:
+                root.update()
+                time.sleep(.02)
+            test.assertIsNone(dialog.future, dialog.status.get())
+            test.assertTrue(target.is_file(), dialog.status.get())
+            test.assertEqual(dialog.svg.read_bytes(),snapshot)
+            saved=target.read_bytes()
+            dialog.export_button.invoke()
+            test.assertIn("未覆盖",dialog.status.get())
+            test.assertEqual(target.read_bytes(),saved)
+        if not actual:
+            bad=target.with_stem("requires-shading")
+            def reject(*args):
+                raise pptx_export.Unsupported("linearGradient cannot be preserved")
+            with patch.object(pptx_export,"export",side_effect=reject), patch(
+                    "vectorstudio.pptx_dialog.filedialog.asksaveasfilename",return_value=str(bad)):
+                dialog.export_button.invoke()
+                deadline=time.monotonic()+6
+                while dialog.future is not None and time.monotonic()<deadline:
+                    root.update()
+                    time.sleep(.02)
+                test.assertIn("linearGradient",dialog.status.get())
+                test.assertFalse(bad.exists())
+                test.assertEqual(dialog.svg.read_bytes(),snapshot)
+    if actual:
+        with ZipFile(target) as z:
+            test.assertFalse(any(x.startswith("ppt/media/") for x in z.namelist()))
+            slide=ET.fromstring(z.read("ppt/slides/slide1.xml"))
+            test.assertTrue(list(slide.iter(pptx_export.P+"sp")))
+            if expected_text_boxes is not None:
+                test.assertEqual(len(list(slide.iter(pptx_export.A+"t"))),expected_text_boxes)
+    dialog.close_button.invoke()
+
+
 @unittest.skipUnless(os.environ.get("VECTORSTUDIO_GUI_TEST") == "1", "requires a display")
 class DesktopGuiTests(unittest.TestCase):
+    def setUp(self):
+        # Retire Tk roots from previous test methods on the UI thread before
+        # starting background workers; Tcl interpreters are thread-affine.
+        gc.collect()
+
     def test_import_trace_compare_and_save(self):
         import tkinter as tk
         from vectorstudio.desktop import Desktop
@@ -40,6 +106,7 @@ class DesktopGuiTests(unittest.TestCase):
                     desktop.save_button.invoke()
                 self.assertTrue(output_path.is_file())
                 self.assertGreater(desktop.job.result["audit"]["vector_element_count"], 1)
+                exercise_pptx_button(self,root,desktop,folder/"desktop.pptx",force_fake=True)
             finally:
                 desktop.close()
 
@@ -164,9 +231,54 @@ class DesktopGuiTests(unittest.TestCase):
                     self.assertEqual([e.text for e in svg.iter(ocr.SVG+"text")],[approved])
                     self.assertFalse(list(svg.iter(ocr.SVG+"image")))
                     self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(),before)
+                    if fixture:
+                        # Accept remaining real candidates so they do not remain as
+                        # outlined glyphs with potentially unsupported stroke styles.
+                        for row_key in dialog.tree.get_children():
+                            dialog.tree.selection_set(row_key)
+                            dialog.selection()
+                            dialog.approved.set(True)
+                            dialog.update_button.invoke()
+                        dialog.preview_button.invoke()
+                        wait(root,dialog)
+                        self.assertIsNotNone(dialog.result,dialog.status.get())
+                    exercise_pptx_button(self,root,dialog,folder/"reviewed.pptx",
+                                         expected_text_boxes=len(rows) if fixture else None)
                     # A later edit invalidates the previous preview.
                     dialog.edit.set("changed again")
                     dialog.update_button.invoke()
                     self.assertEqual(str(dialog.save_button["state"]),"disabled")
             finally:
                 desktop.close()
+
+    @unittest.skipUnless(os.environ.get("VECTORSTUDIO_CELL_CHECKOUT") and
+                         os.environ.get("VECTORSTUDIO_CELL_PYTHON"),
+                         "requires independent prepared cell_su7")
+    def test_original_preview_with_real_native_pptx_backend(self):
+        from PIL import Image, ImageDraw
+        import tkinter as tk
+        from vectorstudio.desktop import Desktop
+        with tempfile.TemporaryDirectory() as path:
+            folder=Path(path)
+            source=folder/"simple.png"
+            image=Image.new("RGB",(400,240),"white")
+            draw=ImageDraw.Draw(image)
+            draw.rectangle((30,50,160,173),fill="#b4daf1")
+            draw.rectangle((241,65,346,167),fill="#389977")
+            image.save(source)
+            digest=source.read_bytes()
+            root=tk.Tk()
+            app=Desktop(root)
+            try:
+                app.set_source(source)
+                app.confirm.invoke()
+                app.start_button.invoke()
+                deadline=time.monotonic()+25
+                while app.timer is not None and time.monotonic()<deadline:
+                    root.update()
+                    time.sleep(.02)
+                self.assertIsNotNone(app.images[1],app.status.get())
+                exercise_pptx_button(self,root,app,folder/"real.pptx",expected_text_boxes=0)
+                self.assertEqual(source.read_bytes(),digest)
+            finally:
+                app.close()

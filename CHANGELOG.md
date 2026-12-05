@@ -32,3 +32,11 @@
   shape/order/compound/text-package audit before exclusive publication.
 - Preserve native wide-glyph labels without shifting their anchor; reject
   estimated text-box clipping. No raster fallback, paid service, or bundled backend.
+
+## Desktop native PPTX (unreleased)
+- Expose the local native PPTX adapter from ordinary trace and reviewed OCR previews.
+- Keep preview snapshots, display preflight errors, and never overwrite a destination.
+- Restore native solid stroke end caps and joins from the audited geometry cache;
+  no bitmap fallback and no new backend distribution.
+- Add a controlled complex-figure round-trip benchmark for mechanisms, graphical
+  abstracts and technical roadmaps, separating visual metrics and native editability.

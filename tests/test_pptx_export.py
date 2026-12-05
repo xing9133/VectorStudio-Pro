@@ -4,7 +4,8 @@ import unittest
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
-from vectorstudio.pptx_export import A, P, Unsupported, audit_pptx, export, preflight, preserve_wide_text_layout
+from vectorstudio.pptx_export import (A, P, Unsupported, audit_pptx, export, preflight,
+                                      preserve_stroke_layout, preserve_wide_text_layout)
 
 
 def diagram(content):
@@ -138,6 +139,32 @@ class TestPPTXExport(unittest.TestCase):
             with self.assertRaisesRegex(Unsupported,"may be clipped"):
                 preserve_wide_text_layout(source,Path(d)/"edge.pptx",cache)
             self.assertFalse((Path(d)/"edge.pptx").exists())
+
+    def test_native_round_cap_and_join_survive_bridge(self):
+        self.assertEqual(preflight(diagram(
+            '<path d="M10 30H120V140" stroke="#a054bc" fill="none" '
+            'stroke-linecap="round" stroke-linejoin="round"/>'
+        ))["svg_objects"],1)
+        with TemporaryDirectory() as d:
+            source, output=Path(d)/"raw.pptx",Path(d)/"adjusted.pptx"
+            root=ET.Element(P+"sld")
+            shape=ET.SubElement(root,P+"sp")
+            nv=ET.SubElement(shape,P+"nvSpPr")
+            ET.SubElement(nv,P+"cNvPr",{"name":"rounded_PAINT_000"})
+            props=ET.SubElement(shape,P+"spPr")
+            line=ET.SubElement(props,A+"ln",{"w":"2000"})
+            ET.SubElement(line,A+"solidFill")
+            with ZipFile(source,"w") as z:
+                z.writestr("ppt/slides/slide1.xml",ET.tostring(root))
+            cache={"atoms":[{"kind":"path","objectName":"rounded",
+                            "paintParts":[{"stroked":True,"strokeCap":"round","strokeJoin":"round"}]}]}
+            self.assertEqual(preserve_stroke_layout(source,output,cache),1)
+            with ZipFile(output) as z:
+                root=ET.fromstring(z.read("ppt/slides/slide1.xml"))
+            ln=root.find(f".//{A}ln")
+            self.assertEqual(ln.get("w"),"2000")
+            self.assertEqual(ln.get("cap"),"rnd")
+            self.assertIsNotNone(ln.find(A+"round"))
 
 
 if __name__=="__main__":

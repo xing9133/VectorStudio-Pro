@@ -22,7 +22,7 @@ A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 LEAVES = {"rect", "circle", "ellipse", "path", "line", "polyline", "polygon", "text"}
 CONTAINERS = {"svg", "g", "defs", "clipPath", "title", "desc"}
 GENERAL = {"id", "fill", "fill-rule", "fill-opacity", "stroke", "stroke-width",
-           "stroke-opacity", "stroke-linecap", "stroke-linejoin", "stroke-dasharray",
+           "stroke-opacity", "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "stroke-miterlimit",
            "color", "opacity", "transform", "vector-effect", "clip-path"}
 ATTRS = {
     "svg": {"viewBox", "width", "height", "version"},
@@ -133,9 +133,14 @@ def preflight(data):
             _error("fill","explicit inherit is not supported")
         if el.get("fill-rule", "nonzero") != "nonzero":
             _error("fill-rule", "even-odd needs explicit visual normalization to nonzero winding")
-        for key, basic in (("stroke-linecap","butt"),("stroke-linejoin","miter"),("stroke-dasharray","none")):
-            if el.get(key,basic)!=basic:
-                _error(key,"dash or stroke-end/join styling is not preserved by this exporter")
+        if el.get("stroke-dasharray","none")!="none":
+            _error("stroke-dasharray","dashed strokes are not supported")
+        if el.get("stroke-linecap","butt") not in {"butt","round","square"}:
+            _error("stroke-linecap","unsupported stroke cap")
+        if el.get("stroke-linejoin","miter") not in {"miter","round","bevel"}:
+            _error("stroke-linejoin","unsupported stroke join")
+        if not 1 <= _number(el.get("stroke-miterlimit","4"),"stroke-miterlimit") <= 100:
+            _error("stroke-miterlimit","supported miter ratio is 1–100")
         opacity = _number(el.get("opacity","1"),"opacity")
         for key in ("fill-opacity","stroke-opacity"):
             if key in el.attrib and not 0 <= _number(el.get(key),key) <= 1:
@@ -259,6 +264,44 @@ def expected_objects(cache, preflight_report):
     return appearance
 
 
+def preserve_stroke_layout(path, destination, cache):
+    """Restore audited native cap and join properties omitted by the renderer."""
+    paints={f"{atom['objectName']}_PAINT_{i:03d}": paint
+            for atom in cache["atoms"] if atom["kind"]=="path"
+            for i,paint in enumerate(atom["paintParts"]) if paint.get("stroked")}
+    if not paints:
+        os.replace(path,destination)
+        return 0
+    slide="ppt/slides/slide1.xml"
+    updated=set()
+    with ZipFile(path) as source:
+        root=ET.fromstring(source.read(slide))
+        for shape in root.iter(P+"sp"):
+            nv=shape.find(f"./{P}nvSpPr/{P}cNvPr")
+            name=nv.get("name") if nv is not None else None
+            if name not in paints:
+                continue
+            line=shape.find(f"./{P}spPr/{A}ln")
+            if line is None or line.find(A+"solidFill") is None:
+                raise ValueError("native stroke is missing")
+            paint=paints[name]
+            line.set("cap",{"butt":"flat","round":"rnd","square":"sq"}[paint["strokeCap"]])
+            join=paint["strokeJoin"]
+            for child in list(line):
+                if child.tag in {A+"round",A+"bevel",A+"miter"}:
+                    line.remove(child)
+            props={"lim":str(round(float(paint["strokeMiterLimit"])*100000))} if join=="miter" else {}
+            ET.SubElement(line,A+join,props)
+            updated.add(name)
+        if updated!=paints.keys():
+            raise ValueError("one or more expected native strokes are missing")
+        xml=ET.tostring(root,encoding="utf-8",xml_declaration=True)
+        with ZipFile(destination,"w") as dest:
+            for member in source.infolist():
+                dest.writestr(member,xml if member.filename==slide else source.read(member))
+    return len(updated)
+
+
 def preserve_wide_text_layout(path, destination, cache):
     """Allow single-line CJK room in native text boxes without moving rotated anchors."""
     atoms={a["objectName"]:a["text"] for a in cache["atoms"] if a["kind"]=="text"
@@ -367,9 +410,12 @@ def export(source, output, runtime):
         runtime.render(work,native)
         # Reject any non-native content before processing an upstream package.
         audit_pptx(native,expected)
-        widened=preserve_wide_text_layout(native,staged,cache)
+        strokes=work/"with-stroke-style.pptx"
+        restored_strokes=preserve_stroke_layout(native,strokes,cache)
+        widened=preserve_wide_text_layout(strokes,staged,cache)
         result=audit_pptx(staged,expected)
         result["wide_text_boxes_adjusted"]=widened
+        result["native_stroke_styles_restored"]=restored_strokes
         if sha256(_read(source)).digest()!=sha256(data).digest():
             raise ValueError("source changed during export")
         os.link(staged,output)

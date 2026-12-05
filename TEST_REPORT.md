@@ -126,3 +126,55 @@ the source. Five unit tests exercise guarded feature rejection, source/output
 safety, editable Unicode text, compound contour and shape-media/order checks and
 wide-text edge behavior. Linux rendering is not Microsoft Office or native
 Windows validation.
+
+## Desktop native PPTX and controlled complex figures
+
+- Local Linux, authenticated Tk virtual display: 4/4 tests with prepared
+  cell_su7 and RapidOCR. Exercised both ordinary PNG trace + native desktop
+  export and reviewed OCR + native desktop export, checked no embedded media
+  and no overwrite. Regression includes original PNG/JPEG workflow and batch.
+  Simulated incompatible input surfaced the exact reason without replacing
+  the SVG snapshot. Headless suite: 21 passed, 4 display-gated.
+- The prior preview's rejection of round stroke ends/joins was resolved:
+  preserving native DrawingML caps and joins has a focused unit test and a
+  LibreOffice rounded-line pixel test with max channel deviation ≤6 at four
+  preselected inside/near-edge/outside samples. Dashed strokes and complex
+  clip paths still reject; no automatic raster fallback.
+
+Three original synthetic cases exercised direct vector export, raster trace and
+a separate exact-label-only OCR review. Independent resvg and LibreOffice PNG
+renders, 720 × 420, 0–255 whole-image RGB mean absolute error (lower is
+better; not a measure of scientific fidelity):
+
+| Drawing | Known vector text boxes | Direct SVG→PPTX RGB MAE | PNG→trace→PPTX RGB MAE | PNG→review→PPTX RGB MAE | Reviewed text exact |
+|---|---:|---:|---:|---:|---:|
+| SCI mechanism | 7 | 2.096 | 1.348 | 3.734 | 7/7 |
+| Graphical abstract | 5 | 2.108 | 1.373 | 3.994 | 5/5 |
+| Technical roadmap | 8 | 2.062 | 1.380 | 3.671 | 8/8 |
+
+All three controlled raster cases exported native PPTX with no embedded
+media. With approved text the files held 282, 242 and 244 objects respectively;
+the direct vector reference decks held 25, 23 and 27. Thus native path
+editability does not imply semantic grouping, aligned presets or movable
+standard Office connectors. Across the direct reference figures, all 30
+test pixels stayed within RGB channel deviation 6 at the selected locations
+(including opposite arrow directions, inhibition, feedback, compound holes
+and transparency). For PNG reconstruction, 28/30 stayed within 8; two tips
+in the graphical abstract were shortened where the arrows cross panel
+borders, with deviations 185/216. The issue appears with or without OCR,
+so the result is **not** a near-1:1 reconstruction pass. The gradient
+stress case was rejected rather than silently approximated.
+
+Reproduce:
+```sh
+python -m benchmarks.pptx_fidelity_suite --out NEW_OUTPUT \
+  --cell-checkout CELL_CHECKOUT --cell-python CELL_PYTHON \
+  --free-checkout FREE_CHECKOUT --free-home FREE_HOME --free-python FREE_PYTHON
+```
+Requires separately prepared pinned runtimes, `soffice`, `pdftoppm`, and
+the project Python dependencies. Raw observations:
+[metrics](docs/v2-desktop-pptx-fidelity.json). These samples contain no
+real research or patient data. No Microsoft PowerPoint/Windows desktop or
+arbitrary corpus acceptance was tested. Next accuracy gate: preserve
+edge-crossing arrows and contours, then group meaningful diagram objects;
+known-vector native export alone is not sufficient.
