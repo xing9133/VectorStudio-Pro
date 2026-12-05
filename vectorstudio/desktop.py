@@ -6,6 +6,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from PIL import Image, ImageTk
 
+from .batch_dialog import BatchDialog
 from .desktop_job import TraceJob
 from .engine import PRESETS, read_diagram
 
@@ -15,6 +16,7 @@ class Desktop:
         self.root = root
         self.source = None
         self.job = None
+        self.batch_dialog = None
         self.timer = None
         self.images = [None, None]
         self.photos = [None, None]
@@ -33,6 +35,8 @@ class Desktop:
         toolbar.grid(row=0, column=0, sticky="ew")
         self.open_button = ttk.Button(toolbar, text="导入 PNG/JPG", command=self.choose_source)
         self.open_button.pack(side="left")
+        self.batch_button = ttk.Button(toolbar, text="批量转换", command=self.open_batch)
+        self.batch_button.pack(side="left", padx=(4, 0))
         ttk.Label(toolbar, text="  描摹预设：").pack(side="left")
         self.preset = ttk.Combobox(toolbar, textvariable=self.quality, values=PRESETS,
                                    state="readonly", width=10)
@@ -84,6 +88,11 @@ class Desktop:
         self.photos[slot] = photo
         canvas.create_image(width // 2, height // 2, image=photo)
 
+    def open_batch(self):
+        if self.batch_dialog is None or not self.batch_dialog.window.winfo_exists():
+            self.batch_dialog = BatchDialog(self.root, self.quality.get())
+        self.batch_dialog.window.lift()
+
     def choose_source(self):
         source = filedialog.askopenfilename(parent=self.root,
                                            filetypes=[("PNG / JPG 图示", "*.png *.jpg *.jpeg")])
@@ -124,6 +133,7 @@ class Desktop:
             messagebox.showerror("无法启动", str(exc), parent=self.root)
             return
         self.open_button.configure(state="disabled")
+        self.batch_button.configure(state="disabled")
         self.start_button.configure(state="disabled")
         self.preset.configure(state="disabled")
         self.confirm.configure(state="disabled")
@@ -149,6 +159,7 @@ class Desktop:
 
     def set_idle(self):
         self.open_button.configure(state="normal")
+        self.batch_button.configure(state="normal")
         self.preset.configure(state="readonly")
         self.confirm.configure(state="normal")
         self.cancel_button.configure(state="disabled")
@@ -183,6 +194,8 @@ class Desktop:
             self.status.set(f"已保存：{destination.name}")
 
     def close(self):
+        if self.batch_dialog is not None and self.batch_dialog.window.winfo_exists():
+            self.batch_dialog.close()
         if self.timer is not None:
             self.root.after_cancel(self.timer)
             self.timer = None

@@ -42,3 +42,37 @@ class DesktopGuiTests(unittest.TestCase):
                 self.assertGreater(desktop.job.result["audit"]["vector_element_count"], 1)
             finally:
                 desktop.close()
+
+    def test_batch_widgets_process_two_real_files(self):
+        import tkinter as tk
+        from vectorstudio.desktop import Desktop
+
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            output = folder / "outputs"
+            output.mkdir()
+            first = example(folder / "one.png")
+            second = example(folder / "two.jpg")
+            root = tk.Tk()
+            desktop = Desktop(root)
+            try:
+                root.update()
+                desktop.batch_button.invoke()
+                batch = desktop.batch_dialog
+                with patch("vectorstudio.batch_dialog.filedialog.askopenfilenames",
+                           return_value=(str(first), str(second))):
+                    batch.add_button.invoke()
+                with patch("vectorstudio.batch_dialog.filedialog.askdirectory", return_value=str(output)):
+                    batch.folder_button.invoke()
+                self.assertEqual(str(batch.run_button["state"]), "disabled")
+                batch.confirm.invoke()
+                batch.run_button.invoke()
+                deadline = time.monotonic() + 40
+                while batch.timer is not None and time.monotonic() < deadline:
+                    root.update()
+                    time.sleep(0.02)
+                self.assertTrue(batch.queue.finished)
+                self.assertEqual([e.state for e in batch.queue.entries], ["done", "done"])
+                self.assertEqual({p.name for p in output.glob("*.svg")}, {"one.svg", "two.svg"})
+            finally:
+                desktop.close()
