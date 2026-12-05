@@ -26,7 +26,8 @@ def main() -> int:
     trace.add_argument("--quality", choices=PRESETS, default="style")
     trace.add_argument("--overwrite", action="store_true")
     from .cell_engine import ENGINES
-    trace.add_argument("--engine", choices=ENGINES, default="free-svg")
+    from .fusion import ENGINE as FUSION_ENGINE
+    trace.add_argument("--engine", choices=(*ENGINES,FUSION_ENGINE), default="free-svg")
     trace.add_argument("--cell-checkout", type=Path)
     trace.add_argument("--cell-python", type=Path)
     from .labels import LANGUAGES, export_label_layer, recognize_labels
@@ -64,6 +65,13 @@ def main() -> int:
         elif args.operation == "shapes":
             from .shapes import export_candidate_shapes
             result = export_candidate_shapes(args.input, args.output)
+        elif args.engine == FUSION_ENGINE:
+            from .fusion import reconstruct
+            from .cell_engine import LocalCellRuntime
+            if bool(args.cell_checkout)!=bool(args.cell_python):
+                raise ValueError("Supply both optional cell runtime paths, or neither")
+            runtime=LocalCellRuntime(args.cell_checkout,args.cell_python) if args.cell_checkout else None
+            result=reconstruct(args.input,args.output,cell_runtime=runtime,overwrite=args.overwrite)
         elif args.engine != "free-svg":
             from .cell_engine import LocalCellRuntime, trace_cell
             if args.quality != "style":

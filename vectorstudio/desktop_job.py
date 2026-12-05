@@ -17,6 +17,7 @@ from PIL import Image
 from .engine import PRESETS
 from .cell_engine import ENGINES
 from .codex_skill import ENGINE as CODEX_ENGINE
+from .fusion import ENGINE as FUSION_ENGINE
 
 
 class TraceJob:
@@ -24,7 +25,7 @@ class TraceJob:
 
     def __init__(self, source: Path, quality: str, *, engine="free-svg",
                  cell_checkout=None, cell_python=None, codex_options=None, codex_consent=False):
-        if engine not in (*ENGINES,CODEX_ENGINE):
+        if engine not in (*ENGINES,CODEX_ENGINE,FUSION_ENGINE):
             raise ValueError("Unknown tracing engine.")
         if engine == CODEX_ENGINE and (not codex_options or not codex_consent):
             raise ValueError("Configure Codex and explicitly authorize this image first.")
@@ -53,7 +54,7 @@ class TraceJob:
                      "--free-home",str(home),"--free-python",str(free_python),"--allow-codex-upload"]
         else:
             flags = ["--engine", engine]
-            if engine != "free-svg":
+            if engine in ENGINES[1:] or (engine==FUSION_ENGINE and cell_checkout and cell_python):
                 flags.extend(["--cell-checkout", str(cell_checkout), "--cell-python", str(cell_python)])
             command=[str(python),"-X","utf8","-m","vectorstudio","trace",
                      str(self.source),str(self._output),"--quality",quality,

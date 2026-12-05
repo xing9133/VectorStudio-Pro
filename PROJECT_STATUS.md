@@ -128,3 +128,7 @@ V2.6a Linux/Windows exact-head CI passed (47527675181). V2.6b dedicated PDF job 
 ## V2.6d visual verification candidate
 
 V2.6b exact-head full CI passed (47527818421), including actual Inkscape vector PDF export/Poppler parity and raster rejection. Added independent native PPTX gradient and opacity rendering check with report artifact, and corrected DrawingML run fill order plus Illustrator contract assertion. Latest full CI pending; native AI and real Office acceptance not established.
+
+## V2.7a Auto Fusion candidate
+
+V2.6d independent PPTX render passed with RGB MAE 3.5906, max sampled delta 23 (47528111240); Windows and PDF passed, Linux matrix checked separately. Added offline multi-engine selection integrated in CLI, desktop and reviewed OCR, including perceptual diagnostics and complexity tie-break. Real dual-runtime tests added. Exact-head CI pending. No claim of semantic accuracy or real scientific-image acceptance.

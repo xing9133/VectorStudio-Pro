@@ -57,6 +57,7 @@ jobs:
           export VECTORSTUDIO_CELL_CHECKOUT="$upstream"
           export VECTORSTUDIO_CELL_PYTHON="$runtime/bin/python"
           timeout 240s xvfb-run -a python -m unittest discover -s tests -p 'test_cell_engine.py' -v
+          timeout 180s python -m unittest discover -s tests -p 'test_fusion.py' -v
       - name: Exercise real RapidOCR and cell-su7free combined reconstruction
         if: runner.os == 'Linux'
         env:

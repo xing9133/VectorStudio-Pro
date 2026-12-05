@@ -454,7 +454,7 @@ class OCRDialog:
                        if cleaner else ocr.apply(source,path,dest,runtime,quality))
             else:
                 from .cell_engine import LocalCellRuntime
-                cell=LocalCellRuntime(self.cell_checkout,self.cell_python)
+                cell=LocalCellRuntime(self.cell_checkout,self.cell_python) if self.cell_checkout and self.cell_python else None
                 stats=ocr.apply(source,path,dest,runtime,quality,engine=self.engine,cell_runtime=cell,cleaner=cleaner)
             with Image.open(io.BytesIO(resvg_py.svg_to_bytes(svg_path=str(dest)))) as img:
                 return dest,img.convert("RGBA"),stats
@@ -467,6 +467,7 @@ class OCRDialog:
         self.draw()
         billing=stats.get("professional_billing")
         suffix=(f" 小描任务 {billing['job_id']}；扣费响应 {billing['charged']}。" if billing else "")
+        if stats.get("fusion"):suffix+=" 自动择优："+stats["fusion"]["winner"]+"。"
         self.status.set(f"预览完成：{stats['restored_labels']} 条可编辑文字。请检查位置与图形后保存。"+suffix)
 
     def draw(self):

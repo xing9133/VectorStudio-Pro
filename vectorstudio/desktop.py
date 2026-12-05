@@ -13,6 +13,7 @@ from .engine import PRESETS, read_diagram
 from .labels import _digest
 from .cell_engine import ENGINES
 from .codex_skill import ENGINE as CODEX_ENGINE
+from .fusion import ENGINE as FUSION_ENGINE
 
 
 class Desktop:
@@ -80,7 +81,7 @@ class Desktop:
         self.pptx_button = ttk.Button(details, text="专业导出…", command=self.open_pptx, state="disabled")
         self.pptx_button.pack(side="right", padx=6)
         self.engine_picker = ttk.Combobox(details, textvariable=self.engine_choice,
-                                          values=(*ENGINES,CODEX_ENGINE), state="readonly", width=16)
+                                          values=(*ENGINES,FUSION_ENGINE,CODEX_ENGINE), state="readonly", width=16)
         self.engine_picker.pack(side="left", padx=5)
         self.engine_picker.bind("<<ComboboxSelected>>", self.engine_changed)
         self.engine_config = ttk.Button(details, text="引擎设置", command=self.configure_engine)
@@ -163,7 +164,7 @@ class Desktop:
             return
         from .ocr_dialog import OCRDialog
         engine = self.engine_choice.get()
-        if engine != "free-svg" and not (self.cell_checkout and self.cell_python):
+        if engine in ENGINES[1:] and not (self.cell_checkout and self.cell_python):
             if not self.configure_cell():
                 return
         if self.ocr_dialog is None or not self.ocr_dialog.window.winfo_exists():
@@ -250,7 +251,7 @@ class Desktop:
                 "是否明确授权发送本图？",parent=self.root)
             if not codex_consent:
                 return
-        elif engine != "free-svg" and not (self.cell_checkout and self.cell_python):
+        elif engine in ENGINES[1:] and not (self.cell_checkout and self.cell_python):
             if not self.configure_cell():
                 return
         if self.job:
@@ -294,7 +295,12 @@ class Desktop:
             self.save_button.configure(state="normal")
             self.pptx_button.configure(state="normal")
             self.editor_button.configure(state="normal")
-            self.status.set(f"已生成 {report['audit']['vector_element_count']} 个矢量对象，可保存 SVG。")
+            if report.get("fusion"):
+                winner=report["fusion"]["winner"]
+                rows=report["fusion"]["candidates"]
+                self.status.set(f"Auto Fusion 选择 {winner}（{sum(r['status']=='ok' for r in rows)}/{len(rows)} 候选有效）。请核查科学内容。")
+            else:
+                self.status.set(f"已生成 {report['audit']['vector_element_count']} 个矢量对象，可保存 SVG。")
         except (OSError, ValueError, RuntimeError) as exc:
             self.status.set("描摹失败，未保存任何文件。")
             messagebox.showerror("描摹失败", str(exc), parent=self.root)

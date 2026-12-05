@@ -173,7 +173,8 @@ def add_manual_label(doc, text, box):
 
 
 def apply(source, review, output, runtime, quality="style", *, engine="free-svg", cell_runtime=None, cleaner=None, professional=None):
-    if engine not in (*ENGINES,"xiaomiao"):
+    from .fusion import ENGINE as FUSION_ENGINE
+    if engine not in (*ENGINES,"xiaomiao",FUSION_ENGINE):
         raise ValueError("Unknown tracing engine")
     if engine=="xiaomiao" and professional is None:
         raise ValueError("Professional service requires separate explicit authorization")
@@ -191,6 +192,7 @@ def apply(source, review, output, runtime, quality="style", *, engine="free-svg"
         cleaned = work/"text-free.png"
         edit_report = None
         billing = None
+        fusion_report = None
         if cleaner is not None:
             if _identity(source) != identity:
                 raise ValueError("Source changed before image edit")
@@ -199,6 +201,9 @@ def apply(source, review, output, runtime, quality="style", *, engine="free-svg"
             cleaned = candidate
         if engine == "free-svg":
             trace_diagram(cleaned,raw,quality=quality)
+        elif engine==FUSION_ENGINE:
+            from .fusion import reconstruct
+            fusion_report=reconstruct(cleaned,raw,cell_runtime=cell_runtime)["fusion"]
         elif engine=="xiaomiao":
             from .professional import trace_professional
             billing=trace_professional(cleaned,raw,professional)["billing"]
@@ -219,7 +224,7 @@ def apply(source, review, output, runtime, quality="style", *, engine="free-svg"
         if _digest(source) != identity["source_sha256"]:
             raise ValueError("source changed during OCR")
         _publish(final,output)
-    return {"output":str(output),"restored_labels":len(approved),"engine":engine,"ai_edit":edit_report,"professional_billing":billing}
+    return {"output":str(output),"restored_labels":len(approved),"engine":engine,"ai_edit":edit_report,"professional_billing":billing,"fusion":fusion_report}
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
