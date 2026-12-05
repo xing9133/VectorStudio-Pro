@@ -1,0 +1,311 @@
+"""Tk review for an optional, separately provisioned offline OCR runtime."""
+from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
+import io
+import os
+from pathlib import Path
+import shutil
+from tempfile import TemporaryDirectory
+import tkinter as tk
+from tkinter import filedialog, ttk
+
+from PIL import Image, ImageTk
+
+from . import ocr
+
+
+class OCRDialog:
+    def __init__(self, parent, source, original, quality):
+        self.window = tk.Toplevel(parent)
+        self.window.title("离线 OCR · 逐条校对")
+        self.window.geometry("1000x650")
+        self.window.minsize(760, 480)
+        self.window.transient(parent)
+        self.window.protocol("WM_DELETE_WINDOW", self.close)
+        self.source, self.original, self.quality = source, original, quality
+        self.pool = ThreadPoolExecutor(max_workers=1)
+        self.work = TemporaryDirectory(prefix="vectorstudio-ocr-review-")
+        self.folder = Path(self.work.name)
+        self.future = None
+        self.review = None
+        self.drafts = {}
+        self.selected_key = None
+        self.result = None
+        self.preview_image = None
+        self.photo = None
+        root = self.window
+        root.columnconfigure(0, weight=1)
+        root.rowconfigure(2, weight=1)
+        self.status = tk.StringVar(root, "只在本机处理。先配置已有的 Free-Svg，不会自动下载。")
+        self.checkout = tk.StringVar(root, os.environ.get("VECTORSTUDIO_FREE_CHECKOUT", ""))
+        self.home = tk.StringVar(root, os.environ.get("FREE_SVG_HOME", ""))
+        options = ttk.Frame(root, padding=(12, 8))
+        options.grid(row=0, column=0, sticky="ew")
+        options.columnconfigure(1, weight=1)
+        self.options = []
+        for i, (title, var) in enumerate((("Free-Svg 源码目录",self.checkout),("已安装运行目录",self.home))):
+            ttk.Label(options,text=title).grid(row=i,column=0,sticky="w")
+            entry = ttk.Entry(options,textvariable=var)
+            entry.grid(row=i,column=1,sticky="ew",padx=5,pady=2)
+            browse = ttk.Button(options,text="浏览…",command=lambda v=var:self.browse(v))
+            browse.grid(row=i,column=2)
+            self.options.extend((entry,browse))
+        actions = ttk.Frame(root, padding=(12, 0))
+        actions.grid(row=1, column=0, sticky="ew")
+        self.detect_button = ttk.Button(actions,text="1. 离线识别",command=self.detect)
+        self.preview_button = ttk.Button(actions,text="2. 预览回填",command=self.preview)
+        self.save_button = ttk.Button(actions,text="3. 保存 SVG",command=self.save)
+        for w in (self.detect_button,self.preview_button,self.save_button):
+            w.pack(side="left",padx=4,pady=4)
+
+        body = ttk.Panedwindow(root,orient="horizontal")
+        body.grid(row=2,column=0,sticky="nsew",padx=12,pady=5)
+        left, right = ttk.Frame(body), ttk.Frame(body)
+        body.add(left,weight=3)
+        body.add(right,weight=2)
+        self.view = tk.StringVar(root,"source")
+        for text,value in (("原图与识别位置","source"),("回填后的 SVG","preview")):
+            ttk.Radiobutton(left,text=text,variable=self.view,value=value,
+                            command=self.draw).pack(side="top",anchor="w")
+        self.canvas = tk.Canvas(left,background="#e6eaf0",highlightthickness=0)
+        self.canvas.pack(fill="both",expand=True)
+        self.canvas.bind("<Configure>",lambda _event:self.draw())
+        ttk.Label(right,text="选中一行，核对文字。未确认的标签不回填。",wraplength=320).pack(anchor="w")
+        listing=ttk.Frame(right)
+        listing.pack(fill="both",expand=True)
+        self.tree = ttk.Treeview(listing,columns=("label","accept"),show="headings",height=7)
+        self.tree.heading("label",text="识别结果 / 校对文字")
+        self.tree.heading("accept",text="回填")
+        self.tree.column("label",width=180)
+        self.tree.column("accept",width=60,stretch=False)
+        scroll = ttk.Scrollbar(listing,command=self.tree.yview)
+        self.tree.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right",fill="y")
+        self.tree.pack(side="left",fill="both",expand=True)
+        self.tree.bind("<<TreeviewSelect>>", self.selection)
+        self.edit = tk.StringVar(root)
+        self.approved = tk.BooleanVar(root)
+        self.entry = ttk.Entry(right,textvariable=self.edit)
+        self.entry.pack(fill="x",pady=3)
+        self.tick = ttk.Checkbutton(right,text="此条已核对，允许回填",variable=self.approved)
+        self.tick.pack(anchor="w")
+        self.update_button = ttk.Button(right,text="应用此条修改",command=self.update_row)
+        self.update_button.pack(anchor="w",pady=3)
+        self.entry.bind("<Return>",lambda _event:self.update_row())
+        ttk.Label(root,textvariable=self.status,wraplength=900,padding=(12,6)).grid(row=3,column=0,sticky="w")
+        self.refresh()
+
+    def browse(self, var):
+        path=filedialog.askdirectory(parent=self.window)
+        if path:
+            var.set(path)
+
+    def refresh(self):
+        busy = self.future is not None
+        ready = self.review is not None and any(r["approved"] for r in self.review["text_elements"])
+        selected = self.review is not None and bool(self.tree.selection())
+        for w in (self.detect_button,*self.options):
+            w.configure(state="disabled" if busy else "normal")
+        self.preview_button.configure(state="normal" if ready and not busy else "disabled")
+        self.save_button.configure(state="normal" if self.result and not busy else "disabled")
+        for w in (self.entry,self.tick,self.update_button):
+            w.configure(state="normal" if selected and not busy else "disabled")
+
+    def runtime_options(self):
+        if not self.checkout.get().strip() or not self.home.get().strip():
+            raise ValueError("请选择 Free-Svg 源码目录和已安装的运行目录。")
+        checkout,home=map(lambda s:Path(s.strip()).expanduser(),(self.checkout.get(),self.home.get()))
+        relative = Path("Scripts/python.exe") if os.name=="nt" else Path("bin/python")
+        python=home/"venvs"/"free-svg"/relative
+        return checkout,home,python
+
+    def work_on(self, function, ready):
+        self.future=self.pool.submit(function)
+        self.refresh()
+        self.window.after(40, lambda:self.poll(ready))
+
+    def poll(self, ready):
+        if not self.future.done():
+            self.window.after(40,lambda:self.poll(ready))
+            return
+        f,self.future=self.future,None
+        try:
+            ready(f.result())
+        except Exception as exc:
+            self.status.set(f"操作未完成，未保存：{exc}")
+        finally:
+            self.refresh()
+
+    def invalidate(self):
+        self.result = self.preview_image = None
+        self.view.set("source")
+        self.draw()
+
+    def detect(self):
+        if self.future is not None:
+            return
+        try:
+            options=self.runtime_options()
+        except ValueError as exc:
+            self.status.set(str(exc))
+            return
+        self.review=None
+        self.drafts.clear()
+        self.selected_key=None
+        self.tree.delete(*self.tree.get_children())
+        self.invalidate()
+        def run():
+            with TemporaryDirectory(dir=self.folder) as temp:
+                path=Path(temp)/"review.json"
+                ocr.detect(self.source,path,ocr.LocalRuntime(*options))
+                return ocr._json(path)
+        self.status.set("正在离线识别。识别期间可查看原图，不会保存任何输出。")
+        self.work_on(run,self.show_review)
+
+    def show_review(self, document):
+        self.review=document
+        for i,row in enumerate(document["text_elements"]):
+            self.tree.insert("", "end", iid=str(i), values=(row["content"],"否"))
+        ids=self.tree.get_children()
+        if ids:
+            self.tree.selection_set(ids[0])
+            self.selection()
+        skipped=len(document.get("skipped_detections",[]))
+        self.status.set(f"候选 {len(ids)} 条，未定位或跳过 {skipped} 条。请留意漏识别的标签；默认全部不回填。")
+
+    def current(self):
+        ids=self.tree.selection()
+        return (ids[0],self.review["text_elements"][int(ids[0])]) if self.review and ids else (None,None)
+
+    def selection(self, _event=None):
+        if self.future is not None:
+            if self.selected_key is not None and self.tree.selection()!= (self.selected_key,):
+                self.tree.selection_set(self.selected_key)
+            return
+        key,row=self.current()
+        if key != self.selected_key:
+            self.capture_draft()
+            self.selected_key=key
+            text, approved = self.drafts.get(key, (row["content"],row["approved"])) if row else ("",False)
+            self.edit.set(text)
+            self.approved.set(approved)
+        self.view.set("source")
+        self.draw()
+        self.refresh()
+
+    def capture_draft(self):
+        key=self.selected_key
+        if key is None or self.review is None:
+            return
+        row=self.review["text_elements"][int(key)]
+        values=(self.edit.get(),self.approved.get())
+        if values == (row["content"],row["approved"]):
+            self.drafts.pop(key,None)
+        else:
+            self.drafts[key]=values
+
+    def update_row(self):
+        if self.future is not None:
+            return
+        key,row=self.current()
+        if row is None:
+            return
+        content=self.edit.get()
+        if not content.strip() or len(content)>512 or any(ord(c)<32 for c in content):
+            self.status.set("请输入一行有效文字（最多 512 字符）。")
+            return
+        changed=row["content"]!=content or row["approved"]!=self.approved.get()
+        row.update(content=content,approved=self.approved.get())
+        self.drafts.pop(key,None)
+        self.tree.item(key,values=(content,"是" if row["approved"] else "否"))
+        if changed:
+            self.invalidate()
+        self.status.set("已更新此条校对。预览或保存前请核对箭头与标签位置。")
+        self.refresh()
+
+    def preview(self):
+        if self.future is not None or self.review is None:
+            return
+        self.capture_draft()
+        if self.drafts:
+            self.status.set(f"还有 {len(self.drafts)} 条修改未应用；返回该行后点击「应用此条修改」。")
+            return
+        try:
+            options=self.runtime_options()
+        except ValueError as exc:
+            self.status.set(str(exc))
+            return
+        state=deepcopy(self.review)
+        self.invalidate()
+        def run():
+            import resvg_py
+            dest=self.folder/"preview.svg"
+            dest.unlink(missing_ok=True)
+            path=self.folder/"approved.json"
+            ocr._write_json(path,state)
+            stats=ocr.apply(self.source,path,dest,ocr.LocalRuntime(*options),self.quality)
+            with Image.open(io.BytesIO(resvg_py.svg_to_bytes(svg_path=str(dest)))) as img:
+                return dest,img.convert("RGBA"),stats
+        self.status.set("正在生成本地 SVG 预览；校对只应用到工作副本。")
+        self.work_on(run,self.show_preview)
+
+    def show_preview(self, result):
+        self.result,self.preview_image,stats=result
+        self.view.set("preview")
+        self.draw()
+        self.status.set(f"预览完成：{stats['restored_labels']} 条可编辑文字。请检查位置与图形后保存。")
+
+    def draw(self):
+        canvas=self.canvas
+        canvas.delete("all")
+        source=self.view.get()=="source" or self.preview_image is None
+        original=self.original if source else self.preview_image
+        image=original.copy()
+        width,height=canvas.winfo_width(),canvas.winfo_height()
+        image.thumbnail((max(1,width-12),max(1,height-12)),Image.Resampling.LANCZOS)
+        bg=Image.new("RGBA",image.size,"white")
+        bg.alpha_composite(image)
+        self.photo=ImageTk.PhotoImage(bg,master=self.window)
+        x,y=(width-image.width)//2,(height-image.height)//2
+        canvas.create_image(x,y,image=self.photo,anchor="nw")
+        _, row=self.current()
+        if source and row:
+            points=[v for a,b in row["ocr_polygon"] for v in
+                    (x+a*image.width/original.width,y+b*image.height/original.height)]
+            canvas.create_polygon(points,outline="#d14425",width=2,fill="")
+
+    def save(self):
+        if not self.result or self.future is not None:
+            return
+        self.capture_draft()
+        if self.drafts:
+            self.status.set("有未应用的修改，请应用并重新预览后再保存。")
+            return
+        name=filedialog.asksaveasfilename(parent=self.window,defaultextension=".svg",
+                    filetypes=[("可编辑 SVG","*.svg")],initialfile=self.source.stem+"-OCR.svg",
+                    confirmoverwrite=False)
+        if not name:
+            return
+        destination=Path(name)
+        try:
+            if destination.suffix.lower()!=".svg":
+                raise ValueError("请选择 SVG 文件名。")
+            if any(self.review.get(key)!=value for key,value in ocr._identity(self.source).items()):
+                raise ValueError("原图已变化，请重新导入并校对。")
+            with TemporaryDirectory(prefix=".vectorstudio-",dir=destination.parent) as tmp:
+                staged=Path(tmp)/"result.svg"
+                shutil.copyfile(self.result,staged)
+                ocr._publish(staged,destination)
+        except (OSError,ValueError) as exc:
+            self.status.set(f"未保存：{exc}。不会覆盖已有文件。")
+        else:
+            self.status.set(f"已保存 {destination.name}。")
+
+    def close(self):
+        if self.future is not None:
+            self.status.set("本地处理尚未完成，请等待结束再关闭。")
+            return False
+        self.pool.shutdown(wait=False)
+        self.work.cleanup()
+        self.window.destroy()
+        return True

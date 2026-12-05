@@ -20,3 +20,9 @@
 ## V2 local OCR review preview (unreleased)
 - Optional `python -m vectorstudio.ocr` detect/apply flow: local OCR candidates, explicit per-label review, source hash check and editable SVG text restore.
 - No bundled runtime or models, no automatic provisioning and no changes to the existing non-OCR entry points.
+
+## Desktop OCR review (unreleased)
+- Connect the optional pinned OCR workflow to the existing image-import GUI.
+- Highlight candidate positions; edit, explicitly accept and apply individual
+  labels; independently preview rendered SVG before exclusive save.
+- Existing non-OCR single and batch workflows remain unchanged.

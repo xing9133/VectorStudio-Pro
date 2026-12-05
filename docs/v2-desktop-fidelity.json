@@ -1,0 +1,266 @@
+[
+  {
+    "case": "mechanism-04.png",
+    "labels_expected": [
+      "Stimulus",
+      "NF-κB",
+      "Cell response"
+    ],
+    "ocr_exact": 2,
+    "live_labels": [
+      "Stimulus",
+      "NF-κB",
+      "Cell response"
+    ],
+    "geometry_probes": {
+      "inhibitory_bar": {
+        "before": [
+          35,
+          54,
+          84
+        ],
+        "after": [
+          35,
+          54,
+          84
+        ],
+        "within_24": true
+      },
+      "pink_module": {
+        "before": [
+          245,
+          204,
+          219
+        ],
+        "after": [
+          245,
+          204,
+          219
+        ],
+        "within_24": true
+      },
+      "pale_membrane": {
+        "before": [
+          242,
+          248,
+          252
+        ],
+        "after": [
+          242,
+          248,
+          252
+        ],
+        "within_24": true
+      },
+      "layer_over_membrane": {
+        "before": [
+          203,
+          239,
+          223
+        ],
+        "after": [
+          203,
+          239,
+          223
+        ],
+        "within_24": true
+      }
+    },
+    "mae": 2.032109375,
+    "source_unchanged": true,
+    "raster_nodes": 0
+  },
+  {
+    "case": "mechanism-01.png",
+    "labels_expected": [
+      "Stimulus",
+      "Signal relay",
+      "Cell response"
+    ],
+    "ocr_exact": 2,
+    "live_labels": [
+      "Stimulus",
+      "Signal relay",
+      "Cell response"
+    ],
+    "geometry_probes": {
+      "right_arrow_tip": {
+        "before": [
+          35,
+          54,
+          84
+        ],
+        "after": [
+          35,
+          54,
+          84
+        ],
+        "within_24": true
+      },
+      "outside_arrow": {
+        "before": [
+          242,
+          248,
+          252
+        ],
+        "after": [
+          242,
+          248,
+          252
+        ],
+        "within_24": true
+      }
+    },
+    "mae": 2.35240234375,
+    "source_unchanged": true,
+    "raster_nodes": 0
+  },
+  {
+    "case": "cell-04.png",
+    "labels_expected": [
+      "Cell membrane",
+      "Ca²⁺ vesicle",
+      "Vesicle"
+    ],
+    "ocr_exact": 2,
+    "live_labels": [
+      "Ca²⁺ vesicle",
+      "Vesicle",
+      "Cell membrane"
+    ],
+    "geometry_probes": {
+      "vesicle_hole": {
+        "before": [
+          197,
+          225,
+          255
+        ],
+        "after": [
+          197,
+          225,
+          255
+        ],
+        "within_24": true
+      },
+      "vesicle_ring": {
+        "before": [
+          245,
+          204,
+          219
+        ],
+        "after": [
+          245,
+          204,
+          219
+        ],
+        "within_24": true
+      },
+      "nucleus": {
+        "before": [
+          203,
+          239,
+          223
+        ],
+        "after": [
+          203,
+          239,
+          223
+        ],
+        "within_24": true
+      }
+    },
+    "mae": 2.701641927083333,
+    "source_unchanged": true,
+    "raster_nodes": 0
+  },
+  {
+    "case": "pathway-04.png",
+    "labels_expected": [
+      "Signal A",
+      "ATP → ADP",
+      "Target C"
+    ],
+    "ocr_exact": 3,
+    "live_labels": [
+      "Signal A",
+      "ATP → ADP",
+      "Target C"
+    ],
+    "geometry_probes": {
+      "return_line": {
+        "before": [
+          35,
+          54,
+          84
+        ],
+        "after": [
+          35,
+          54,
+          84
+        ],
+        "within_24": true
+      },
+      "line_outside": {
+        "before": [
+          255,
+          255,
+          255
+        ],
+        "after": [
+          255,
+          255,
+          255
+        ],
+        "within_24": true
+      }
+    },
+    "mae": 1.6981536458333333,
+    "source_unchanged": true,
+    "raster_nodes": 0
+  },
+  {
+    "case": "hospital_zh-01.png",
+    "labels_expected": [
+      "入院评估",
+      "风险分层",
+      "联合会诊"
+    ],
+    "ocr_exact": 3,
+    "live_labels": [
+      "入院评估",
+      "风险分层",
+      "联合会诊"
+    ],
+    "geometry_probes": {
+      "banner": {
+        "before": [
+          219,
+          234,
+          250
+        ],
+        "after": [
+          219,
+          234,
+          250
+        ],
+        "within_24": true
+      },
+      "middle_node": {
+        "before": [
+          203,
+          239,
+          223
+        ],
+        "after": [
+          203,
+          239,
+          223
+        ],
+        "within_24": true
+      }
+    },
+    "mae": 1.2688658854166666,
+    "source_unchanged": true,
+    "raster_nodes": 0
+  }
+]

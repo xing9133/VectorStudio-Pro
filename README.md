@@ -61,3 +61,22 @@ longer. Do not use it to redraw raw research/clinical images. It does not
 overwrite the source or any existing output. This is not a desktop dialog or a
 native PPTX export yet. The original `vectorstudio trace` and desktop workflows
 are unaffected.
+
+### Desktop OCR review (optional)
+
+Open a PNG diagram, affirm the diagram checkbox, and click **离线 OCR 校对（PNG）**.
+Point the dialog at the pinned Free-Svg checkout and its installed data
+directory (the directory containing `venvs/free-svg`). An existing
+`VECTORSTUDIO_FREE_CHECKOUT` or `FREE_SVG_HOME` environment variable fills in
+its corresponding field. No runtime is downloaded. The original tracing
+and batch buttons do not need OCR configuration.
+
+Click **离线识别**, choose a row to show its position on the original, edit the
+text if needed, check the review checkbox and click **应用此条修改**. Inspect
+**预览回填**, then **保存 SVG** to a new filename. Text changes invalidate a
+previous preview. The dialog is responsive while it processes, but it waits
+for the local operation to finish before closing. The app does not add a
+candidate for text the detector missed; inspect the original and complete
+missing labels in a vector editor if needed. Geometry in label masks can
+change on the tracing copy: inspect the actual rendering before using an
+output. PNG only, no raw clinical/scientific imagery or automatic uploads.

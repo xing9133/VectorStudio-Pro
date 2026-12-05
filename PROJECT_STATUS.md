@@ -16,3 +16,14 @@ See [V2 audit](docs/V2_UPSTREAM_AUDIT.md), [benchmark](BENCHMARK.md) and [test r
 - Added an opt-in CLI adapter around a separately installed pinned Free-Svg runtime. The desktop app and existing generic tracing entry points are unchanged. Candidate labels default to unapproved; the original PNG must match before export.
 - Real Linux test: three Chinese labels detected on the synthetic hospital fixture; unapproved export refused; one approved label and one corrected/approved label exported as two literal editable SVG text nodes, one unapproved label not emitted as live text. Source SHA-256 unchanged.
 - Desktop OCR review UI, installer/bundled-model clearance, actual Office verification and native PPT preflight are not part of this preview.
+
+## Desktop OCR review checkpoint
+
+- Added the optional PNG desktop review dialog alongside the existing tracing
+  workflow: candidate preview with position marks, per-label review, actual
+  SVG render and save to a new file. Retains the separate runtime requirement.
+- Local Tk smoke covers original PNG/JPEG workflows, file safety and reviewed
+  OCR text; the original Chinese fixture also exercised real RapidOCR through
+  the actual UI. See TEST_REPORT.md for fidelity probes and limits.
+- Not a native PPTX, Windows EXE or acceptance of near-1:1 complex scientific
+  diagrams. The samples are controlled synthetic drawings, not research data.

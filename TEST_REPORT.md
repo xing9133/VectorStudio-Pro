@@ -63,3 +63,34 @@ approved two and corrected one. The final editable SVG contained exactly
 `入院评估` and `联合会诊（示例校订）`; `风险分层` was not emitted as live text.
 Verified source hash and strict SVG geometry/bitmap audit. This is Linux CLI
 evidence, not Windows desktop UI or native Office acceptance.
+
+## Desktop OCR review checkpoint
+
+- Linux authenticated Xvfb: three Tk tests pass (ordinary single-image PNG/JPEG
+  UI and batch regressions, plus the new review dialog using a fixture adapter).
+  The same new test separately passed with actual RapidOCR and a generated
+  Chinese hospital diagram: default all unchecked, accept one row, real SVG
+  preview, exact editable text, no raster nodes, no overwrite, unchanged source.
+  Local headless suite: 15 passed, 3 Tk tests separately exercised.
+- The independent, five-fixture controlled proof uses the same reviewed OCR
+  pipeline on two mechanisms, one cell schematic, one signaling flow and one
+  Chinese route map. Before review, 12/15 labels matched the references exactly.
+  After review, 15/15 matched as native editable SVG text (including NF-κB,
+  Ca²⁺ and a Unicode arrow) and all five SVGs had no bitmap nodes; source SHA
+  unchanged in every case.
+- Thirteen spot probes, including arrow tip/background, inhibition bar,
+  compound-hole interior/ring, feedback line, color and overlap, passed the
+  RGB delta threshold in [raw results](docs/v2-desktop-fidelity.json).
+  Whole-image RGB MAE on the 0–255 scale ranged from 1.27 to 2.70.
+  Spot checks and pixel averages do not certify exact geometry, whole-scene
+  scientific meaning or standard editable connector semantics. Only selected
+  synthetic cases were tested; complex layouts, missing detections and
+  background damage near text need review. No real figure, Windows UI OCR,
+  PowerPoint/Illustrator operation or desktop installer was accepted.
+- Repeat the five-fixture proof with the V2 corpus generated as in BENCHMARK.md:
+  `python -m benchmarks.v2_review_probe --corpus CORPUS --free-checkout FREE_CHECKOUT --free-home FREE_HOME --free-python FREE_PYTHON`.
+  To exercise real Tk OCR, set `VECTORSTUDIO_GUI_TEST=1`,
+  `VECTORSTUDIO_OCR_GUI_FIXTURE` to the generated hospital_zh-01.png,
+  `VECTORSTUDIO_FREE_CHECKOUT` to the pinned checkout, and `FREE_SVG_HOME`
+  to the installed runtime root, then run
+  `python -m unittest discover -s tests -p test_desktop_gui.py -k test_ocr_widgets`.

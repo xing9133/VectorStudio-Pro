@@ -17,6 +17,7 @@ class Desktop:
         self.source = None
         self.job = None
         self.batch_dialog = None
+        self.ocr_dialog = None
         self.timer = None
         self.images = [None, None]
         self.photos = [None, None]
@@ -51,7 +52,12 @@ class Desktop:
         self.confirm = ttk.Checkbutton(root, text="我确认这是示意图或流程图，不是原始实验或临床影像",
                                        variable=self.diagram_confirmed, command=self.enable_start)
         self.confirm.grid(row=1, column=0, sticky="w", padx=16, pady=(2, 4))
-        ttk.Label(root, textvariable=self.source_label, padding=(16, 2)).grid(row=2, column=0, sticky="w")
+        details = ttk.Frame(root, padding=(16, 2))
+        details.grid(row=2, column=0, sticky="ew")
+        ttk.Label(details, textvariable=self.source_label).pack(side="left")
+        self.ocr_button = ttk.Button(details, text="离线 OCR 校对（PNG）",
+                                     command=self.open_ocr, state="disabled")
+        self.ocr_button.pack(side="right")
 
         body = ttk.Frame(root, padding=(16, 6))
         body.grid(row=3, column=0, sticky="nsew")
@@ -72,6 +78,20 @@ class Desktop:
             self.start_button.configure(state="normal")
         else:
             self.start_button.configure(state="disabled")
+
+        eligible = (self.source and self.source.suffix.lower() == ".png"
+                    and self.diagram_confirmed.get() and self.timer is None)
+        self.ocr_button.configure(state="normal" if eligible else "disabled")
+
+    def open_ocr(self):
+        if (not self.source or self.source.suffix.lower() != ".png"
+                or not self.diagram_confirmed.get() or self.timer is not None):
+            return
+        from .ocr_dialog import OCRDialog
+        if self.ocr_dialog is None or not self.ocr_dialog.window.winfo_exists():
+            self.ocr_dialog = OCRDialog(self.root, self.source, self.images[0], self.quality.get())
+        self.ocr_dialog.window.lift()
+        self.ocr_dialog.window.grab_set()
 
     def draw(self, slot):
         canvas = self.canvases[slot]
@@ -138,6 +158,7 @@ class Desktop:
         self.preset.configure(state="disabled")
         self.confirm.configure(state="disabled")
         self.cancel_button.configure(state="normal")
+        self.ocr_button.configure(state="disabled")
         self.status.set("正在本机描摹，可随时取消。")
         self.timer = self.root.after(60, self.poll)
 
@@ -194,6 +215,9 @@ class Desktop:
             self.status.set(f"已保存：{destination.name}")
 
     def close(self):
+        if self.ocr_dialog is not None and self.ocr_dialog.window.winfo_exists():
+            if not self.ocr_dialog.close():
+                return
         if self.batch_dialog is not None and self.batch_dialog.window.winfo_exists():
             self.batch_dialog.close()
         if self.timer is not None:
