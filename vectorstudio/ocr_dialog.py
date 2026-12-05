@@ -94,9 +94,10 @@ class OCRDialog:
         body.add(left,weight=3)
         body.add(right,weight=2)
         self.view = tk.StringVar(root,"source")
-        for text,value in (("原图与识别位置","source"),("回填后的 SVG","preview")):
-            ttk.Radiobutton(left,text=text,variable=self.view,value=value,
-                            command=self.draw).pack(side="top",anchor="w")
+        modes=ttk.Frame(left);modes.pack(fill="x")
+        for i,(text,value) in enumerate((("原图全览","source"),("回填全览","preview"),("原图文字放大","detail-source"),("回填文字放大","detail-preview"))):
+            ttk.Radiobutton(modes,text=text,variable=self.view,value=value,
+                            command=self.draw).grid(row=i//2,column=i%2,sticky="w")
         self.canvas = tk.Canvas(left,background="#e6eaf0",highlightthickness=0)
         self.canvas.pack(fill="both",expand=True)
         self.canvas.bind("<Configure>",lambda _event:self.draw())
@@ -133,6 +134,8 @@ class OCRDialog:
         self.tick.pack(anchor="w")
         self.update_button = ttk.Button(right,text="应用此条修改",command=self.update_row)
         self.update_button.pack(anchor="w",pady=3)
+        self.next_button=ttk.Button(right,text="应用此条并切换下一条",command=self.update_next)
+        self.next_button.pack(anchor="w",pady=2)
         self.entry.bind("<Return>",lambda _event:self.update_row())
         ttk.Label(root,textvariable=self.status,wraplength=900,padding=(12,6)).grid(row=3,column=0,sticky="w")
         self.refresh()
@@ -159,7 +162,7 @@ class OCRDialog:
         self.pptx_button.configure(state="normal" if self.result and not busy else "disabled")
         self.editor_button.configure(state="normal" if self.result and not busy else "disabled")
         self.quality_button.configure(state="normal" if self.result and not busy else "disabled")
-        for w in (self.entry,self.tick,self.update_button):
+        for w in (self.entry,self.tick,self.update_button,self.next_button):
             w.configure(state="normal" if selected and not busy else "disabled")
 
     def runtime_options(self):
@@ -190,7 +193,7 @@ class OCRDialog:
     def invalidate(self):
         self.result = self.preview_image = None
         self.preview_stats=None
-        self.view.set("source")
+        self.view.set("detail-source" if self.view.get().startswith("detail") else "source")
         self.draw()
 
     def detect(self,*,tiled=False):
@@ -358,7 +361,7 @@ class OCRDialog:
             self.edit.set(text)
             self.approved.set(approved)
         self.alternative_text.set("其他识别结果（仅供核对）："+ " / ".join(row.get("alternatives",[])) if row and row.get("alternatives") else "")
-        self.view.set("source")
+        if not self.view.get().startswith("detail"):self.view.set("source")
         self.draw()
         self.refresh()
 
@@ -391,6 +394,15 @@ class OCRDialog:
             self.invalidate()
         self.status.set("已更新此条校对。预览或保存前请核对箭头与标签位置。")
         self.refresh()
+        return True
+
+    def update_next(self):
+        key,_=self.current()
+        if not self.update_row():return
+        following=self.tree.next(key)
+        if following:
+            self.tree.selection_set(following);self.tree.see(following);self.selection()
+        else:self.status.set("已到最后一条。可继续核对或生成预览。")
 
     def add_manual(self):
         if self.review is None or self.future is not None:
@@ -515,21 +527,33 @@ class OCRDialog:
     def draw(self):
         canvas=self.canvas
         canvas.delete("all")
-        source=self.view.get()=="source" or self.preview_image is None
+        mode=self.view.get()
+        source=mode in {"source","detail-source"} or self.preview_image is None
         original=self.original if source else self.preview_image
-        image=original.copy()
         width,height=canvas.winfo_width(),canvas.winfo_height()
-        image.thumbnail((max(1,width-12),max(1,height-12)),Image.Resampling.LANCZOS)
+        available=(max(1,width-12),max(1,height-12))
+        _,row=self.current()
+        points=None
+        if mode.startswith("detail") and row:
+            from .review_crop import detail
+            try:
+                image,points,_=detail(original,row["ocr_polygon"],available)
+            except ValueError:
+                image=original.copy();image.thumbnail(available,Image.Resampling.LANCZOS)
+        else:
+            image=original.copy()
+            image.thumbnail(available,Image.Resampling.LANCZOS)
+        if points is None and row and source:
+            points=[(a*image.width/original.width,b*image.height/original.height) for a,b in row["ocr_polygon"]]
         bg=Image.new("RGBA",image.size,"white")
-        bg.alpha_composite(image)
+        bg.alpha_composite(image.convert("RGBA"))
         self.photo=ImageTk.PhotoImage(bg,master=self.window)
         x,y=(width-image.width)//2,(height-image.height)//2
         canvas.create_image(x,y,image=self.photo,anchor="nw")
-        _, row=self.current()
-        if source and row:
-            points=[v for a,b in row["ocr_polygon"] for v in
-                    (x+a*image.width/original.width,y+b*image.height/original.height)]
-            canvas.create_polygon(points,outline="#d14425",width=2,fill="")
+        if points:
+            canvas.create_polygon([v for a,b in points for v in (x+a,y+b)],outline="#d14425",width=2,fill="")
+        if mode in {"preview","detail-preview"} and self.preview_image is None:
+            canvas.create_text(8,8,text="暂无回填预览，当前显示原图",anchor="nw",fill="#a02d16")
 
     def open_quality(self):
         if not self.result or self.future is not None:return

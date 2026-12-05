@@ -198,3 +198,7 @@ High-resolution typography exact-head standard CI passed (47538915027). Added ov
 ## V2.7 Pro 12a outside-mask protection
 
 Added exact RGBA restoration outside explicitly approved OCR quadrilaterals on the temporary cleaned image, optional protected preview and CLI, plus visible alternate transcriptions. Added real tiled RapidOCR and Cell-64 reviewed roundtrip test to existing Linux dual runtime CI. This is not a guarantee of preserved final SVG geometry or automatic background restoration inside the polygons. Latest CI and private 2048px test pending. No user source uploaded.
+
+## V2.7 Pro 11b high-resolution review detail
+
+Tiled OCR first head standard CI passed (47539298930). Added source/preview detail zoom with shared coordinates, explicit apply-and-next review, and crop regression tests. No automatic approval. Exact latest CI pending; actual private 2048px RapidOCR comparison not yet available in local runtime.

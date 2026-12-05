@@ -275,3 +275,5 @@ Choose 分区识别（高清） or OCR detect --tiled. Overlapping 1024px tiles 
 ## Protected text cleanup preview
 
 Use 保护框外·文字回填 or OCR apply --protect-outside --fit-typography. After local removal, restore exact source RGBA pixels outside approved text polygons before tracing. Reject invalid, overly broad (>45% canvas) or empty removal masks. The protection covers only the raster working copy, not final vector geometry; crossing lines inside a box still require review. Tiled transcription alternatives appear in the review UI. Added actual overlapping RapidOCR/Cell-64 integration test in Linux CI, distinct from synthetic mask invariant tests.
+
+The OCR review has aligned original/preview label-detail modes (up to 6×, same source-coordinate crop) and an explicit Apply and Next button. No automatic approval; invalidated previews display the source with a notice. This is intended for glyph-level checking of dense high-resolution labels.
