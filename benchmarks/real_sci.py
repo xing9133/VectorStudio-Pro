@@ -77,6 +77,28 @@ try:
         except Exception as exc:
             report["mask_failure"]=str(exc)[:500]
             print("MASK_BENCHMARK_FAILED",report["mask_failure"],flush=True)
+    # Try only a few candidates on the published image, never infer success
+    # from the synthetic fixture or modify the original benchmark SVG.
+    try:
+        from vectorstudio.gradient_rebuild import suggest
+        gradient_doc=SVGDocument(split_path)
+        region=(0,0,reference.width,reference.height)
+        proposal=suggest(gradient_doc.root,region,limit=3)
+        facts={"proposed":len(proposal["candidates"]),"eligible_local_bands":proposal["eligible_local_bands"],"attempts":[]}
+        for i,row in enumerate(proposal["candidates"]):
+            try:
+                gd=SVGDocument(split_path)
+                rr=gd.reconstruct_gradient(row["ids"],reference)
+                candidate=out/f"offline-gradient-{i+1}.svg";gd.export(candidate)
+                record(f"offline-gradient-{i+1}",candidate,rr)
+                facts["attempts"].append({"candidate":row,"status":"accepted","report":rr})
+            except Exception as exc:
+                facts["attempts"].append({"candidate":row,"status":"rejected","reason":str(exc)[:250]})
+        report["gradient_candidates"]=facts
+        print("REAL_GRADIENT_CANDIDATES",json.dumps(facts),flush=True)
+    except Exception as exc:
+        report["gradient_failure"]=str(exc)[:500]
+        print("GRADIENT_BENCHMARK_FAILED",report["gradient_failure"],flush=True)
     try:
         curves=SVGDocument(split_path)
         curve_report=curves.fit_curves()

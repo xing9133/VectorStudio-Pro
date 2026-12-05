@@ -70,6 +70,7 @@ class EditorDialog:
         ttk.Button(nav,text="曲线拟合…",command=self.fit_curves).pack(side="left",padx=3)
         ttk.Button(tools,text="重建渐变…",command=self.reconstruct_gradient).pack(side="left",padx=3)
         ttk.Button(tools,text="渐变色标…",command=self.gradient_editor).pack(side="left",padx=3)
+        ttk.Button(tools,text="渐变候选…",command=self.gradient_candidates).pack(side="left",padx=3)
         sets=ttk.Frame(w,padding=(6,0,6,4));sets.pack(fill="x")
         ttk.Label(sets,text="跨颜色对象集合").pack(side="left",padx=3)
         self.set_name=tk.StringVar(w)
@@ -446,6 +447,34 @@ class EditorDialog:
     def remove_set(self):
         name=self.set_name.get()
         if name:self.execute(lambda:self.doc.remove_object_set(name))
+
+    def gradient_candidates(self):
+        if not self.region:self.status.set("请先在原图框选一处疑似渐变区域。");return
+        if self.doc.viewbox!=(0.,0.,float(self.original.width),float(self.original.height)):
+            self.status.set("原图与 SVG 坐标不一致。");return
+        from .gradient_rebuild import suggest
+        try:result=suggest(self.doc.root,self.region)
+        except Exception as exc:self.status.set(str(exc));return
+        rows=result["candidates"]
+        if not rows:self.status.set("未发现符合连续色块条件的候选。保留原图。");return
+        popup=tk.Toplevel(self.window);popup.title("审核渐变色块候选");popup.transient(self.window)
+        prior=self.window.grab_current()
+        ttk.Label(popup,text="以下仅为空间及颜色候选，不保证可成功拟合。选中后查看原图，再单独执行重建渐变。",padding=8,wraplength=580).pack()
+        lst=tk.Listbox(popup,width=76,height=min(12,len(rows)),exportselection=False)
+        for row in rows:
+            lst.insert("end",f"{row['bands']} 色块 | {row['vertices']} 点 | {tuple(round(v,1) for v in row['box'])}")
+        lst.pack(fill="both",expand=True,padx=8);lst.selection_set(0)
+        def close():
+            popup.destroy()
+            if prior is not None and prior.winfo_exists():prior.grab_set()
+        def choose():
+            sel=lst.curselection()
+            if not sel:return
+            ids=rows[sel[0]]["ids"];close()
+            self.tree.selection_set(ids);self.tree.see(ids[0]);self.select()
+            self.status.set("已选候选色块，尚未修改图形。请检查后使用重建渐变。")
+        ttk.Button(popup,text="选择候选色块",command=choose).pack(pady=8)
+        popup.protocol("WM_DELETE_WINDOW",close);popup.grab_set()
 
     def gradient_editor(self):
         keys=self.tree.selection()

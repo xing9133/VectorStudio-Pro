@@ -138,3 +138,69 @@ def replace(root,nodes,reference):
     root.insert(positions[0],path)
     if defs not in list(root):root.insert(0,defs)
     return {"kind":kind,"bands_before":len(nodes),"bands_after":1,"vertices_before":count,"vertices_after":after_count,"fit_mae":fit_error,"box":list(box),"alpha_mae":float(alpha_delta.mean()),"gradient_id":gid}
+
+
+def suggest(root,region,limit=20):
+    """Read-only spatial/color prefilter, not gradient identification.
+
+    Contiguous groups are mandatory to preserve the existing painter order.
+    Bounds intersection is a cheap heuristic; the full gradient operation
+    still has to pass union, silhouette and actual-render checks.
+    """
+    if len(region)!=4 or not all(math.isfinite(v) for v in region):raise ValueError("Invalid gradient region")
+    x,y,X,Y=region
+    if min(X-x,Y-y)<12 or (X-x)*(Y-y)>1_000_000:raise ValueError("Select a local region up to one megapixel")
+    if type(limit) is not int or not 1<=limit<=30:raise ValueError("Invalid candidate limit")
+    if any(root.get(k) is not None for k in ("transform","style","stroke","filter","mask","clip-path","opacity","display","visibility")) or root.get("data-vs-locked")=="1":
+        raise ValueError("Unsupported root presentation")
+    children=list(root)
+    if len(children)>8000:raise ValueError("Too many root objects; use manual selection")
+    refs=set()
+    for node in root.iter():
+        for k,v in node.attrib.items():
+            if k!="id":refs.update(re.findall(r"#([\w.-]+)",v))
+    rows=[];total_vertices=0
+    for node in children:
+        item=None;key=node.get("id")
+        if key and key not in refs:
+            try:
+                p,count=shape(node)
+                total_vertices+=count
+                if total_vertices>2_000_000:raise ValueError("Scan exceeds vertex budget")
+                a,b,A,B=p.bounds
+                if x<=a<A<=X and y<=b<B<=Y:
+                    color=tuple(int(node.get("fill")[j:j+2],16) for j in (1,3,5))
+                    item=(key,(a,b,A,B),color,count)
+            except (TypeError,ValueError):
+                if total_vertices>2_000_000:raise ValueError("Scan exceeds vertex budget")
+        rows.append(item)
+    def nearby(a,b):
+        return a[0]<=b[2]+1 and a[2]+1>=b[0] and a[1]<=b[3]+1 and a[3]+1>=b[1]
+    candidates=[]
+    for start,row in enumerate(rows):
+        if row is None:continue
+        run=[]
+        for item in rows[start:start+8]:
+            if item is None:break
+            if run and not any(nearby(item[1],r[1]) for r in run):break
+            run.append(item)
+            if len(run)<3:continue
+            colors=np.asarray([r[2] for r in run],dtype=np.int16)
+            if len({r[2] for r in run})<3:continue
+            span=int(np.ptp(colors,axis=0).max())
+            if not 10<=span<=110:continue
+            if np.abs(np.diff(colors,axis=0)).max()>65:continue
+            a=min(r[1][0] for r in run);b=min(r[1][1] for r in run)
+            A=max(r[1][2] for r in run);B=max(r[1][3] for r in run)
+            count=sum(r[3] for r in run)
+            if min(A-a,B-b)<12 or count>50000:continue
+            candidates.append({"ids":[r[0] for r in run],"box":[a,b,A,B],"bands":len(run),"vertices":count,"color_span":span})
+    candidates.sort(key=lambda r:(-r["bands"],-r["vertices"],r["color_span"],r["ids"][0]))
+    # Avoid displaying many nested windows of the very same band set.
+    kept=[]
+    for row in candidates:
+        ids=set(row["ids"])
+        if any(len(ids & set(k["ids"]))/len(ids | set(k["ids"]))>=.65 for k in kept):continue
+        kept.append(row)
+        if len(kept)>=limit:break
+    return {"candidates":kept,"eligible_local_bands":sum(r is not None for r in rows),"human_review_required":True}

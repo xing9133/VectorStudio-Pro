@@ -210,3 +210,7 @@ Previous detail-review standard CI passed (47539741770). Added opt-in contiguous
 ## V2.7 Pro 13b gradient editing
 
 Added native gradient stop color/opacity/position editor and copy-on-write protection for shared gradients. Actual render and undo regression added. Exact-head CI pending. Local inspection of the prior private 64-color SVG confirms one existing native linear gradient (background), but does not establish additional successful gradient reconstruction on that image.
+
+## V2.7 Pro 13c region gradient candidate prefilter
+
+Gradient reconstruction standard CI passed (47541958928). Added bounded read-only color/geometry candidate selection and a real published-figure benchmark that attempts up to three groups and records rejections as well as successes. Gradient stop edit and candidate latest-head CI pending. Private IPF local preflight shows 2962 opaque flat polygon/rect objects but no private gradient success has been measured; no source uploaded. No automated whole-figure replacement.
