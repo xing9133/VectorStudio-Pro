@@ -143,3 +143,9 @@ python -m vectorstudio trace diagram.png output.svg --input-kind diagram --engin
 ```
 
 The engine must pass strict raster-free SVG validation. The external runtime is not bundled. Setup requires its own environment and is not an EXE installation. Real integration test acceptance is pending exact-head CI.
+
+## V2.3 reviewed text + selected geometry engine
+
+The full-image RapidOCR review dialog now keeps the engine selected in the main window. After text is approved, Free-Svg OCR prepares a text-cleaned copy; the selected Free-Svg or cell-su7free backend traces the geometry; the approved labels are restored as exact live SVG text. The existing reviewed-SVG-to-PPTX button remains available subject to exporter compatibility. Use **补录漏识文字** for missed text: provide a source-pixel rectangle, review/approve it and inspect the fitted label. Manual boxes use the actual ink for font geometry; they can fail on ambiguous or empty areas. This is not a complete path/semantic editor.
+
+To apply with cell-su7free via CLI, append `--engine cell-precision --cell-checkout PATH --cell-python PYTHON` to the documented OCR apply command. Both independently provisioned runtimes are required; no new downloads occur in the conversion itself. Real combined runtime regression is required before acceptance.

@@ -16,6 +16,7 @@ from xml.etree import ElementTree as ET
 from PIL import Image
 
 from .engine import MAX_INPUT_PIXELS, PRESETS, trace_diagram
+from .cell_engine import ENGINES, LocalCellRuntime, trace_cell, safe_svg
 
 PIN = "a4902ec2a2150330458008d68d925b36364679fd"
 MAX_MANIFEST = 8 * 1024 * 1024
@@ -116,7 +117,12 @@ def _approved(doc, identity):
                 any(type(x) not in (int,float) or not math.isfinite(x) for pair in box for x in pair)):
             raise ValueError("invalid OCR polygon")
         seen.add(key)
-        approved.append({k:v for k,v in row.items() if k not in {"approved","refit"}})
+        curated = {k:v for k,v in row.items() if k not in {"approved","refit","manual"}}
+        # Manual boxes lack stored text geometry; the upstream OCR tool fits
+        # the baseline/font from the actual original ink, never invented pixels.
+        if row.get("manual") is True:
+            curated["refit"] = True
+        approved.append(curated)
     if not approved:
         raise ValueError("no labels approved; review each candidate before exporting")
     return approved
@@ -140,7 +146,37 @@ def detect(source, output, runtime):
         _publish(candidate,output)
     return {"output":str(output),"candidates":len(rows),"approved":0}
 
-def apply(source, review, output, runtime, quality="style"):
+def add_manual_label(doc, text, box):
+    """Add an unapproved missed text candidate in source pixel coordinates."""
+    if doc.get("review_schema") != SCHEMA:
+        raise ValueError("Open a reviewed OCR document first")
+    if not isinstance(text, str) or not text.strip() or len(text) > 512 or any(ord(c) < 32 for c in text):
+        raise ValueError("Label must be one nonempty line of at most 512 characters")
+    if len(box) != 4 or any(type(v) not in (int, float) or not math.isfinite(v) for v in box):
+        raise ValueError("Use x,y,width,height in source pixels")
+    x, y, w, h = box
+    canvas = doc["source_canvas"]
+    if min(w,h) < 2 or min(x,y) < 0 or x+w > canvas["width"] or y+h > canvas["height"]:
+        raise ValueError("Text box must be inside the original canvas")
+    rows = doc["text_elements"]
+    if len(rows) >= 4000:
+        raise ValueError("Too many labels")
+    used = {row.get("id") for row in rows}
+    serial = 1
+    while f"ocr-{serial:03d}" in used:
+        serial += 1
+    row = {"id": f"ocr-{serial:03d}", "content": text, "approved": False,
+           "manual": True, "ocr_confidence": 0.0,
+           "ocr_polygon": [[x,y],[x+w,y],[x+w,y+h],[x,y+h]]}
+    rows.append(row)
+    return row
+
+
+def apply(source, review, output, runtime, quality="style", *, engine="free-svg", cell_runtime=None):
+    if engine not in ENGINES:
+        raise ValueError("Unknown tracing engine")
+    if engine != "free-svg" and cell_runtime is None:
+        raise ValueError("Configure the local cell-su7free runtime before preview")
     identity = _identity(source)
     doc = _json(review)
     approved = _approved(doc,identity)
@@ -150,8 +186,13 @@ def apply(source, review, output, runtime, quality="style"):
         _write_json(curated,{"schema_version":"1.0",**identity,"text_elements":approved})
         runtime.prepare(source,work,curated)
         raw, final = work/"geometry.svg", work/"diagram.svg"
-        trace_diagram(work/"text-free.png",raw,quality=quality)
+        if engine == "free-svg":
+            trace_diagram(work/"text-free.png",raw,quality=quality)
+        else:
+            trace_cell(work/"text-free.png",raw,runtime=cell_runtime,engine=engine)
         runtime.merge(raw,work/"text-manifest.json",final)
+        if engine != "free-svg":
+            safe_svg(final)
         from ._free_svg.validate_vector_svg import audit_svg
         report = audit_svg(final,strict_ids=True,allow_raster=False)
         if report["errors"]:
@@ -164,7 +205,7 @@ def apply(source, review, output, runtime, quality="style"):
         if _digest(source) != identity["source_sha256"]:
             raise ValueError("source changed during OCR")
         _publish(final,output)
-    return {"output":str(output),"restored_labels":len(approved)}
+    return {"output":str(output),"restored_labels":len(approved),"engine":engine}
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
@@ -181,6 +222,9 @@ def main(argv=None):
         if name=="apply":
             cmd.add_argument("--review",type=Path,required=True)
             cmd.add_argument("--quality",choices=PRESETS,default="style")
+            cmd.add_argument("--engine",choices=ENGINES,default="free-svg")
+            cmd.add_argument("--cell-checkout",type=Path)
+            cmd.add_argument("--cell-python",type=Path)
     args = parser.parse_args(argv)
     try:
         suffix = ".json" if args.operation == "detect" else ".svg"
@@ -192,7 +236,13 @@ def main(argv=None):
         if args.operation=="detect":
             result = detect(args.source,args.output,runtime)
         else:
-            result = apply(args.source,args.review,args.output,runtime,args.quality)
+            cell_runtime = None
+            if args.engine != "free-svg":
+                if not args.cell_checkout or not args.cell_python:
+                    raise ValueError("Cell engine requires --cell-checkout and --cell-python")
+                cell_runtime = LocalCellRuntime(args.cell_checkout,args.cell_python)
+            result = apply(args.source,args.review,args.output,runtime,args.quality,
+                           engine=args.engine,cell_runtime=cell_runtime)
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         print(f"vectorstudio OCR: {error}",file=sys.stderr)
         return 1

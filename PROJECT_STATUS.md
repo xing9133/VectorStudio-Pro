@@ -64,3 +64,7 @@ See [V2 audit](docs/V2_UPSTREAM_AUDIT.md), [benchmark](BENCHMARK.md) and [test r
 ## V2.2 implementation candidate
 
 Added opt-in pinned cell-su7free Precision and Contour into the actual CLI and single-image Tk workflow, including local runtime selection, audit, preview and source/no-clobber checks. Free-Svg default, batch and reviewed OCR remain unchanged. CI now explicitly provisions the independent public upstream in a Linux runtime and exercises actual CLI and GUI. Acceptance pending; no claims about Windows real runtime, complex scientific fidelity, integrated OCR across engines, AI or EXE.
+
+## V2.3 combined OCR implementation candidate
+
+The selected geometry backend now participates in the reviewed RapidOCR pipeline, and manually missed labels can be added as unapproved source-coordinate boxes and fitted from actual ink. Prior V2.1 exact-head CI passed (47516884911), V2.2 exact-head CI passed (47517177805), including actual Linux cell-su7free CLI/process/GUI. The new combined OCR run must be separately verified. No new online AI, Windows native runtime, Office or production-quality scientific fidelity accepted.

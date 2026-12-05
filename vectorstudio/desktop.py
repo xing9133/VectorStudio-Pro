@@ -128,8 +128,14 @@ class Desktop:
                 or not self.diagram_confirmed.get() or self.timer is not None):
             return
         from .ocr_dialog import OCRDialog
+        engine = self.engine_choice.get()
+        if engine != "free-svg" and not (self.cell_checkout and self.cell_python):
+            if not self.configure_cell():
+                return
         if self.ocr_dialog is None or not self.ocr_dialog.window.winfo_exists():
-            self.ocr_dialog = OCRDialog(self.root, self.source, self.images[0], self.quality.get())
+            self.ocr_dialog = OCRDialog(self.root, self.source, self.images[0], self.quality.get(),
+                                        engine=engine,cell_checkout=self.cell_checkout,
+                                        cell_python=self.cell_python)
         self.ocr_dialog.window.lift()
         self.ocr_dialog.window.grab_set()
 

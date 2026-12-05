@@ -57,6 +57,20 @@ jobs:
           export VECTORSTUDIO_CELL_CHECKOUT="$upstream"
           export VECTORSTUDIO_CELL_PYTHON="$runtime/bin/python"
           timeout 240s xvfb-run -a python -m unittest discover -s tests -p 'test_cell_engine.py' -v
+      - name: Exercise real RapidOCR and cell-su7free combined reconstruction
+        if: runner.os == 'Linux'
+        env:
+          VECTORSTUDIO_DUAL_OCR_TEST: '1'
+        run: |
+          export VECTORSTUDIO_CELL_CHECKOUT="$RUNNER_TEMP/cell-su7free"
+          export VECTORSTUDIO_CELL_PYTHON="$RUNNER_TEMP/cell-runtime/bin/python"
+          export VECTORSTUDIO_FREE_CHECKOUT="$RUNNER_TEMP/Free-Svg"
+          export FREE_SVG_HOME="$RUNNER_TEMP/vs-free-home"
+          git clone --quiet https://github.com/ther-185/Free-Svg.git "$VECTORSTUDIO_FREE_CHECKOUT"
+          git -C "$VECTORSTUDIO_FREE_CHECKOUT" checkout --quiet a4902ec2a2150330458008d68d925b36364679fd
+          python "$VECTORSTUDIO_FREE_CHECKOUT/scripts/local_runtime.py"
+          export FREE_SVG_NO_SETUP=1
+          python -m unittest discover -s tests -p 'test_ocr_dual_engine.py' -v
       - run: python -m benchmarks.run --out results
       - uses: actions/upload-artifact@v4
         with:

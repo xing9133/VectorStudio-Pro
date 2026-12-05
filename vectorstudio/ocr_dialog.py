@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
 import tkinter as tk
-from tkinter import filedialog, ttk
+from tkinter import filedialog, simpledialog, ttk
 
 from PIL import Image, ImageTk
 
@@ -15,14 +15,16 @@ from . import ocr
 
 
 class OCRDialog:
-    def __init__(self, parent, source, original, quality):
+    def __init__(self, parent, source, original, quality, *, engine="free-svg",
+                 cell_checkout=None, cell_python=None):
         self.window = tk.Toplevel(parent)
-        self.window.title("离线 OCR · 逐条校对")
+        self.window.title(f"离线 OCR · {engine} · 逐条校对")
         self.window.geometry("1000x650")
         self.window.minsize(760, 480)
         self.window.transient(parent)
         self.window.protocol("WM_DELETE_WINDOW", self.close)
         self.source, self.original, self.quality = source, original, quality
+        self.engine, self.cell_checkout, self.cell_python = engine, cell_checkout, cell_python
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.work = TemporaryDirectory(prefix="vectorstudio-ocr-review-")
         self.folder = Path(self.work.name)
@@ -57,7 +59,8 @@ class OCRDialog:
         self.preview_button = ttk.Button(actions,text="2. 预览回填",command=self.preview)
         self.save_button = ttk.Button(actions,text="3. 保存 SVG",command=self.save)
         self.pptx_button = ttk.Button(actions,text="导出 PPTX…",command=self.open_pptx)
-        for w in (self.detect_button,self.preview_button,self.save_button,self.pptx_button):
+        self.manual_button = ttk.Button(actions,text="补录漏识文字…",command=self.add_manual)
+        for w in (self.detect_button,self.manual_button,self.preview_button,self.save_button,self.pptx_button):
             w.pack(side="left",padx=4,pady=4)
 
         body = ttk.Panedwindow(root,orient="horizontal")
@@ -108,6 +111,7 @@ class OCRDialog:
         selected = self.review is not None and bool(self.tree.selection())
         for w in (self.detect_button,*self.options):
             w.configure(state="disabled" if busy else "normal")
+        self.manual_button.configure(state="normal" if self.review is not None and not busy else "disabled")
         self.preview_button.configure(state="normal" if ready and not busy else "disabled")
         self.save_button.configure(state="normal" if self.result and not busy else "disabled")
         self.pptx_button.configure(state="normal" if self.result and not busy else "disabled")
@@ -227,6 +231,28 @@ class OCRDialog:
         self.status.set("已更新此条校对。预览或保存前请核对箭头与标签位置。")
         self.refresh()
 
+    def add_manual(self):
+        if self.review is None or self.future is not None:
+            return
+        text = simpledialog.askstring("补录漏识文字", "输入原图文字（单行）：", parent=self.window)
+        if text is None:
+            return
+        box = simpledialog.askstring("原图文字范围", "输入原图像素坐标 x,y,width,height（左上角为0,0）：", parent=self.window)
+        if box is None:
+            return
+        try:
+            row = ocr.add_manual_label(self.review,text,tuple(float(v) for v in box.split(",")))
+        except (ValueError, TypeError, KeyError) as exc:
+            self.status.set(f"无法添加：{exc}")
+            return
+        index = str(len(self.review["text_elements"])-1)
+        self.tree.insert("", "end", iid=index, values=(row["content"],"否"))
+        self.tree.selection_set(index)
+        self.selection()
+        self.invalidate()
+        self.status.set("已添加未批准文字。请核对范围后确认并预览。")
+        self.refresh()
+
     def preview(self):
         if self.future is not None or self.review is None:
             return
@@ -248,7 +274,13 @@ class OCRDialog:
             dest.unlink(missing_ok=True)
             path=folder/"approved.json"
             ocr._write_json(path,state)
-            stats=ocr.apply(source,path,dest,ocr.LocalRuntime(*options),quality)
+            runtime = ocr.LocalRuntime(*options)
+            if self.engine == "free-svg":
+                stats=ocr.apply(source,path,dest,runtime,quality)
+            else:
+                from .cell_engine import LocalCellRuntime
+                cell=LocalCellRuntime(self.cell_checkout,self.cell_python)
+                stats=ocr.apply(source,path,dest,runtime,quality,engine=self.engine,cell_runtime=cell)
             with Image.open(io.BytesIO(resvg_py.svg_to_bytes(svg_path=str(dest)))) as img:
                 return dest,img.convert("RGBA"),stats
         self.status.set("正在生成本地 SVG 预览；校对只应用到工作副本。")
