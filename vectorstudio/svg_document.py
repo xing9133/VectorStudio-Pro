@@ -83,7 +83,26 @@ class SVGDocument:
     def __init__(self,path):
         path=Path(path)
         safe_svg(path)
-        self.root=ET.parse(path).getroot()
+        # Imported projects may come from outside the application. Restrict
+        # syntax to a self-contained static SVG before rendering it.
+        data=path.read_bytes().decode("utf-8-sig")
+        if re.search(r"<!DOCTYPE|<!ENTITY|<\?xml-stylesheet",data,re.I):
+            raise ValueError("Unsupported XML declaration")
+        self.root=ET.fromstring(data)
+        allowed=OBJECTS|DEFS|{"svg","stop","tspan","title","desc","metadata"}
+        for node in self.root.iter():
+            if not node.tag.startswith("{"+NS+"}") or tag(node) not in allowed:
+                raise ValueError("Unsupported SVG element: "+tag(node))
+            for k,v in node.attrib.items():
+                name=k.rsplit("}",1)[-1]
+                if name in {"style","fill","stroke","clip-path","mask","filter","marker-start","marker-mid","marker-end"} and any(c in v for c in ("\\","@","/*")):
+                    raise ValueError("Unsupported CSS syntax")
+                if name in {"href","src"} and not v.startswith("#"):
+                    raise ValueError("External SVG reference")
+        for dim in ("width","height"):
+            val=self.root.get(dim)
+            if val is not None and not re.fullmatch(NUM+r"(?:px)?",val.strip()):
+                raise ValueError("Editor requires numeric pixel canvas dimensions")
         raw=self.root.get("viewBox","").replace(","," ").split()
         if len(raw)!=4:
             raise ValueError("Editor requires an explicit viewBox")
@@ -105,6 +124,10 @@ class SVGDocument:
                 serial+=1;k=f"vs-edit-{serial}"
                 if k not in used: break
             node.set("id",k);used.add(k)
+        width=float(self.root.get("width",str(self.viewbox[2])).removesuffix("px"))
+        height=float(self.root.get("height",str(self.viewbox[3])).removesuffix("px"))
+        if not all(math.isfinite(v) and 0<v<=16000 for v in (width,height)) or width*height>16_000_000:
+            raise ValueError("Editor canvas exceeds pixel limit")
         self.history=[]
         self.future=[]
         self._history_bytes=0
@@ -260,6 +283,41 @@ class SVGDocument:
         if box is None:return None
         x,y,w,h=self.viewbox
         return (x+box[0]*w/base.width,y+box[1]*h/base.height,x+box[2]*w/base.width,y+box[3]*h/base.height)
+
+    def group(self,keys):
+        keys=list(dict.fromkeys(keys))
+        if len(keys)<2:raise ValueError("Select at least two sibling objects")
+        nodes=[self.nodes[k] for k in keys]
+        parent=self.parents[nodes[0]]
+        if any(self.parents[node] is not parent for node in nodes):
+            raise ValueError("Only siblings can be grouped")
+        siblings=list(parent);positions=sorted(siblings.index(node) for node in nodes)
+        if positions!=list(range(positions[0],positions[-1]+1)):
+            raise ValueError("Only contiguous siblings can be grouped without changing paint order")
+        used={node.get("id") for node in self.root.iter()}
+        i=1
+        while f"vs-group-{i}" in used:i+=1
+        key=f"vs-group-{i}"
+        def action():
+            group=ET.Element("{"+NS+"}g",{"id":key})
+            for idx in positions:
+                child=siblings[idx];parent.remove(child);group.append(child)
+            parent.insert(positions[0],group)
+        self.change(action)
+        return key
+
+    def ungroup(self,key):
+        group=self.nodes[key]
+        if tag(group)!="g" or set(group.attrib)!={"id"}:
+            raise ValueError("Only plain groups without shared transforms or styles can be ungrouped safely")
+        # A reference to a group must remain valid.
+        if any("#"+key in v for n in self.root.iter() if n is not group for v in n.attrib.values()):
+            raise ValueError("Referenced group cannot be removed")
+        parent=self.parents[group];pos=list(parent).index(group)
+        def action():
+            parent.remove(group)
+            for i,child in enumerate(list(group)):parent.insert(pos+i,child)
+        self.change(action)
 
     def export(self,destination):
         p=Path(destination).absolute()

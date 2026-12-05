@@ -5,15 +5,19 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from PIL import Image, ImageTk
-from .svg_document import SVGDocument, tag, white
+from .svg_document import SVGDocument, tag, white, xml
+from .project_file import save_project
 
 
 class EditorDialog:
-    def __init__(self,parent,original,snapshot,stem):
+    def __init__(self,parent,original,snapshot,stem,*,document=None):
         self.stem=stem
-        with TemporaryDirectory() as tmp:
-            path=Path(tmp)/"input.svg";snapshot(path)
-            self.doc=SVGDocument(path)
+        if document is None:
+            with TemporaryDirectory() as tmp:
+                path=Path(tmp)/"input.svg";snapshot(path)
+                self.doc=SVGDocument(path)
+        else:self.doc=document
+        self.saved_state=xml(self.doc.root)
         self.original=original.convert("RGBA")
         self.preview=self.doc.preview()
         self.window=w=tk.Toplevel(parent)
@@ -42,6 +46,9 @@ class EditorDialog:
         ttk.Label(nav,text="缩放").pack(side="left",padx=4)
         ttk.Scale(nav,from_=.5,to=3,variable=self.zoom,command=lambda _:self.draw(),length=150).pack(side="left")
         ttk.Button(nav,text="保存新 SVG",command=self.save).pack(side="right",padx=3)
+        ttk.Button(nav,text="保存项目…",command=self.save_session).pack(side="right",padx=3)
+        ttk.Button(nav,text="组合",command=self.group).pack(side="left",padx=3)
+        ttk.Button(nav,text="取消组合",command=self.ungroup).pack(side="left",padx=3)
         ttk.Button(nav,text="导出 PPTX…",command=self.export_pptx).pack(side="right",padx=3)
         panes=ttk.Panedwindow(w,orient="horizontal");panes.pack(fill="both",expand=True,padx=6)
         self.views=[]
@@ -53,7 +60,7 @@ class EditorDialog:
             canvas.bind("<Configure>",lambda _:self.draw())
         panel=ttk.Frame(panes);panes.add(panel,weight=1)
         ttk.Label(panel,text="对象 / SVG ID（非语义分组）").pack(anchor="w")
-        self.tree=ttk.Treeview(panel,show="tree",selectmode="browse")
+        self.tree=ttk.Treeview(panel,show="tree",selectmode="extended")
         scroll=ttk.Scrollbar(panel,orient="vertical",command=self.tree.yview)
         self.tree.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right",fill="y");self.tree.pack(fill="both",expand=True)
@@ -180,11 +187,30 @@ class EditorDialog:
     def undo(self):self.execute(self.doc.undo)
     def redo(self):self.execute(self.doc.redo)
 
+    def group(self):
+        keys=self.tree.selection()
+        self.execute(lambda:self.doc.group(keys))
+
+    def ungroup(self):
+        if self.selected:self.execute(lambda:self.doc.ungroup(self.selected))
+
+    def save_session(self):
+        name=filedialog.asksaveasfilename(parent=self.window,defaultextension=".vsproj",
+                initialfile=self.stem+".vsproj",filetypes=[("VectorStudio 项目","*.vsproj")],confirmoverwrite=False)
+        if name:
+            try:
+                save_project(name,self.original,self.doc)
+                self.saved_state=xml(self.doc.root)
+                self.status.set("项目已保存：包含只读原图参考与可编辑 SVG。")
+            except Exception as exc:self.status.set(f"项目未保存：{exc}")
+
     def save(self):
         filename=filedialog.asksaveasfilename(parent=self.window,defaultextension=".svg",
                     initialfile=self.stem+"-edited.svg",filetypes=[("SVG","*.svg")],confirmoverwrite=False)
         if filename:
-            try:self.doc.export(filename);self.status.set("已保存独立编辑版 SVG。")
+            try:
+                self.doc.export(filename);self.saved_state=xml(self.doc.root)
+                self.status.set("已保存独立编辑版 SVG。")
             except Exception as exc:self.status.set(f"未保存：{exc}")
 
     def export_pptx(self):
@@ -195,7 +221,7 @@ class EditorDialog:
 
     def close(self):
         if self.pptx is not None and self.pptx.window.winfo_exists() and not self.pptx.close():return False
-        if self.doc.history and not messagebox.askyesno("关闭编辑器","关闭当前编辑会话？未保存的修改将丢失。",parent=self.window):return False
+        if xml(self.doc.root)!=self.saved_state and not messagebox.askyesno("关闭编辑器","关闭当前编辑会话？未保存的修改将丢失。",parent=self.window):return False
         self.window.destroy()
         self.photos=[None,None]
         if self.previous_grab is not None and self.previous_grab.winfo_exists():self.previous_grab.grab_set()

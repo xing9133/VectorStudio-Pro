@@ -92,3 +92,7 @@ Added independent local non-secret model profiles, explicit destination-specific
 ## V2.5a common SVG editor candidate
 
 V2.4e exact-head CI passed (47521593032); real external providers still pending. Added actual SVG document model and Tk editor for both ordinary and reviewed output, including native transforms, basic properties, sibling order, visibility, undo/redo, new SVG save and guarded PPTX snapshot. Tests exercise rendered geometry and Tk widgets; exact-head CI pending. No anchor editing, project persistence, true Office testing or complex scientific fidelity accepted.
+
+## V2.5b project persistence candidate
+
+Added bounded self-contained project save/reopen with exact asset hashes, static SVG preflight, contiguous sibling grouping and safe plain-group ungroup. Project retains edited vector objects and reference pixels, not undo history. Regression pending. Anchor editing and local region replacement remain open.

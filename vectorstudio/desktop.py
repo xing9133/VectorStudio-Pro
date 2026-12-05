@@ -63,6 +63,8 @@ class Desktop:
         self.save_button.pack(side="left", padx=2)
         self.editor_button = ttk.Button(toolbar,text="矢量编辑…",command=self.open_editor,state="disabled")
         self.editor_button.pack(side="left",padx=2)
+        self.project_button = ttk.Button(toolbar,text="打开项目…",command=self.open_project)
+        self.project_button.pack(side="left",padx=2)
         self.confirm = ttk.Checkbutton(root, text="我确认这是示意图或流程图，不是原始实验或临床影像",
                                        variable=self.diagram_confirmed, command=self.enable_start)
         self.confirm.grid(row=1, column=0, sticky="w", padx=16, pady=(2, 4))
@@ -317,6 +319,19 @@ class Desktop:
             self.job = None
         self.set_idle()
         self.status.set("已取消，未保存任何文件。")
+
+    def open_project(self):
+        if self.timer is not None:return
+        if self.editor_dialog is not None and self.editor_dialog.window.winfo_exists():
+            self.editor_dialog.window.lift();return
+        filename=filedialog.askopenfilename(parent=self.root,filetypes=[("VectorStudio 项目","*.vsproj")])
+        if not filename:return
+        try:
+            from .project_file import load_project
+            from .editor_dialog import EditorDialog
+            original,doc=load_project(filename)
+            self.editor_dialog=EditorDialog(self.root,original,None,Path(filename).stem,document=doc)
+        except Exception as exc:messagebox.showerror("无法打开项目",str(exc),parent=self.root)
 
     def open_editor(self):
         if not self.job or self.timer is not None or self.images[1] is None:return
