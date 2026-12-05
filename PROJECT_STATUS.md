@@ -140,3 +140,7 @@ V2.6d all four CI jobs passed (47528111240). Added current-render metrics/heatma
 ## V2.7c guarded local Auto Fusion
 
 V2.7a full CI passed (47528480459), including real dual-engine candidate runs. Added local candidate selection, measured improvement gate, rollback when no improvement, and GUI status with winner and before/after loss. New tests exercise real region tracing. Exact-head CI pending; V2.7b report UI and reviewed OCR fusion acceptance pending. Real complex scientific image benchmark remains open.
+
+## V2.7 Pro 1 spatial partition
+
+Based on the supplied published-figure benchmark, separate same-color polygons spatially without changing pixels. Added editor selection, transactional multi-object translation, and exact render gate. Independent local CairoSVG prototype on uploaded 550x332 offline SVG split 152 paths, 170 to 884 total paths, zero differing pixels; application resvg and exact-head CI still pending. No claim of semantic segmentation or path-count reduction.

@@ -228,6 +228,42 @@ class SVGDocument:
             else:node.attrib.pop("data-vs-locked",None)
         self.change(action)
 
+    def split_spatial(self,region=None,tile=48):
+        from .spatial_paths import split
+        before=self.preview()
+        report={}
+        def action():
+            report.update(split(self.root,tile=tile,region=region))
+            after=render(self.root)
+            if before.size!=after.size or before.tobytes()!=after.tobytes():
+                raise ValueError("Spatial split changed rendered pixels; original SVG retained")
+        self.change(action)
+        return report
+
+    def move_many(self,keys,dx,dy):
+        keys=list(dict.fromkeys(keys))
+        if not keys:raise ValueError("Select at least one object")
+        if not all(math.isfinite(v) for v in (dx,dy)) or max(abs(dx),abs(dy))>max(self.viewbox[2:])*4:
+            raise ValueError("Invalid translation")
+        selected={self.nodes[key] for key in keys}
+        edits=[]
+        for key in keys:
+            self.require_editable(key)
+            node=self.nodes[key]
+            parent=self.parents.get(node)
+            while parent is not None:
+                if parent in selected:raise ValueError("Do not select both an object and its ancestor")
+                parent=self.parents.get(parent)
+            parent=self.parent_matrix(key)
+            world=(1,0,0,1,dx,dy)
+            local=multiply(multiply(inverse(parent),world),parent)
+            merged=multiply(local,matrix(node.get("transform")))
+            if not all(math.isfinite(v) and abs(v)<1e9 for v in merged):raise ValueError("Invalid translation")
+            edits.append((node,"matrix("+" ".join(f"{v:.10g}" for v in merged)+")"))
+        def action():
+            for node,value in edits:node.set("transform",value)
+        self.change(action)
+
     def transform(self,key,dx=0,dy=0,sx=1,sy=1,angle=0,pivot=None):
         self.require_editable(key)
         vals=(dx,dy,sx,sy,angle)

@@ -223,3 +223,7 @@ Open **质量分析** from normal reconstruction, OCR preview or the editor. Sho
 ## V2.7c local Auto Fusion repair
 
 The editor's local replacement now compares Free-Svg style/fidelity, plus the optional pinned Cell runtime configured via VECTORSTUDIO_CELL_CHECKOUT/PYTHON environment variables. The actual full-document candidate must preserve pixels outside the chosen rectangle and improve the cropped visual loss. Otherwise the transaction rolls back. Existing root-object, text, lock and overlap restrictions remain. Not arbitrary overlapping-layer or semantic correction.
+
+## V2.7 Pro spatial editability
+
+In the editor, use **空间拆分** on the full canvas, or draw a rectangle on the original image first. Only opaque flat polygon compound paths without stroke or references are eligible. Touching/nested bounding boxes stay together (including holes). The transaction requires exact RGBA render equality or rolls back. A region selects contained eligible pieces without changing global painter order; use the Move button to translate all selected objects in one undoable operation. This is spatial separation, not semantic organelle identification; cross-boundary/unsupported artwork stays unchanged. The full SCI benchmark now includes the split SVG.

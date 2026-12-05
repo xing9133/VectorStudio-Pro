@@ -38,6 +38,17 @@ def record(name,svg,extra):
 svg=out/"offline.svg"
 r=reconstruct(src,svg,cell_runtime=cell)
 record("offline",svg,r["fusion"])
+try:
+    from vectorstudio.svg_document import SVGDocument
+    doc=SVGDocument(svg)
+    prior=doc.preview()
+    split_report=doc.split_spatial()
+    split_report["pixel_exact"]=prior.tobytes()==doc.preview().tobytes()
+    split_path=out/"offline-spatial.svg";doc.export(split_path)
+    record("offline-spatial",split_path,split_report)
+except Exception as exc:
+    report["spatial_failure"]=str(exc)[:500]
+    print("SPATIAL_BENCHMARK_FAILED",report["spatial_failure"],flush=True)
 # OCR raw candidates are explicitly NOT human-reviewed. Run this isolated test
 # to measure the automatic pipeline, not to approve a scientific figure.
 try:

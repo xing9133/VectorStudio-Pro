@@ -63,6 +63,7 @@ class EditorDialog:
         ttk.Button(tools,text="局部重建…",command=self.rebuild_region).pack(side="left",padx=3)
         ttk.Button(tools,text="清除选区",command=self.clear_region).pack(side="left",padx=3)
         ttk.Button(tools,text="质量分析…",command=self.open_quality).pack(side="left",padx=3)
+        ttk.Button(tools,text="空间拆分…",command=self.spatial_split).pack(side="left",padx=3)
         self.region_info=tk.StringVar(w,"在左侧原图拖动框选区域")
         ttk.Label(tools,textvariable=self.region_info).pack(side="left",padx=6)
         ttk.Button(nav,text="专业导出…",command=self.export_pptx).pack(side="right",padx=3)
@@ -195,11 +196,12 @@ class EditorDialog:
                 self.execute(lambda:self.doc.transform(key,dx=(event.x-x)/sx,dy=(event.y-y)/sy))
 
     def move_dialog(self):
-        if not self.selected:return
+        keys=self.tree.selection()
+        if not keys:return
         raw=simpledialog.askstring("移动","画布单位 dx,dy",parent=self.window)
         if raw:
             def action():
-                dx,dy=map(float,raw.split(","));self.doc.transform(self.selected,dx=dx,dy=dy)
+                dx,dy=map(float,raw.split(","));self.doc.move_many(keys,dx,dy)
             self.execute(action)
 
     def transform_dialog(self):
@@ -285,6 +287,23 @@ class EditorDialog:
         self.region=None;self.region_start=None
         self.views[0].delete("repair-region")
         self.region_info.set("在左侧原图拖动框选区域")
+
+    def spatial_split(self):
+        region=None
+        if self.region:
+            if self.doc.viewbox!=(0.,0.,float(self.original.width),float(self.original.height)):
+                self.status.set("框选拆分要求 SVG 与原图坐标一致。");return
+            region=self.region
+        msg="拆分框内完整的局部轮廓，并选中可独立移动的路径。" if region else "按空间网格拆分跨区域复合路径。"
+        if not messagebox.askyesno("空间拆分",msg+" 仅保留逐像素完全一致的结果；不是细胞器语义识别。",parent=self.window):return
+        result={}
+        def action():result.update(self.doc.split_spatial(region=region))
+        self.execute(action)
+        if result:
+            ids=result["region_ids"]
+            if ids:self.tree.selection_set(ids);self.tree.see(ids[0])
+            self.status.set(f"拆分 {result['split_paths']} 条复合路径，生成 {result['new_paths']} 条局部路径。渲染完全一致。"
+                            f" 框内选中 {len(ids)} 个路径；可用移动按钮整体平移。")
 
     def rebuild_region(self):
         keys=self.tree.selection()
