@@ -141,7 +141,12 @@ def solid(parent,value,opacity):
         rgb=OxmlElement("a:srgbClr");rgb.set("val",color(value))
         a=OxmlElement("a:alpha");a.set("val",str(round(opacity*100000)));rgb.append(a);element.append(rgb)
     # DrawingML fill follows geometry and precedes line/effects.
-    index=next((i for i,c in enumerate(parent) if c.tag in {qn("a:ln"),qn("a:effectLst"),qn("a:effectDag"),qn("a:scene3d"),qn("a:sp3d"),qn("a:extLst")}),len(parent))
+    # Run fill must precede font declarations (a:latin, a:ea, a:cs);
+    # shape fill follows geometry and precedes line/effect properties.
+    following={"a:ln","a:effectLst","a:effectDag","a:scene3d","a:sp3d","a:extLst"}
+    if parent.tag==qn("a:rPr"):
+        following|={"a:highlight","a:uLnTx","a:uLn","a:uFillTx","a:uFill","a:latin","a:ea","a:cs","a:sym","a:hlinkClick","a:hlinkMouseOver","a:rtl"}
+    index=next((i for i,c in enumerate(parent) if c.tag in {qn(t) for t in following}),len(parent))
     parent.insert(index,element)
 
 def gradient(parent,spec,opacity):

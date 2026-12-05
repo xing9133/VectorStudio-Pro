@@ -9,7 +9,7 @@ class IllustratorContractTests(unittest.TestCase):
         self.assertIn("app.open(source)",s)
         self.assertIn("doc.saveAs(target,opts)",s)
         self.assertIn("app.open(target)",s)
-        self.assertIn("doc.rasterItems.length",s)
+        self.assertIn("d.rasterItems.length",s)
         self.assertNotIn("app.activeDocument",s)
         self.assertNotIn("app.quit",s)
         self.assertNotIn("documents[",s)

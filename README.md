@@ -207,3 +207,7 @@ The existing professional export dialog also offers Illustrator-compatible SVG a
 ## V2.6c native AI bridge and export CLI
 
 On Windows the export dialog offers `native-ai`, requiring already installed Adobe Illustrator and COM automation permission. The bridge opens a private SVG copy, saves a new PDF-compatible AI, closes/reopens that new document, verifies no raster/placed objects and exact live text, and publishes only after the returned app facts pass. It does not operate on the pre-existing active document. Actual Illustrator execution is **not yet verified**; COM, PowerShell policy, font substitutions and SVG import support may prevent export. The tests check the script and report contracts only. No application is installed or launched in CI. The unified CLI is `python -m vectorstudio.vector_export INPUT.svg OUTPUT --format FORMAT --input-kind diagram` with `--inkscape` or prepared `--cell-checkout` and `--cell-python` as required. Illustrator-compatible SVG remains the portable fallback.
+
+## V2.6d independent native PPTX visual regression
+
+A separate CI job renders an original standard-shape gradient/transparency fixture with LibreOffice and Poppler, calculates pixel MAE and selected interior color probes, and publishes the report even if acceptance fails. Native XML shape/text checks remain separate. This is not Microsoft PowerPoint real-app acceptance.
