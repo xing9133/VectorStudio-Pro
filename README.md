@@ -199,3 +199,7 @@ The left read-only source canvas also supports drag-to-select for region coordin
 ## V2.6a native standard PPTX mode
 
 The existing PPTX dialog now offers `complex` (pinned cell_su7 freeform path route) and `standard` (built-in native rectangles, ellipses, straight connectors, single-line editable text and axis-aligned full-box linear gradients with stop transparency). Standard mode needs no separate cell_su7 runtime. It deliberately rejects non-flat SVG, unsupported transforms, rounded rectangles, arbitrary gradients and text layout risks. Straight connectors are native but not semantically attached to neighboring objects. Text metrics require visual verification; no bitmap fallback. Tests generate and reopen actual PPTX files.
+
+## V2.6b SVG and PDF export
+
+The existing professional export dialog also offers Illustrator-compatible SVG and vector PDF. The SVG keeps native geometry, text and gradients, not a renamed .ai. PDF needs installed Inkscape; the adapter checks the single page, raster XObjects and inline images, vector operators, extracted source text, and page ratio before publishing. A separate CI job tests actual Inkscape output against an independent Poppler render and rejects raster PDF. No upload. Unsupported SVG/font cases fail rather than silently flatten. Adobe Illustrator application compatibility and native AI remain unverified.

@@ -18,6 +18,7 @@ dependencies = [
   "skia-pathops==0.9.2",
   "fonttools==4.68.0",
   "python-pptx==1.0.2",
+  "pypdf==6.0.0",
 ]
 [project.scripts]
 vectorstudio = "vectorstudio.cli:main"

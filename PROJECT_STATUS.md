@@ -116,3 +116,7 @@ Added visual rectangle selection on the original image and coordinate prefill fo
 ## V2.6a native standard PPTX candidate
 
 V2.5f exact-head CI passed (47527242321). Added a second strict native standard-shape exporter with editable rectangles/ellipses, straight connectors, text, horizontal/vertical linear gradients and opacity. Existing complex path backend retained. Actual PPTX generation and structure tests added; visual/Office acceptance pending.
+
+## V2.6b professional export candidate
+
+Added unified export modes for Illustrator-compatible SVG and native vector PDF with an installed Inkscape executable. PDF content audit and independent render tests added. No native AI file or actual Illustrator acceptance. Exact-head CI pending.
