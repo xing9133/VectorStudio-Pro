@@ -79,8 +79,9 @@ class OCRDialog:
         self.manual_button = ttk.Button(actions,text="补录漏识文字…",command=self.add_manual)
         self.quality_button = ttk.Button(actions,text="质量分析…",command=self.open_quality)
         self.fit_button = ttk.Button(actions,text="字体定位拟合预览",command=lambda:self.preview(fit_typography=True))
+        self.flat_button = ttk.Button(actions,text="纯色背景修复预览",command=lambda:self.preview(fit_typography=True,flat_repair=True))
         # Two toolbar rows keep buttons visible on compact Windows displays.
-        for i,w in enumerate((self.detect_button,self.ai_button,self.manual_button,self.preview_button,self.ai_edit_button,self.professional_button,self.save_button,self.editor_button,self.pptx_button,self.quality_button,self.fit_button)):
+        for i,w in enumerate((self.detect_button,self.ai_button,self.manual_button,self.preview_button,self.ai_edit_button,self.professional_button,self.save_button,self.editor_button,self.pptx_button,self.quality_button,self.fit_button,self.flat_button)):
             w.grid(row=i//4,column=i%4,sticky="ew",padx=4,pady=3)
         for i in range(4):
             actions.columnconfigure(i,weight=1)
@@ -146,6 +147,7 @@ class OCRDialog:
         self.manual_button.configure(state="normal" if self.review is not None and not busy else "disabled")
         self.preview_button.configure(state="normal" if ready and not busy else "disabled")
         self.fit_button.configure(state="normal" if ready and not busy else "disabled")
+        self.flat_button.configure(state="normal" if ready and not busy else "disabled")
         self.ai_edit_button.configure(state="normal" if ready and not busy else "disabled")
         self.professional_button.configure(state="normal" if ready and not busy else "disabled")
         self.save_button.configure(state="normal" if self.result and not busy else "disabled")
@@ -442,7 +444,7 @@ class OCRDialog:
             return
         self.preview(professional=client)
 
-    def preview(self, *, cleaner=None, professional=None, fit_typography=False):
+    def preview(self, *, cleaner=None, professional=None, fit_typography=False, flat_repair=False):
         if self.future is not None or self.review is None:
             return
         self.capture_draft()
@@ -467,13 +469,13 @@ class OCRDialog:
             if professional is not None:
                 stats=ocr.apply(source,path,dest,runtime,quality,engine="xiaomiao",professional=professional)
             elif self.engine == "free-svg":
-                stats=(ocr.apply(source,path,dest,runtime,quality,fit_typography=True) if fit_typography else
+                stats=(ocr.apply(source,path,dest,runtime,quality,fit_typography=True,**({"flat_repair":True} if flat_repair else {})) if fit_typography else
                        ocr.apply(source,path,dest,runtime,quality,cleaner=cleaner)
                        if cleaner else ocr.apply(source,path,dest,runtime,quality))
             else:
                 from .cell_engine import LocalCellRuntime
                 cell=LocalCellRuntime(self.cell_checkout,self.cell_python) if self.cell_checkout and self.cell_python else None
-                stats=ocr.apply(source,path,dest,runtime,quality,engine=self.engine,cell_runtime=cell,cleaner=cleaner,**({"fit_typography":True} if fit_typography else {}))
+                stats=ocr.apply(source,path,dest,runtime,quality,engine=self.engine,cell_runtime=cell,cleaner=cleaner,**({"fit_typography":True} if fit_typography else {}),**({"flat_repair":True} if flat_repair else {}))
             with Image.open(io.BytesIO(resvg_py.svg_to_bytes(svg_path=str(dest)))) as img:
                 return dest,img.convert("RGBA"),stats
         self.status.set("正在生成本地 SVG 预览；校对只应用到工作副本。")
@@ -486,6 +488,8 @@ class OCRDialog:
         self.draw()
         billing=stats.get("professional_billing")
         suffix=(f" 小描任务 {billing['job_id']}；扣费响应 {billing['charged']}。" if billing else "")
+        if stats.get("flat_repair"):
+            suffix+=f" 纯色背景修复 {stats['flat_repair']['modified_pixels']} 像素，请对比普通预览。"
         if stats.get("typography"):
             t=stats["typography"]
             suffix+=(f" 字体拟合 {t['fitted_labels']} 项，MAE {t['before_mae']:.3f}→{t['after_mae']:.3f}。" if t["applied"] else " 未应用字体拟合："+t["reason"]+"。")

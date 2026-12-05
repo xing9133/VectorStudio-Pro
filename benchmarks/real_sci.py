@@ -76,6 +76,13 @@ try:
     fitted=out/"ocr-font-fit.svg";shutil.copyfile(svg,fitted)
     typography=calibrate(src,fitted,doc["text_elements"])
     record("ocr-font-fit",fitted,typography)
+    try:
+        flat=out/"ocr-flat-fit.svg"
+        flat_stats=ocr.apply(src,unreviewed,flat,rt,engine="auto-fusion",cell_runtime=cell,fit_typography=True,flat_repair=True)
+        record("ocr-flat-fit",flat,{"warning":"Uncorrected OCR test only",**flat_stats})
+    except Exception as exc:
+        report["flat_failure"]=str(exc)[:500]
+        print("FLAT_REPAIR_BENCHMARK_FAILED",report["flat_failure"],flush=True)
 except Exception as exc:
     report["ocr_failure"]=str(exc)[:500]
     print("OCR_BENCHMARK_FAILED",report["ocr_failure"],flush=True)

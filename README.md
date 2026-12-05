@@ -243,3 +243,7 @@ The editor offers **简化路径** for selected eligible root-level polygons or 
 ## V2.7 Pro 4a cross-color object sets
 
 After spatial splitting and manual selection, name an object set (e.g. mitochondrion 1). Unlike an SVG group, a logical set links noncontiguous objects through metadata without changing paint order. Re-select the saved set, drag or apply a shared translation/scale/rotation to its members; batch style and undo remain available. Membership persists in SVG and .vsproj. Naming requires exact render equality. This is manually verified membership, not automatic biological segmentation or an Illustrator-native group; external editors need not interpret metadata.
+
+## V2.7 Pro 5a optional flat-background text repair
+
+Choose 纯色背景修复预览 (or OCR apply --flat-repair --fit-typography) to try conservative correction of flat background residuals. Only pixels changed by upstream local cleaning and inside approved OCR polygons may be modified further. A narrow ring of untouched source samples must be uniformly colored; mixed edges and transparent patches are skipped. No invented arrows, generative fill or automatic text correction. Compare with ordinary preview; source accuracy is not guaranteed. Real published benchmark compares fitted text with and without this option.

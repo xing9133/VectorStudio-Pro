@@ -160,3 +160,7 @@ Independent local CairoSVG test on spatial SCI SVG: exact collinear removal yiel
 ## V2.7 Pro 4a cross-color logical object sets
 
 Previous bounded simplification CI and real SCI run passed (47532070707, 47532070743); actual eligible vertices 70802→68378, SSIM 0.97298, maximum channel delta 82, hence opt-in only. Added named noncontiguous cross-color object sets, persistent metadata and atomic shared transformations plus multi-selection bounding box and drag. Initial tests pending. No automatic semantic recognition or Illustrator-native grouping claim.
+
+## V2.7 Pro 5a flat-background repair candidate
+
+Added opt-in local background correction limited to already changed, approved OCR pixels, with strict color-ring uniformity and no extra edits outside permitted mask. Does not restore intersecting lines or gradients, and retains ordinary OCR preview. New tests and real SCI comparison pending. Not a replacement for human-reviewed labels or semantic repair.
