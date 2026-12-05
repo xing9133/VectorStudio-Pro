@@ -276,8 +276,13 @@ class SVGDocument:
         """Actual visible contribution, not a guessed path bounding box."""
         base=base or self.preview()
         copy=deepcopy(self.root)
-        node=next(n for n in copy.iter() if n.get("id")==key)
-        node.set("style",node.get("style","")+";display:none!important")
+        # Remove the selected object only from the temporary render copy.
+        # Some SVG renderers ignore CSS !important on presentation properties.
+        for parent in copy.iter():
+            target=next((n for n in parent if n.get("id")==key),None)
+            if target is not None:
+                parent.remove(target)
+                break
         hidden=render(copy)
         box=ImageChops.difference(white(base),white(hidden)).getbbox()
         if box is None:return None

@@ -96,3 +96,5 @@ V2.4e exact-head CI passed (47521593032); real external providers still pending.
 ## V2.5b project persistence candidate
 
 Added bounded self-contained project save/reopen with exact asset hashes, static SVG preflight, contiguous sibling grouping and safe plain-group ungroup. Project retains edited vector objects and reference pixels, not undo history. Regression pending. Anchor editing and local region replacement remain open.
+
+V2.5a first CI (47526338080) failed on both OSes because the selected-object difference render did not suppress the target using inline CSS !important. Replaced the temporary-only suppression with removal of the target in a cloned SVG tree. Regression must be checked at the new head.
