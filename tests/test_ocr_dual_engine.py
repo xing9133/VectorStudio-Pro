@@ -72,3 +72,8 @@ class RealDualOCR(unittest.TestCase):
                 for point,expected in [((150,230),(106,162,209)),((450,240),(223,156,88))]:
                     self.assertLessEqual(max(abs(a-b) for a,b in zip(rgb.getpixel(point),expected)),12)
             self.assertEqual(hashlib.sha256(src.read_bytes()).hexdigest(),before)
+            fused=p/"fused.svg"
+            stats=ocr.apply(src,review,fused,runtime,engine="auto-fusion",cell_runtime=cell)
+            self.assertEqual(len(stats["fusion"]["candidates"]),4)
+            self.assertEqual(["".join(t.itertext()) for t in ET.parse(fused).iter(ocr.SVG+"text")],["NF-κB"])
+            self.assertEqual(hashlib.sha256(src.read_bytes()).hexdigest(),before)

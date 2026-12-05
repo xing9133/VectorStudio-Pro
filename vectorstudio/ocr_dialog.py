@@ -36,6 +36,8 @@ class OCRDialog:
         self.selected_key = None
         self.result = None
         self.preview_image = None
+        self.preview_stats = None
+        self.quality_dialog = None
         self.photo = None
         root = self.window
         root.columnconfigure(0, weight=1)
@@ -75,8 +77,9 @@ class OCRDialog:
         self.editor_button = ttk.Button(actions,text="矢量编辑…",command=self.open_editor)
         self.pptx_button = ttk.Button(actions,text="专业导出…",command=self.open_pptx)
         self.manual_button = ttk.Button(actions,text="补录漏识文字…",command=self.add_manual)
+        self.quality_button = ttk.Button(actions,text="质量分析…",command=self.open_quality)
         # Two toolbar rows keep buttons visible on compact Windows displays.
-        for i,w in enumerate((self.detect_button,self.ai_button,self.manual_button,self.preview_button,self.ai_edit_button,self.professional_button,self.save_button,self.editor_button,self.pptx_button)):
+        for i,w in enumerate((self.detect_button,self.ai_button,self.manual_button,self.preview_button,self.ai_edit_button,self.professional_button,self.save_button,self.editor_button,self.pptx_button,self.quality_button)):
             w.grid(row=i//4,column=i%4,sticky="ew",padx=4,pady=3)
         for i in range(4):
             actions.columnconfigure(i,weight=1)
@@ -136,6 +139,7 @@ class OCRDialog:
         self.save_button.configure(state="normal" if self.result and not busy else "disabled")
         self.pptx_button.configure(state="normal" if self.result and not busy else "disabled")
         self.editor_button.configure(state="normal" if self.result and not busy else "disabled")
+        self.quality_button.configure(state="normal" if self.result and not busy else "disabled")
         for w in (self.entry,self.tick,self.update_button):
             w.configure(state="normal" if selected and not busy else "disabled")
 
@@ -166,6 +170,7 @@ class OCRDialog:
 
     def invalidate(self):
         self.result = self.preview_image = None
+        self.preview_stats=None
         self.view.set("source")
         self.draw()
 
@@ -463,6 +468,7 @@ class OCRDialog:
 
     def show_preview(self, result):
         self.result,self.preview_image,stats=result
+        self.preview_stats=stats
         self.view.set("preview")
         self.draw()
         billing=stats.get("professional_billing")
@@ -488,6 +494,16 @@ class OCRDialog:
             points=[v for a,b in row["ocr_polygon"] for v in
                     (x+a*image.width/original.width,y+b*image.height/original.height)]
             canvas.create_polygon(points,outline="#d14425",width=2,fill="")
+
+    def open_quality(self):
+        if not self.result or self.future is not None:return
+        from .quality_dialog import QualityDialog
+        try:
+            if self.quality_dialog is None or not self.quality_dialog.window.winfo_exists():
+                self.quality_dialog=QualityDialog(self.window,self.original,self.preview_image,
+                    fusion=self.preview_stats.get("fusion"),stage="OCR 回填整图",stem=self.source.stem)
+            else:self.quality_dialog.window.lift()
+        except Exception as exc:self.status.set(f"质量分析失败：{exc}")
 
     def open_editor(self):
         if not self.result or self.future is not None:return

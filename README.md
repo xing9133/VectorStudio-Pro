@@ -215,3 +215,7 @@ A separate CI job renders an original standard-shape gradient/transparency fixtu
 ## V2.7a Auto Fusion offline candidate selection
 
 Choose `auto-fusion` in the desktop engine menu or use `vectorstudio trace ... --engine auto-fusion --input-kind diagram`. Runs Free-Svg style/fidelity plus Cell Precision/Contour if a separate pinned runtime has been configured. Evaluates actual SVG render at matching canvas using white/dark composites, SSIM, RGB/foreground MAE, CIEDE2000, edges and opacity. Chooses a complete vector candidate; within 0.001 heuristic visual-loss margin, prefer simpler paths. Reports every candidate including rejected ones. OCR review uses the same geometry selection on the cleaned image, then restores exact reviewed text with existing validation. Not semantic recognition, not local multi-engine blending, no cloud calls. Metrics are measured on a bounded resolution; visual review required.
+
+## V2.7b quality inspection
+
+Open **质量分析** from normal reconstruction, OCR preview or the editor. Shows current full-image metrics, fixed-scale difference heatmap, and original candidate ranking where available. The OCR ranking measures cleaned geometry; final render metrics are separate. Save PNG heatmap or JSON report without overwriting. OCR CLI now supports auto-fusion; combined runtime regression checks exact reviewed text. No automatic scientific-label accuracy estimate.

@@ -23,6 +23,7 @@ class EditorDialog:
         self.window=w=tk.Toplevel(parent)
         self.previous_grab=parent.grab_current()
         self.pptx=None
+        self.quality_dialog=None
         self.selected=None
         self.box=None
         self.drag=None
@@ -61,6 +62,7 @@ class EditorDialog:
         ttk.Button(tools,text="字体",command=self.font_family).pack(side="left",padx=3)
         ttk.Button(tools,text="局部重建…",command=self.rebuild_region).pack(side="left",padx=3)
         ttk.Button(tools,text="清除选区",command=self.clear_region).pack(side="left",padx=3)
+        ttk.Button(tools,text="质量分析…",command=self.open_quality).pack(side="left",padx=3)
         self.region_info=tk.StringVar(w,"在左侧原图拖动框选区域")
         ttk.Label(tools,textvariable=self.region_info).pack(side="left",padx=6)
         ttk.Button(nav,text="专业导出…",command=self.export_pptx).pack(side="right",padx=3)
@@ -309,6 +311,14 @@ class EditorDialog:
 
     def ungroup(self):
         if self.selected:self.execute(lambda:self.doc.ungroup(self.selected))
+
+    def open_quality(self):
+        from .quality_dialog import QualityDialog
+        try:
+            if self.quality_dialog is None or not self.quality_dialog.window.winfo_exists():
+                self.quality_dialog=QualityDialog(self.window,self.original,self.doc.preview(),stage="编辑后整图",stem=self.stem)
+            else:self.quality_dialog.window.lift()
+        except Exception as exc:self.status.set(f"质量分析失败：{exc}")
 
     def save_session(self):
         name=filedialog.asksaveasfilename(parent=self.window,defaultextension=".vsproj",

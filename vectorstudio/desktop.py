@@ -27,6 +27,7 @@ class Desktop:
         self.ocr_dialog = None
         self.pptx_dialog = None
         self.editor_dialog = None
+        self.quality_dialog = None
         self.timer = None
         self.images = [None, None]
         self.photos = [None, None]
@@ -66,6 +67,8 @@ class Desktop:
         self.editor_button.pack(side="left",padx=2)
         self.project_button = ttk.Button(toolbar,text="打开项目…",command=self.open_project)
         self.project_button.pack(side="left",padx=2)
+        self.quality_button=ttk.Button(toolbar,text="质量分析…",command=self.open_quality,state="disabled")
+        self.quality_button.pack(side="left",padx=2)
         self.confirm = ttk.Checkbutton(root, text="我确认这是示意图或流程图，不是原始实验或临床影像",
                                        variable=self.diagram_confirmed, command=self.enable_start)
         self.confirm.grid(row=1, column=0, sticky="w", padx=16, pady=(2, 4))
@@ -232,6 +235,7 @@ class Desktop:
         self.save_button.configure(state="disabled")
         self.pptx_button.configure(state="disabled")
         self.editor_button.configure(state="disabled")
+        self.quality_button.configure(state="disabled")
         self.enable_start()
         self.draw(0)
         self.draw(1)
@@ -262,6 +266,7 @@ class Desktop:
         self.save_button.configure(state="disabled")
         self.pptx_button.configure(state="disabled")
         self.editor_button.configure(state="disabled")
+        self.quality_button.configure(state="disabled")
         try:
             self.job = TraceJob(self.source, self.quality.get() if engine == "free-svg" else "style",
                                 engine=engine, cell_checkout=self.cell_checkout,
@@ -295,6 +300,7 @@ class Desktop:
             self.save_button.configure(state="normal")
             self.pptx_button.configure(state="normal")
             self.editor_button.configure(state="normal")
+            self.quality_button.configure(state="normal")
             if report.get("fusion"):
                 winner=report["fusion"]["winner"]
                 rows=report["fusion"]["candidates"]
@@ -325,6 +331,15 @@ class Desktop:
             self.job = None
         self.set_idle()
         self.status.set("已取消，未保存任何文件。")
+
+    def open_quality(self):
+        if not self.job or self.timer is not None or self.images[1] is None:return
+        try:
+            from .quality_dialog import QualityDialog
+            if self.quality_dialog is None or not self.quality_dialog.window.winfo_exists():
+                self.quality_dialog=QualityDialog(self.root,*self.images,fusion=self.job.result.get("fusion"),stem=self.source.stem)
+            else:self.quality_dialog.window.lift()
+        except Exception as exc:messagebox.showerror("质量分析失败",str(exc),parent=self.root)
 
     def open_project(self):
         if self.timer is not None:return

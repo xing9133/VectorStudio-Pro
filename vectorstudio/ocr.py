@@ -241,7 +241,7 @@ def main(argv=None):
         if name=="apply":
             cmd.add_argument("--review",type=Path,required=True)
             cmd.add_argument("--quality",choices=PRESETS,default="style")
-            cmd.add_argument("--engine",choices=(*ENGINES,"xiaomiao"),default="free-svg")
+            cmd.add_argument("--engine",choices=(*ENGINES,"xiaomiao","auto-fusion"),default="free-svg")
             cmd.add_argument("--allow-professional-upload",action="store_true")
             cmd.add_argument("--cell-checkout",type=Path)
             cmd.add_argument("--cell-python",type=Path)
@@ -260,7 +260,9 @@ def main(argv=None):
             result = detect(args.source,args.output,runtime)
         else:
             cell_runtime = None
-            if args.engine in ENGINES[1:]:
+            if args.engine=="auto-fusion" and bool(args.cell_checkout)!=bool(args.cell_python):
+                raise ValueError("Provide both optional Cell runtime paths or neither")
+            if args.engine in ENGINES[1:] or (args.engine=="auto-fusion" and args.cell_checkout):
                 if not args.cell_checkout or not args.cell_python:
                     raise ValueError("Cell engine requires --cell-checkout and --cell-python")
                 cell_runtime = LocalCellRuntime(args.cell_checkout,args.cell_python)

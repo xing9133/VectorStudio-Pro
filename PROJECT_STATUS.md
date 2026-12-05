@@ -132,3 +132,7 @@ V2.6b exact-head full CI passed (47527818421), including actual Inkscape vector 
 ## V2.7a Auto Fusion candidate
 
 V2.6d independent PPTX render passed with RGB MAE 3.5906, max sampled delta 23 (47528111240); Windows and PDF passed, Linux matrix checked separately. Added offline multi-engine selection integrated in CLI, desktop and reviewed OCR, including perceptual diagnostics and complexity tie-break. Real dual-runtime tests added. Exact-head CI pending. No claim of semantic accuracy or real scientific-image acceptance.
+
+## V2.7b quality dialog candidate
+
+V2.6d all four CI jobs passed (47528111240). Added current-render metrics/heatmap and report export in normal, OCR and editor windows, plus Auto Fusion OCR CLI and real dual-runtime OCR test. Exact-head CI pending. Scores are heuristic, not scientific semantic accuracy.
