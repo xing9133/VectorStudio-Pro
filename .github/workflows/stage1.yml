@@ -1,4 +1,4 @@
-name: Offline engine and desktop regression
+name: Offline engine, desktop and reviewed OCR regression
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
@@ -31,7 +31,17 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y xvfb xauth
           fi
-          timeout 90s xvfb-run -a python -m unittest discover -s tests -p 'test_desktop_gui.py' -v
+          timeout 90s xvfb-run -a python -m unittest discover -s tests -p 'test_*gui.py' -v
+      - name: Exercise local bilingual OCR CLI and desktop review
+        if: runner.os == 'Linux'
+        env:
+          VECTORSTUDIO_OCR_TEST: '1'
+          VECTORSTUDIO_GUI_TEST: '1'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr tesseract-ocr-eng tesseract-ocr-chi-sim fonts-noto-cjk
+          python -m unittest discover -s tests -p 'test_labels.py' -v
+          timeout 100s xvfb-run -a python -m unittest discover -s tests -p 'test_region_ocr_gui.py' -k ocr_review -v
       - run: python -m benchmarks.run --out results
       - uses: actions/upload-artifact@v4
         with:

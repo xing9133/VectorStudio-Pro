@@ -1,3 +1,11 @@
+# Integration V2.1 — candidate, not accepted
+
+This branch combines the V2 desktop PPTX line (2d1eafd26935e28709e5f6ca1ee89a9d028e82d2) and Stage 3 (b366aee3259f07d9f13fe97c0ade772336bc59c2). Prior branch-specific evidence below is historical, not evidence that the merged tree passes. Preserve both OCR workflows: RapidOCR full-image reviewed reconstruction and Tesseract region-based independent text layer. Preserve Stage 3 CLI primitives, connector suggestions and structured composition. No additional upstream code/model bundle, remote calls or release.
+
+Acceptance gates: exact-head Linux/Windows regression; actual Linux region OCR widgets; native PPTX GUI and real external runtimes; Windows desktop and Office verification still outstanding. Dual-engine application integration, live AI, visual object editor, real scientific figure fidelity, Web and EXE are not delivered.
+
+---
+
 # Project status: V2.0 evaluation checkpoint; existing Stages 1 and 2 retained
 
 | Category | State |
@@ -51,3 +59,4 @@ See [V2 audit](docs/V2_UPSTREAM_AUDIT.md), [benchmark](BENCHMARK.md) and [test r
 - True Office/Windows runtime acceptance, preservation of arbitrary
   gradients, diagram connectors as semantic Office connectors, and installer
   release remain open. Inspect TEST_REPORT.md for fidelity and OCR limits.
+

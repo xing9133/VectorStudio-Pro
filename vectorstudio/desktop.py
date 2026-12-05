@@ -9,12 +9,15 @@ from PIL import Image, ImageTk
 from .batch_dialog import BatchDialog
 from .desktop_job import TraceJob
 from .engine import PRESETS, read_diagram
+from .labels import _digest
 
 
 class Desktop:
     def __init__(self, root: tk.Tk):
         self.root = root
         self.source = None
+        self.source_digest = None
+        self.region_ocr_dialog = None
         self.job = None
         self.batch_dialog = None
         self.ocr_dialog = None
@@ -59,6 +62,9 @@ class Desktop:
         self.ocr_button = ttk.Button(details, text="离线 OCR 校对（PNG）",
                                      command=self.open_ocr, state="disabled")
         self.ocr_button.pack(side="right")
+        self.region_ocr_button = ttk.Button(details, text="框选 OCR（文字层）",
+                                            command=self.open_region_ocr, state="disabled")
+        self.region_ocr_button.pack(side="right", padx=4)
         self.pptx_button = ttk.Button(details, text="导出 PPTX…", command=self.open_pptx, state="disabled")
         self.pptx_button.pack(side="right", padx=6)
 
@@ -85,6 +91,8 @@ class Desktop:
         eligible = (self.source and self.source.suffix.lower() == ".png"
                     and self.diagram_confirmed.get() and self.timer is None)
         self.ocr_button.configure(state="normal" if eligible else "disabled")
+        region_eligible = self.source and self.diagram_confirmed.get() and self.timer is None
+        self.region_ocr_button.configure(state="normal" if region_eligible else "disabled")
 
     def open_ocr(self):
         if (not self.source or self.source.suffix.lower() != ".png"
@@ -95,6 +103,18 @@ class Desktop:
             self.ocr_dialog = OCRDialog(self.root, self.source, self.images[0], self.quality.get())
         self.ocr_dialog.window.lift()
         self.ocr_dialog.window.grab_set()
+
+    def open_region_ocr(self):
+        if not self.source or not self.diagram_confirmed.get() or self.timer is not None:
+            return
+        from .region_ocr_dialog import OcrDialog
+        try:
+            if self.region_ocr_dialog is None or not self.region_ocr_dialog.window.winfo_exists():
+                self.region_ocr_dialog = OcrDialog(self.root, self.source, self.images[0], self.source_digest)
+            self.region_ocr_dialog.window.lift()
+            self.region_ocr_dialog.window.grab_set()
+        except (OSError, ValueError) as exc:
+            messagebox.showerror("无法打开框选 OCR", str(exc), parent=self.root)
 
     def draw(self, slot):
         canvas = self.canvases[slot]
@@ -127,11 +147,15 @@ class Desktop:
             messagebox.showerror("无法导入", str(exc), parent=self.root)
 
     def set_source(self, source: Path):
+        digest = _digest(source)
         original = read_diagram(source)
+        if _digest(source) != digest:
+            raise ValueError("导入时原图发生变化，请重新导入。")
         if self.job:
             self.job.close()
             self.job = None
         self.source = source
+        self.source_digest = digest
         self.images[:] = [original, None]
         self.diagram_confirmed.set(False)
         self.source_label.set(f"{source.name}   ·   {original.width} × {original.height}")
@@ -164,6 +188,7 @@ class Desktop:
         self.confirm.configure(state="disabled")
         self.cancel_button.configure(state="normal")
         self.ocr_button.configure(state="disabled")
+        self.region_ocr_button.configure(state="disabled")
         self.status.set("正在本机描摹，可随时取消。")
         self.timer = self.root.after(60, self.poll)
 
@@ -233,6 +258,8 @@ class Desktop:
             self.status.set(f"已保存：{destination.name}")
 
     def close(self):
+        if self.region_ocr_dialog is not None and self.region_ocr_dialog.window.winfo_exists():
+            self.region_ocr_dialog.close()
         if self.pptx_dialog is not None and self.pptx_dialog.window.winfo_exists():
             if not self.pptx_dialog.close():
                 return

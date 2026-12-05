@@ -129,3 +129,7 @@ DrawingML properties. Gradients, dashed lines and other unsupported
 features remain fail-closed. LibreOffice validation does not replace a
 real Windows PowerPoint pass; do not treat synthetic checks as evidence of
 near-exact fidelity for arbitrary real figures.
+
+## Integration V2.1 candidate
+
+Both development lines are present in this branch. RapidOCR review creates the full traced SVG with approved text; the separate **框选 OCR（文字层）** button uses Tesseract for a transparent text layer, with PNG/JPEG and region selection. These are distinct workflows, not interchangeable manifests. The CLI also exposes `ocr`, `text-layer`, `shapes` and `compose` (Tesseract/structured candidates). See [Stage 3 usage](docs/STAGE3_USAGE.md). A structured-only compose omits unsupported art. Existing desktop PPTX export remains optional and needs the pinned local backend. Do not treat candidate outputs as verified reconstruction. Integration regression is pending until exact-head CI is verified.
