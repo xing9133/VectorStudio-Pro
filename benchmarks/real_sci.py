@@ -1,0 +1,67 @@
+"""Real published, licensed schematic benchmark. No AI upload, no hand-redrawn substitute."""
+import json,os,time
+from pathlib import Path
+from xml.etree import ElementTree as ET
+from urllib.request import urlopen,Request
+from PIL import Image,ImageDraw,ImageFont
+from vectorstudio.fusion import reconstruct,render_svg,heatmap,metrics
+from vectorstudio.cell_engine import LocalCellRuntime
+from vectorstudio import ocr
+
+URL="https://mdpi-res.com/pharmaceuticals/pharmaceuticals-14-00416/article_deploy/html/images/pharmaceuticals-14-00416-g002-550.jpg"
+CREDIT="Moraes et al. (2021), Pharmaceuticals 14(5), 416, Fig. 2, doi:10.3390/ph14050416. CC BY 4.0 https://creativecommons.org/licenses/by/4.0/. Derived automated reconstruction, not original artwork."
+out=Path("real-sci-results");out.mkdir(exist_ok=True)
+src=out/"original.png"
+req=Request(URL,headers={"User-Agent":"VectorStudio research benchmark/1.0"})
+with urlopen(req,timeout=35) as response:
+    data=response.read(20_000_001)
+if len(data)>20_000_000:raise ValueError("Figure download too large")
+import io
+with Image.open(io.BytesIO(data)) as im:
+    if im.width<500 or im.width*im.height>16_000_000:raise ValueError("Unexpected figure dimensions")
+    im.convert("RGBA").save(src)
+reference=Image.open(src).convert("RGBA")
+(out/"SOURCE.txt").write_text(CREDIT+"\n"+URL+"\nPublisher web rendition, 550 px nominal width.\n",encoding="utf-8")
+cell=None
+try:cell=LocalCellRuntime(os.environ["VECTORSTUDIO_CELL_CHECKOUT"],os.environ["VECTORSTUDIO_CELL_PYTHON"])
+except Exception as exc:print("CELL_SETUP_FAILED",str(exc)[:250],flush=True)
+report={"credit":CREDIT,"source":URL,"size":list(reference.size),"modes":{}}
+def record(name,svg,extra):
+    rendered=render_svg(svg)
+    rendered.save(out/(name+".png"))
+    heatmap(reference,rendered).save(out/(name+"-heat.png"))
+    root=ET.parse(svg).getroot()
+    labels=["".join(t.itertext()) for t in root.iter(ocr.SVG+"text")]
+    report["modes"][name]={"metrics":metrics(reference,rendered),"live_text":labels,"extra":extra,"svg_bytes":svg.stat().st_size}
+    print("REAL_SCI_RESULT",name,json.dumps(report["modes"][name],ensure_ascii=False),flush=True)
+    (out/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+svg=out/"offline.svg"
+r=reconstruct(src,svg,cell_runtime=cell)
+record("offline",svg,r["fusion"])
+# OCR raw candidates are explicitly NOT human-reviewed. Run this isolated test
+# to measure the automatic pipeline, not to approve a scientific figure.
+try:
+    home=Path(os.environ["FREE_SVG_HOME"])
+    rt=ocr.LocalRuntime(os.environ["VECTORSTUDIO_FREE_CHECKOUT"],home,home/"venvs/free-svg/bin/python")
+    review=out/"ocr-detected.json";ocr.detect(src,review,rt)
+    doc=ocr._json(review)
+    report["ocr_detected"]=[row["content"] for row in doc["text_elements"]]
+    print("OCR_DETECTED",json.dumps(report["ocr_detected"],ensure_ascii=False),flush=True)
+    # Test-only approval to expose raw OCR errors; never production auto-approval.
+    for row in doc["text_elements"]:row["approved"]=True
+    unreviewed=out/"ocr-unreviewed-test.json";ocr._write_json(unreviewed,doc)
+    svg=out/"ocr-uncorrected.svg"
+    r=ocr.apply(src,unreviewed,svg,rt,engine="auto-fusion",cell_runtime=cell)
+    record("ocr-uncorrected",svg,{"warning":"Uncorrected OCR test only; not human-approved",**r})
+except Exception as exc:
+    report["ocr_failure"]=str(exc)[:500]
+    print("OCR_BENCHMARK_FAILED",report["ocr_failure"],flush=True)
+(out/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+# Actual generated contact sheet, not a design illustration.
+files=[("Original","original.png"),("Offline winner","offline.png"),("Offline difference","offline-heat.png")]
+if (out/"ocr-uncorrected.png").exists():files.extend([("OCR uncorrected","ocr-uncorrected.png"),("OCR difference","ocr-uncorrected-heat.png")])
+w,h=reference.size;sheet=Image.new("RGB",(w*2,(h+35)*((len(files)+1)//2)),"white");d=ImageDraw.Draw(sheet)
+for i,(label,file) in enumerate(files):
+    x=(i%2)*w;y=(i//2)*(h+35);d.text((x+8,y+8),label,fill="black")
+    im=Image.open(out/file).convert("RGBA");sheet.paste(im,(x,y+30),im)
+sheet.save(out/"comparison.png")
