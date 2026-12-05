@@ -33,3 +33,31 @@ image fails its own row without blocking other diagrams. Object editing,
 OCR and PPTX are not part of this checkpoint.
 
 See TEST_REPORT.md for observed results, PROJECT_STATUS.md for current acceptance status, and THIRD_PARTY_NOTICES.md for publishing restrictions. The `benchmarks` harness is run from a source checkout.
+
+### Optional local OCR review (CLI preview, PNG diagrams only)
+
+This preview requires a separately provisioned Free-Svg checkout at
+`a4902ec2a2150330458008d68d925b36364679fd` and its ready local runtime.
+No OCR runtime, model or installer is bundled; conversion never provisions one.
+Use the runtime instructions in the [pinned Free-Svg repository](https://github.com/ther-185/Free-Svg/blob/a4902ec2a2150330458008d68d925b36364679fd/docs/agent-compatibility.md).
+Run each command with the same flags and source PNG; create the output folder first.
+The checkout must be an unmodified Git checkout. Use paths to your own prepared
+checkout, data directory and interpreter (for Windows the runtime interpreter is
+normally under `venvs\free-svg\Scripts\python.exe`).
+
+```sh
+python -m vectorstudio.ocr --free-checkout FREE_CHECKOUT --free-home FREE_HOME --free-python FREE_PYTHON detect input.png review.json --input-kind diagram
+# Open review.json as UTF-8. Review the original before setting approved to true.
+# Correct the content field if needed. Leave unchecked candidates at false.
+python -m vectorstudio.ocr --free-checkout FREE_CHECKOUT --free-home FREE_HOME --free-python FREE_PYTHON apply input.png output.svg --review review.json --input-kind diagram
+```
+
+Only explicitly approved text is restored as SVG text; unapproved source strokes
+are left to ordinary geometry tracing. No automatic content acceptance.
+Export rechecks the original PNG hash, traces a temporary text-cleaned copy,
+and verifies the SVG text matches the approved strings. Inspect the resulting
+visual layout, especially when text overlaps a shape or a corrected label is
+longer. Do not use it to redraw raw research/clinical images. It does not
+overwrite the source or any existing output. This is not a desktop dialog or a
+native PPTX export yet. The original `vectorstudio trace` and desktop workflows
+are unaffected.

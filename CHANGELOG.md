@@ -16,3 +16,7 @@
 - Add a 30-image synthetic corpus generator and comparative adapters for two independent offline runtimes.
 - Record actual GUI and loopback test evidence, native OOXML compound-fill differential, and Codex environment blocker.
 - Preserve the existing tracing, desktop and batch implementations; no new app UI, cloud API integration, EXE or release.
+
+## V2 local OCR review preview (unreleased)
+- Optional `python -m vectorstudio.ocr` detect/apply flow: local OCR candidates, explicit per-label review, source hash check and editable SVG text restore.
+- No bundled runtime or models, no automatic provisioning and no changes to the existing non-OCR entry points.

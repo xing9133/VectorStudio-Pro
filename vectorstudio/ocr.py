@@ -1,0 +1,203 @@
+"""Optional, locally reviewed PNG text restoration. No runtime is downloaded."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from xml.etree import ElementTree as ET
+
+from PIL import Image
+
+from .engine import MAX_INPUT_PIXELS, PRESETS, trace_diagram
+
+PIN = "a4902ec2a2150330458008d68d925b36364679fd"
+MAX_MANIFEST = 8 * 1024 * 1024
+SCHEMA = "vectorstudio-ocr-review/1"
+SVG = "{http://www.w3.org/2000/svg}"
+
+def _digest(path):
+    with path.open("rb") as inp:
+        return hashlib.file_digest(inp, "sha256").hexdigest()
+
+def _identity(source):
+    with Image.open(source) as img:
+        if img.format != "PNG" or getattr(img, "n_frames", 1) != 1:
+            raise ValueError("OCR review requires a single-frame PNG diagram")
+        if img.width * img.height > MAX_INPUT_PIXELS:
+            raise ValueError("diagram exceeds the input pixel limit")
+        return {"source_canvas":{"width":img.width,"height":img.height},
+                "source_sha256":_digest(source)}
+
+def _json(path):
+    with path.open("rb") as stream:
+        data = stream.read(MAX_MANIFEST + 1)
+    if len(data) > MAX_MANIFEST:
+        raise ValueError("OCR manifest exceeds the size limit")
+    obj = json.loads(data.decode("utf-8-sig"))
+    if not isinstance(obj, dict):
+        raise ValueError("expected a JSON object")
+    return obj
+
+def _publish(temp, destination):
+    # Exclusive atomic publication, including existing symlinks/hardlinks.
+    os.link(temp, destination)
+
+class LocalRuntime:
+    """Point to a separately installed, audited upstream checkout and runtime."""
+    def __init__(self, checkout, home, python):
+        self.checkout = Path(checkout).resolve(strict=True)
+        self.python = Path(python).absolute()  # Do not resolve virtualenv symlinks.
+        home = Path(home).resolve(strict=True)
+        if not self.python.is_file() or not home.is_dir():
+            raise ValueError("provide an existing Python executable and Free-Svg runtime")
+        self.env = {k: v for k,v in os.environ.items() if k in {
+            "PATH","HOME","LANG","LC_ALL","SystemRoot","WINDIR","TMP","TEMP","XDG_CACHE_HOME"
+        }}
+        self.env.update(FREE_SVG_HOME=str(home), FREE_SVG_NO_SETUP="1",
+                        PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8",
+                        OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1")
+        if self._run(["git","-C",self.checkout,"rev-parse","HEAD"]).strip() != PIN:
+            raise ValueError(f"Free-Svg checkout must be pinned to {PIN}")
+        if self._run(["git","-C",self.checkout,"status","--porcelain","--",
+                      "scripts","requirements.txt","requirements.lock"]).strip():
+            raise ValueError("Free-Svg scripts/dependencies differ from the audited checkout")
+
+    def _run(self, args):
+        result = subprocess.run(args, env=self.env, timeout=180, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
+        if result.returncode:
+            raise ValueError((result.stderr or result.stdout or "local OCR tool failed")[-1400:])
+        return result.stdout
+
+    def prepare(self, source, work, reviewed=None):
+        args = [self.python, self.checkout/"scripts/prepare_ocr.py",
+                "--input-image",source,"--output-dir",work]
+        if reviewed:
+            args += ["--reviewed-manifest",reviewed]
+        self._run(args)
+
+    def merge(self, raw, manifest, result):
+        self._run([self.python,self.checkout/"scripts/merge_live_text.py",
+                   "--input-svg",raw,"--text-manifest",manifest,"--output-svg",result])
+
+def _write_json(path, document):
+    path.write_text(json.dumps(document, ensure_ascii=False, indent=2, allow_nan=False)+"\n",
+                    encoding="utf-8")
+
+def _approved(doc, identity):
+    if doc.get("review_schema") != SCHEMA or any(doc.get(k) != v for k,v in identity.items()):
+        raise ValueError("review manifest does not match this source PNG")
+    rows = doc.get("text_elements")
+    if not isinstance(rows,list) or len(rows) > 4000:
+        raise ValueError("invalid review rows")
+    approved, seen = [], set()
+    for row in rows:
+        if not isinstance(row,dict) or type(row.get("approved")) is not bool:
+            raise ValueError("every candidate needs approved: true or false")
+        if not row["approved"]:
+            continue
+        key, label = row.get("id"), row.get("content")
+        if not isinstance(key,str) or not re.fullmatch(r"ocr-[0-9]{3,}", key) or key in seen:
+            raise ValueError("invalid or duplicate OCR label ID")
+        if not isinstance(label,str) or not label.strip() or len(label)>512 or any(
+            ord(c)<32 for c in label
+        ):
+            raise ValueError("approved text must be one nonempty line (max 512 characters)")
+        box = row.get("ocr_polygon")
+        if (not isinstance(box,list) or len(box)!=4 or
+                any(not isinstance(pair,list) or len(pair)!=2 for pair in box) or
+                any(type(x) not in (int,float) or not math.isfinite(x) for pair in box for x in pair)):
+            raise ValueError("invalid OCR polygon")
+        seen.add(key)
+        approved.append({k:v for k,v in row.items() if k not in {"approved","refit"}})
+    if not approved:
+        raise ValueError("no labels approved; review each candidate before exporting")
+    return approved
+
+def detect(source, output, runtime):
+    identity = _identity(source)
+    with TemporaryDirectory(prefix=".vs-review-", dir=output.parent) as tmp:
+        work = Path(tmp)
+        runtime.prepare(source, work)
+        doc = _json(work/"text-manifest.json")
+        if any(doc.get(k) != v for k,v in identity.items()) or _digest(source) != identity["source_sha256"]:
+            raise ValueError("source changed during OCR")
+        rows = doc.get("text_elements")
+        if not isinstance(rows,list) or any(not isinstance(row,dict) for row in rows):
+            raise ValueError("OCR returned an invalid manifest")
+        for row in rows:
+            row["approved"] = False
+        doc["review_schema"] = SCHEMA
+        candidate = work/"review.json"
+        _write_json(candidate,doc)
+        _publish(candidate,output)
+    return {"output":str(output),"candidates":len(rows),"approved":0}
+
+def apply(source, review, output, runtime, quality="style"):
+    identity = _identity(source)
+    doc = _json(review)
+    approved = _approved(doc,identity)
+    with TemporaryDirectory(prefix=".vs-restore-", dir=output.parent) as tmp:
+        work = Path(tmp)
+        curated = work/"approved.json"
+        _write_json(curated,{"schema_version":"1.0",**identity,"text_elements":approved})
+        runtime.prepare(source,work,curated)
+        raw, final = work/"geometry.svg", work/"diagram.svg"
+        trace_diagram(work/"text-free.png",raw,quality=quality)
+        runtime.merge(raw,work/"text-manifest.json",final)
+        from ._free_svg.validate_vector_svg import audit_svg
+        report = audit_svg(final,strict_ids=True,allow_raster=False)
+        if report["errors"]:
+            raise ValueError(f"invalid restored SVG: {report['errors']}")
+        elems = list(ET.parse(final).iter(SVG+"text"))
+        expected = {row["id"]:row["content"] for row in approved}
+        observed = {el.get("id"):"".join(el.itertext()) for el in elems}
+        if expected != observed or len(elems) != len(expected):
+            raise ValueError("restored editable text does not exactly match reviewed labels")
+        if _digest(source) != identity["source_sha256"]:
+            raise ValueError("source changed during OCR")
+        _publish(final,output)
+    return {"output":str(output),"restored_labels":len(approved)}
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--free-checkout",type=Path,required=True)
+    parser.add_argument("--free-home",type=Path,required=True)
+    parser.add_argument("--free-python",type=Path,default=Path(sys.executable))
+    sub = parser.add_subparsers(dest="operation",required=True)
+    for name in ("detect","apply"):
+        cmd = sub.add_parser(name)
+        cmd.add_argument("source",type=Path)
+        cmd.add_argument("output",type=Path)
+        cmd.add_argument("--input-kind",choices=["diagram"],required=True,
+                         help="confirm a diagram, never a raw experimental or clinical image")
+        if name=="apply":
+            cmd.add_argument("--review",type=Path,required=True)
+            cmd.add_argument("--quality",choices=PRESETS,default="style")
+    args = parser.parse_args(argv)
+    try:
+        suffix = ".json" if args.operation == "detect" else ".svg"
+        if args.output.suffix.lower() != suffix:
+            raise ValueError(f"output must end in {suffix}")
+        if args.output.exists() or args.output.is_symlink():
+            raise FileExistsError(args.output)
+        runtime = LocalRuntime(args.free_checkout,args.free_home,args.free_python)
+        if args.operation=="detect":
+            result = detect(args.source,args.output,runtime)
+        else:
+            result = apply(args.source,args.review,args.output,runtime,args.quality)
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
+        print(f"vectorstudio OCR: {error}",file=sys.stderr)
+        return 1
+    print(json.dumps(result,ensure_ascii=False))
+    return 0
+
+if __name__=="__main__":
+    raise SystemExit(main())

@@ -10,3 +10,9 @@
 | Not accepted | Production dual-engine UI, semantic PPT reproduction, release EXE, Web UI, PowerPoint/Illustrator practical editability, live model endpoints, Professional or Codex Skill dispatch. |
 
 See [V2 audit](docs/V2_UPSTREAM_AUDIT.md), [benchmark](BENCHMARK.md) and [test report](TEST_REPORT.md). Next implementation: add an explicit local OCR review path on top of the existing application; evaluate one native OOXML adapter with a reviewed compound-winding preflight. Do not redistribute additional upstream components pending third-party release clearance. Real service costs and sensitive uploads require separate approval.
+
+## V2 local OCR review preview
+
+- Added an opt-in CLI adapter around a separately installed pinned Free-Svg runtime. The desktop app and existing generic tracing entry points are unchanged. Candidate labels default to unapproved; the original PNG must match before export.
+- Real Linux test: three Chinese labels detected on the synthetic hospital fixture; unapproved export refused; one approved label and one corrected/approved label exported as two literal editable SVG text nodes, one unapproved label not emitted as live text. Source SHA-256 unchanged.
+- Desktop OCR review UI, installer/bundled-model clearance, actual Office verification and native PPT preflight are not part of this preview.

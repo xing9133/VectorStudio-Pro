@@ -52,3 +52,14 @@ Batch tests exercise PNG/JPEG conversion, corrupt-file isolation, duplicate-inpu
 - Custom V2 benchmark: 30 originals, eight modes, **240/240** generated and parsed as non-raster SVG, source hashes unchanged. This is technical output validity, not fidelity or readiness acceptance. Two separate three-worker runs (180 + 60). See [metrics and protocol](BENCHMARK.md).
 - Local native PowerPoint test: both professional repositories' provided cross-platform tests ran. The separate round-trip hole test and actual chain from both local engines into the preferred OOXML comparator exposed downstream feature incompatibility; details in [upstream audit](docs/V2_UPSTREAM_AUDIT.md).
 - No Windows 10/11 EXE, PowerPoint COM, Illustrator live or real provider testing in this Linux checkpoint. Codex CLI capability remains blocked before model dispatch; no provider requests.
+
+## Local OCR review preview
+
+Four product-level simulated-input tests cover manual approval, literal glyph
+retention, source binding, output non-overwrite and duplicate-ID rejection.
+Separately ran the real pinned RapidOCR/Free-Svg scripts on the benchmark's
+`hospital_zh-01.png`: three candidates, default export refused, then selectively
+approved two and corrected one. The final editable SVG contained exactly
+`入院评估` and `联合会诊（示例校订）`; `风险分层` was not emitted as live text.
+Verified source hash and strict SVG geometry/bitmap audit. This is Linux CLI
+evidence, not Windows desktop UI or native Office acceptance.
