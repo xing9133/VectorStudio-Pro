@@ -185,3 +185,7 @@ Save a self-contained `.vsproj` snapshot from the editor, or reopen it from the 
 ## V2.5c path anchor preview
 
 Select a path and enable **路径锚点**. The canvas shows endpoint squares and control-point circles; drag to edit the actual path coordinates, including nested affine transforms. Supported commands are M/L/H/V/C/Q/Z (absolute or relative); unsupported smooth and arc commands are refused instead of approximated. Editing very large paths is limited to 2,000 displayed points. Undo/redo and project save retain changed geometry. This is initial node editing, not a full Illustrator-compatible Bézier tool.
+
+## V2.5d layer locks and typography
+
+Lock/unlock individual SVG objects or groups in the editor. Locked ancestry and descendants block geometry, paint, visibility, reorder, grouping and path edits. Locks are undoable and persist in the SVG/project using a private data attribute; they are editor guards, not a security boundary or Office lock. Added font-family and stroke-width editing.

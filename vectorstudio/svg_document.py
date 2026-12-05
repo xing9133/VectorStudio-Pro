@@ -204,7 +204,32 @@ class SVGDocument:
         for m in reversed(chain):result=multiply(result,m)
         return result
 
+    def is_locked(self,key):
+        node=self.nodes[key]
+        while node is not None:
+            if node.get("data-vs-locked")=="1":return True
+            node=self.parents.get(node)
+        return False
+
+    def require_editable(self,key):
+        node=self.nodes[key]
+        if self.is_locked(key) or any(n.get("data-vs-locked")=="1" for n in node.iter()):
+            raise ValueError("Object, ancestor or descendant is locked")
+
+    def lock(self,key,locked=True):
+        node=self.nodes[key]
+        parent=self.parents.get(node)
+        while parent is not None:
+            if parent.get("data-vs-locked")=="1":
+                raise ValueError("Unlock the ancestor first")
+            parent=self.parents.get(parent)
+        def action():
+            if locked:node.set("data-vs-locked","1")
+            else:node.attrib.pop("data-vs-locked",None)
+        self.change(action)
+
     def transform(self,key,dx=0,dy=0,sx=1,sy=1,angle=0,pivot=None):
+        self.require_editable(key)
         vals=(dx,dy,sx,sy,angle)
         if not all(math.isfinite(v) for v in vals) or not .01<=sx<=100 or not .01<=sy<=100 or max(abs(dx),abs(dy))>max(self.viewbox[2:])*4:
             raise ValueError("Invalid transform parameters")
@@ -219,7 +244,8 @@ class SVGDocument:
             raise ValueError("Invalid resulting transform")
         self.change(lambda:node.set("transform","matrix("+" ".join(f"{v:.10g}" for v in merged)+")"))
 
-    def style(self,key,*,fill=None,stroke=None,stroke_width=None,opacity=None,text=None,font_size=None):
+    def style(self,key,*,fill=None,stroke=None,stroke_width=None,opacity=None,text=None,font_size=None,font_family=None):
+        self.require_editable(key)
         node=self.nodes[key]
         changes={}
         for name,value in (("fill",fill),("stroke",stroke)):
@@ -231,7 +257,11 @@ class SVGDocument:
             if value is not None:
                 if not math.isfinite(value) or not lo<=value<=hi:raise ValueError("Invalid "+name)
                 changes[name]=str(value)
-        if text is not None or font_size is not None:
+        if font_family is not None:
+            if not isinstance(font_family,str) or not re.fullmatch(r"[\w ,'-]{1,100}",font_family):
+                raise ValueError("Invalid font family")
+            changes["font-family"]=font_family
+        if text is not None or font_size is not None or font_family is not None:
             if tag(node)!="text" or len(node):
                 raise ValueError("Only plain text objects support direct text/font edits; styled spans are preserved")
         if text is not None and (len(text)>2000 or any(ord(c)<32 for c in text)):
@@ -250,6 +280,7 @@ class SVGDocument:
         self.change(action)
 
     def visibility(self,key,hidden):
+        self.require_editable(key)
         node=self.nodes[key]
         def action():
             if hidden:node.set("display","none")
@@ -260,11 +291,13 @@ class SVGDocument:
         self.change(action)
 
     def reorder(self,key,delta):
+        self.require_editable(key)
         node=self.nodes[key];parent=self.parents[node]
         siblings=list(parent);i=siblings.index(node)
         target=i+delta
         if delta not in (-1,1) or not 0<=target<len(siblings) or tag(siblings[target]) not in OBJECTS:
             return False
+        self.require_editable(siblings[target].get("id"))
         def action():
             parent.remove(node);parent.insert(target,node)
         self.change(action);return True
@@ -301,6 +334,7 @@ class SVGDocument:
         return points
 
     def move_path_point(self,key,index,offset,x,y):
+        self.require_editable(key)
         from .path_nodes import parse_path,update
         node=self.nodes[key]
         if tag(node)!="path":raise ValueError("Select an SVG path")
@@ -312,6 +346,7 @@ class SVGDocument:
     def group(self,keys):
         keys=list(dict.fromkeys(keys))
         if len(keys)<2:raise ValueError("Select at least two sibling objects")
+        for key in keys:self.require_editable(key)
         nodes=[self.nodes[k] for k in keys]
         parent=self.parents[nodes[0]]
         if any(self.parents[node] is not parent for node in nodes):
@@ -332,6 +367,7 @@ class SVGDocument:
         return key
 
     def ungroup(self,key):
+        self.require_editable(key)
         group=self.nodes[key]
         if tag(group)!="g" or set(group.attrib)!={"id"}:
             raise ValueError("Only plain groups without shared transforms or styles can be ungrouped safely")

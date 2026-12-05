@@ -102,3 +102,7 @@ V2.5a first CI (47526338080) failed on both OSes because the selected-object dif
 ## V2.5c native path anchor candidate
 
 Added native SVG endpoint/control-point editing for supported absolute/relative M/L/H/V/C/Q/Z paths. Nested transforms map drag coordinates into path space. Unsupported path commands fail closed, and the current edit can be undone. New tests cover actual rendered curve changes; exact-head CI pending. Full Bézier tooling, locked layers, region replacement and Windows GUI acceptance remain open.
+
+## V2.5d layer management candidate
+
+V2.5c exact-head CI passed (47526740030). Added hierarchy-aware object locks, persisted lock state, typography and stroke width UI. New tests verify edit rejection, undo and project reopening. Exact-head CI pending.

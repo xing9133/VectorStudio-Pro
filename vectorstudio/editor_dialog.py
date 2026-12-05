@@ -41,7 +41,7 @@ class EditorDialog:
         for title,command in (("撤销",self.undo),("重做",self.redo),("移动",self.move_dialog),
                               ("缩放/旋转",self.transform_dialog),("填充",lambda:self.paint("fill")),
                               ("边框",lambda:self.paint("stroke")),("不透明度",self.opacity),
-                              ("文字",self.text),("隐藏/显示",self.toggle),
+                              ("文字",self.text),("隐藏/显示",self.toggle),("锁定/解锁",self.toggle_lock),
                               ("前移",lambda:self.order(1)),("后移",lambda:self.order(-1))):
             ttk.Button(bar,text=title,command=command).pack(side="left",padx=2)
         nav=ttk.Frame(w,padding=6);nav.pack(fill="x")
@@ -53,6 +53,8 @@ class EditorDialog:
         ttk.Button(nav,text="保存项目…",command=self.save_session).pack(side="right",padx=3)
         ttk.Button(nav,text="组合",command=self.group).pack(side="left",padx=3)
         ttk.Button(nav,text="取消组合",command=self.ungroup).pack(side="left",padx=3)
+        ttk.Button(nav,text="线宽",command=self.line_width).pack(side="left",padx=3)
+        ttk.Button(nav,text="字体",command=self.font_family).pack(side="left",padx=3)
         ttk.Button(nav,text="导出 PPTX…",command=self.export_pptx).pack(side="right",padx=3)
         panes=ttk.Panedwindow(w,orient="horizontal");panes.pack(fill="both",expand=True,padx=6)
         self.views=[]
@@ -82,6 +84,7 @@ class EditorDialog:
             parent=self.doc.parents[node].get("id","")
             parent=parent if self.tree.exists(parent) else ""
             suffix=" [隐藏]" if node.get("display")=="none" else ""
+            if self.doc.is_locked(key):suffix+=" [锁定]"
             content=(node.text or "")[:25] if tag(node)=="text" else ""
             self.tree.insert(parent,"end",iid=key,text=f"{tag(node)} {key} {content}{suffix}",open=False)
         if selected in self.doc.nodes:
@@ -99,7 +102,7 @@ class EditorDialog:
         try:self.box=self.doc.visible_box(self.selected,self.preview) if self.selected else None
         except Exception as exc:self.box=None;self.status.set(f"选区预览失败：{exc}")
         self.points=[]
-        if self.anchor_mode.get() and self.selected:
+        if self.anchor_mode.get() and self.selected and not self.doc.is_locked(self.selected):
             try:
                 points=self.doc.path_points(self.selected)
                 if len(points)>2000:raise ValueError("路径点过多；请选择较小的独立路径")
@@ -144,6 +147,8 @@ class EditorDialog:
 
     def press(self,event):
         self.drag=None;self.point_drag=None
+        if self.selected and self.doc.is_locked(self.selected):
+            self.status.set("对象已锁定，请先解锁。");return
         if self.anchor_mode.get():
             if not self.mapping or not self.points:return
             x,y,sx,sy=self.mapping;vx,vy,_,_=self.doc.viewbox
@@ -205,6 +210,20 @@ class EditorDialog:
         if value is not None:
             size=simpledialog.askfloat("字号","画布单位（取消则保持）",minvalue=1,maxvalue=1000,parent=self.window)
             self.execute(lambda:self.doc.style(self.selected,text=value,font_size=size))
+
+    def toggle_lock(self):
+        if self.selected:
+            self.execute(lambda:self.doc.lock(self.selected,self.doc.nodes[self.selected].get("data-vs-locked")!="1"))
+
+    def line_width(self):
+        if not self.selected:return
+        value=simpledialog.askfloat("线宽","画布单位",minvalue=0,maxvalue=1000,parent=self.window)
+        if value is not None:self.execute(lambda:self.doc.style(self.selected,stroke_width=value))
+
+    def font_family(self):
+        if not self.selected:return
+        value=simpledialog.askstring("字体","输入已安装字体名称",parent=self.window)
+        if value:self.execute(lambda:self.doc.style(self.selected,font_family=value))
 
     def toggle(self):
         if self.selected:self.execute(lambda:self.doc.visibility(self.selected,self.doc.nodes[self.selected].get("display")!="none"))
