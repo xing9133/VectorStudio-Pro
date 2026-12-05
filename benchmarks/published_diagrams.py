@@ -42,6 +42,8 @@ def geometry(node):
         return float(node.get(name))
     pad = float(node.get("stroke-width", 0)) / 2
     if tag == "rect":
+        if float(node.get("rx", 0)) > 0:
+            tag = "rounded_rect"
         x, y = get("x"), get("y")
         box = x-pad, y-pad, x+get("width")+pad, y+get("height")+pad
     elif tag in {"ellipse", "circle"}:
@@ -52,9 +54,9 @@ def geometry(node):
         x, y = (get("x1"), get("x2")), (get("y1"), get("y2"))
         box = min(x)-pad*(x[0]==x[1]), min(y)-pad*(y[0]==y[1]), max(x)+pad*(x[0]==x[1]), max(y)+pad*(y[0]==y[1])
     elif tag == "polygon":
-        tag = "arrow"
+        tag = node.get("data-vs-shape", "arrow")
         x, y = zip(*(tuple(map(float, pt.split(","))) for pt in node.get("points").split()))
-        box = min(x), min(y), max(x), max(y)
+        box = min(x)-pad, min(y)-pad, max(x)+pad, max(y)+pad
     else:
         raise ValueError(f"Unexpected candidate {tag}")
     return tag, box

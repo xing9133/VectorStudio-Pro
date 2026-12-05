@@ -81,3 +81,9 @@ See [methodology, sources and results](benchmarks/PUBLISHED_DIAGRAMS.md). Two ac
 ## Stage 3 supported region OCR
 
 Local tests run actual Tesseract 5 on two bounded Chinese/English blocks, exclude a third label, verify original-coordinate boxes, refuse unreviewed export, verify native reviewed SVG and unchanged input. Validation rejects overlap, out-of-image coordinates and over-limit requests. The published benchmark reruns the 12 annotated regions through the supported region API, not a direct Tesseract probe. The Tk drag interaction is covered by a new cloud Xvfb case; local shell has no display and the new widget case is pending there. Windows native OCR/GUI and EXE are not claimed.
+
+[Run 47494325339](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47494325339) on `7b398d4` passed actual Linux bilingual CLI region OCR and real Tk drag selection (verified both named tests in logs); both Linux and Windows jobs passed. Windows native Tk/Tesseract/EXE not tested.
+
+## Colored workflow nodes
+
+Local PNG/JPEG regression confirms rounded nodes/diamonds with text and touching lines recover as editable filled and stroked shapes, independently re-rendered. Broken outlines and a non-diamond parallelogram remain rejected in the test. On the two pinned published diagrams, structured object matches improved from 0/23 to 8/23 (6/11 and 2/12); real links remain 0/8. No hospital data used. New commit cross-platform CI pending.

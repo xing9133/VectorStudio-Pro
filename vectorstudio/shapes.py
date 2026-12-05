@@ -11,6 +11,7 @@ from PIL import Image
 from .connector_candidates import suggest_links
 from .engine import read_diagram
 from .flow_primitives import match_flow
+from .workflow_nodes import color_nodes
 from .labels import _digest, _output_path, _write_new
 
 
@@ -111,6 +112,11 @@ def _detect(source: Path):
         found.append((y, x, w, h, kind, "#" + "".join(f"{v:02x}" for v in median), stroke, points))
         if len(found) > MAX_CANDIDATES:
             raise ValueError("Too many shape candidates; crop the diagram first.")
+    occupied = [shape[:4] for shape in found]
+    for candidate in color_nodes(rgb, background, occupied):
+        found.append(candidate)
+        if len(found) > MAX_CANDIDATES:
+            raise ValueError("Too many shape candidates; crop the diagram first.")
     return original.size, sorted(found, key=lambda shape: shape[:2]), None
 
 
@@ -140,9 +146,18 @@ def export_candidate_shapes(source: Path, output: Path):
         elif kind == "arrow":
             tag = "polygon"
             attrs = {"points": " ".join(f"{x + px:g},{y + py:g}" for px, py in points)}
-        elif kind == "rect":
+        elif kind == "diamond":
+            tag = "polygon"
+            d = stroke / 2
+            coords = ((x+w/2, y+d), (x+w-d, y+h/2), (x+w/2, y+h-d), (x+d, y+h/2))
+            attrs = {"points": " ".join(f"{px:g},{py:g}" for px, py in coords),
+                     "data-vs-shape": "diamond", "stroke-linejoin": "round"}
+        elif kind in {"rect", "rounded_rect"}:
+            tag = "rect"
             attrs = {"x": f"{x + stroke / 2:g}", "y": f"{y + stroke / 2:g}",
                      "width": str(w - stroke), "height": str(h - stroke)}
+            if kind == "rounded_rect":
+                attrs["rx"] = f"{points['radius']:g}"
         else:
             attrs = {"cx": f"{x + w / 2:g}", "cy": f"{y + h / 2:g}"}
             if kind == "circle":
@@ -150,6 +165,8 @@ def export_candidate_shapes(source: Path, output: Path):
             else:
                 attrs.update(rx=f"{(w - stroke) / 2:g}", ry=f"{(h - stroke) / 2:g}")
         paint = {"fill": "none", "stroke": color, "stroke-width": str(stroke)} if stroke else {"fill": color}
+        if isinstance(points, dict):
+            paint = {"fill": color, "stroke": points["stroke"], "stroke-width": str(stroke)}
         if i in links:
             origin, destination = links[i]
             attrs.update({"data-vs-from": f"vs-candidate-{origin}",

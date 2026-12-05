@@ -281,3 +281,45 @@ class ShapeTests(unittest.TestCase):
             self.assertEqual(payload["linked_candidates"], 0)
             line = ET.parse(out).find(".//" + NS + "line")
             self.assertIsNone(line.get("data-vs-from"))
+
+    def test_colored_nodes_survive_touching_ink_and_internal_text(self):
+        for ext in ("png", "jpg"):
+            with self.subTest(ext=ext), tempfile.TemporaryDirectory() as temp:
+                src, out = Path(temp) / ("diagram." + ext), Path(temp) / "shapes.svg"
+                pic = Image.new("RGB", (610, 440), "#fcfcfc")
+                d = ImageDraw.Draw(pic)
+                ink = "#252541"
+                d.rounded_rectangle((38, 46, 224, 145), radius=19,
+                                    fill="#fac2cf", outline=ink, width=4)
+                d.text((84, 91), "First step", fill=ink)
+                d.line([(145, 144), (145, 197), (187, 197)], fill=ink, width=4)
+                d.polygon([(302, 184), (423, 262), (302, 340), (181, 262)],
+                          fill="#f7ec76", outline=ink, width=4)
+                d.text((276, 256), "Decision", fill=ink)
+                d.line([(187, 197), (187, 261), (180, 261)], fill=ink, width=4)
+                d.rounded_rectangle((458, 48, 580, 152), radius=16,
+                                    fill="#ace7aa", outline=ink, width=4)
+                d.rectangle((450, 88, 478, 126), fill="#fcfcfc")  # open / clipped contour
+                d.polygon([(480, 205), (580, 205), (548, 325), (448, 325)],
+                          fill="#aac9ee", outline=ink, width=4)  # not a diamond
+                pic.save(src, quality=95, subsampling=0)
+                before = src.read_bytes()
+                result = self.run_cli(src, out)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)["counts"],
+                                 {"rounded_rect": 1, "diamond": 1})
+                rounded, diamond = list(ET.parse(out).getroot().find(NS + "g"))
+                self.assertEqual(rounded.tag, NS+"rect")
+                self.assertGreater(float(rounded.get("rx")), 9)
+                self.assertEqual(diamond.tag, NS+"polygon")
+                self.assertEqual(diamond.get("data-vs-shape"), "diamond")
+                for node in (rounded, diamond):
+                    self.assertGreaterEqual(float(node.get("stroke-width")), 2)
+                    self.assertEqual(node.get("stroke")[:2], "#2")
+                with Image.open(io.BytesIO(resvg_py.svg_to_bytes(svg_path=str(out)))) as rendered:
+                    rgba = rendered.convert("RGBA")
+                    self.assertGreater(rgba.getpixel((133, 88))[0], 230)
+                    self.assertGreater(rgba.getpixel((299, 240))[1], 210)
+                    for x, y in ((39, 48), (145, 174), (518, 115), (530, 270)):
+                        self.assertEqual(rgba.getpixel((x, y))[3], 0)
+                self.assertEqual(src.read_bytes(), before)

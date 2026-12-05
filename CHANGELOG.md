@@ -18,3 +18,4 @@
 - Annotate unambiguous line/arrow relations as reviewable SVG endpoint metadata; ambiguous shapes remain unlinked.
 - Add an offline, provenance-pinned published diagram baseline for visual trace, native objects, links and OCR phrases.
 - Support explicit source-pixel OCR regions in the CLI and desktop, retaining source coordinates and mandatory review.
+- Separate colored workflow-node fills from touching dark outlines/connectors, recovering native rounded rectangles and diamonds.

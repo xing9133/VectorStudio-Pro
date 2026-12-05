@@ -20,3 +20,7 @@ Object match: same shape kind and bounding box IoU at least 0.5, one-to-one. Rou
 | FlowChart | 0/12 | 0/3 | 0/2 | 2/2 | 0.120 | 19/0 |
 
 Current interpretation: the core trace reproduces their appearance as paths, not structured diagrams or editable text. Native shape recognition on isolated generated fixtures does not generalize to touching diagrams, mixed stroke/fill, or unsupported silhouettes. Text inside frames was missed; manually isolated recognition recovered it on this sample. The new region workflow lets the person mark those areas without changing the original; its tests verify returned coordinates. Automatic region detection remains unverified. These two English diagrams are development examples, not a broad estimate or a release/Stage 3 pass.
+
+## Interior segmentation follow-up
+
+Rerunning the same pinned originals and same match criteria after separating colored interiors from dark strokes recovered all six workflow nodes in Lamp, but none of its five attached arrows (6/11 objects). On FlowChart it recovered the decision diamond and square-corner rectangle (2/12 objects); the near-edge rounded nodes, parallelogram and arrows remain misses. Thus 8/23 objects total, 0/8 verified links. Whole-image and manually bounded OCR remained 4/12 and 12/12 respectively. Improvement is measured on the two development samples, not a general accuracy estimate.
