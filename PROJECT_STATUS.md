@@ -172,3 +172,7 @@ Flat repair exact-head standard CI passed (47533174367). Added region-based cont
 ## V2.7 Pro 4c direct AI candidate UI
 
 Actual flat-repair published benchmark completed (47533174364): 36 candidates, 0 repaired components, 0 modified pixels; fitted SSIM 0.948602 and MAE 3.876097 unchanged. Retain optional mode, no real-image improvement claim. Added direct editor AI region request with explicit endpoint/model/key and consent, background UI worker, and review-only selection. Tk refusal/review regression added. No live provider test, semantic segmentation or arrow-relation verification yet. Latest CI pending.
+
+## V2.7 Pro 6a guarded cubic curve fitting candidate
+
+AI candidate GUI exact-head standard CI passed (47534005125). Real prior region selection confirmed 26 contained and 24 crossing (47533795739). Local independent CairoSVG experiment on actual spatial SCI SVG: tolerance 0.35 gave no curves; 0.6 produced 310 cubics, coordinate pairs 70802→69744, RGBA MAE 0.039065, 0.1101% pixels delta>16, max delta 69. 0.75 produced 499 cubics but max delta 113, hence would be refused by new gate. Added optional native curve fitting, anchor compatibility test, and actual SCI CI. Production resvg acceptance pending. Not semantic segmentation or guaranteed topology preservation.

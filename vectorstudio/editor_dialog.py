@@ -67,6 +67,7 @@ class EditorDialog:
         ttk.Button(tools,text="质量分析…",command=self.open_quality).pack(side="left",padx=3)
         ttk.Button(tools,text="空间拆分…",command=self.spatial_split).pack(side="left",padx=3)
         ttk.Button(tools,text="简化路径…",command=self.simplify_paths).pack(side="left",padx=3)
+        ttk.Button(nav,text="曲线拟合…",command=self.fit_curves).pack(side="left",padx=3)
         sets=ttk.Frame(w,padding=(6,0,6,4));sets.pack(fill="x")
         ttk.Label(sets,text="跨颜色对象集合").pack(side="left",padx=3)
         self.set_name=tk.StringVar(w)
@@ -423,6 +424,16 @@ class EditorDialog:
     def remove_set(self):
         name=self.set_name.get()
         if name:self.execute(lambda:self.doc.remove_object_set(name))
+
+    def fit_curves(self):
+        keys=self.tree.selection()
+        tolerance=simpledialog.askfloat("贝塞尔曲线拟合","所选路径（无选择则全图）；采样容差 0–0.75 像素。\n近似操作，不能保证拓扑或科学语义，请放大检查细节。",
+                                     initialvalue=.6,minvalue=.01,maxvalue=.75,parent=self.window)
+        if tolerance is None:return
+        result={}
+        self.execute(lambda:result.update(self.doc.fit_curves(keys or None,tolerance=tolerance)))
+        if result:self.status.set(f"生成 {result['cubic_segments']} 段三次曲线；坐标对减少 {result['coordinate_pairs_before']-result['coordinate_pairs_after']}；"
+                                  f"RGBA MAE {result['rgba_mae']:.4f}。请复核，支持撤销。")
 
     def simplify_paths(self):
         keys=self.tree.selection()

@@ -66,6 +66,14 @@ try:
             regional.name_object_set(facts["contained"],"Mitochondrion region - unverified candidates")
             regional.export(out/"review-region.svg")
     try:
+        curves=SVGDocument(split_path)
+        curve_report=curves.fit_curves()
+        curve_path=out/"offline-curves.svg";curves.export(curve_path)
+        record("offline-curves",curve_path,curve_report)
+    except Exception as exc:
+        report["curve_failure"]=str(exc)[:500]
+        print("CURVE_BENCHMARK_FAILED",report["curve_failure"],flush=True)
+    try:
         simplification=doc.simplify_polygons()
         simplified=out/"offline-spatial-simplified.svg";doc.export(simplified)
         record("offline-spatial-simplified",simplified,simplification)

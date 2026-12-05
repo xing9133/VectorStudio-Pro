@@ -228,6 +228,30 @@ class SVGDocument:
             else:node.attrib.pop("data-vs-locked",None)
         self.change(action)
 
+    def fit_curves(self,keys=None,tolerance=.6):
+        import numpy as np
+        from .curve_fit import fit
+        if keys is not None:
+            keys=list(keys)
+            for key in keys:self.require_editable(key)
+        before=self.preview()
+        if self.viewbox!=(0.,0.,float(before.width),float(before.height)):
+            raise ValueError("Curve fitting requires one SVG unit per rendered pixel")
+        report={}
+        def action():
+            report.update(fit(self.root,tolerance=tolerance,keys=keys))
+            after=render(self.root)
+            if before.size!=after.size:raise ValueError("Curve fitting changed canvas")
+            delta=np.abs(np.asarray(before,dtype=np.int16)-np.asarray(after,dtype=np.int16))
+            report["rgba_mae"]=float(delta.mean())
+            report["fraction_pixels_delta_gt16"]=float((delta.max(axis=2)>16).mean())
+            report["max_channel_delta"]=int(delta.max())
+            if report["rgba_mae"]>.15 or report["fraction_pixels_delta_gt16"]>.005 or report["max_channel_delta"]>96:
+                raise ValueError("Curve fitting exceeds visual error budget; original retained")
+            report["human_review_required"]=True
+        self.change(action)
+        return report
+
     def simplify_polygons(self,keys=None,tolerance=.5):
         import numpy as np
         from .guarded_simplify import simplify
