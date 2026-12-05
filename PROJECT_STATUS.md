@@ -60,3 +60,7 @@ See [V2 audit](docs/V2_UPSTREAM_AUDIT.md), [benchmark](BENCHMARK.md) and [test r
   gradients, diagram connectors as semantic Office connectors, and installer
   release remain open. Inspect TEST_REPORT.md for fidelity and OCR limits.
 
+
+## V2.2 implementation candidate
+
+Added opt-in pinned cell-su7free Precision and Contour into the actual CLI and single-image Tk workflow, including local runtime selection, audit, preview and source/no-clobber checks. Free-Svg default, batch and reviewed OCR remain unchanged. CI now explicitly provisions the independent public upstream in a Linux runtime and exercises actual CLI and GUI. Acceptance pending; no claims about Windows real runtime, complex scientific fidelity, integrated OCR across engines, AI or EXE.

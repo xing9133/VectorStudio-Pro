@@ -42,6 +42,21 @@ jobs:
           sudo apt-get install -y tesseract-ocr tesseract-ocr-eng tesseract-ocr-chi-sim fonts-noto-cjk
           python -m unittest discover -s tests -p 'test_labels.py' -v
           timeout 100s xvfb-run -a python -m unittest discover -s tests -p 'test_region_ocr_gui.py' -k ocr_review -v
+      - name: Exercise actual pinned cell-su7free in a separate runtime
+        if: runner.os == 'Linux'
+        env:
+          VECTORSTUDIO_CELL_TEST: '1'
+          VECTORSTUDIO_GUI_TEST: '1'
+        run: |
+          upstream="$RUNNER_TEMP/cell-su7free"
+          runtime="$RUNNER_TEMP/cell-runtime"
+          git clone --quiet https://github.com/aka-num/cell-su7free.git "$upstream"
+          git -C "$upstream" checkout --quiet 79244920f94b127e87fb958ab1b7418b25e70500
+          python -m venv "$runtime"
+          "$runtime/bin/python" -m pip install -r "$upstream/requirements.txt"
+          export VECTORSTUDIO_CELL_CHECKOUT="$upstream"
+          export VECTORSTUDIO_CELL_PYTHON="$runtime/bin/python"
+          timeout 240s xvfb-run -a python -m unittest discover -s tests -p 'test_cell_engine.py' -v
       - run: python -m benchmarks.run --out results
       - uses: actions/upload-artifact@v4
         with:

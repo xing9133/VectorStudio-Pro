@@ -133,3 +133,13 @@ near-exact fidelity for arbitrary real figures.
 ## Integration V2.1 candidate
 
 Both development lines are present in this branch. RapidOCR review creates the full traced SVG with approved text; the separate **框选 OCR（文字层）** button uses Tesseract for a transparent text layer, with PNG/JPEG and region selection. These are distinct workflows, not interchangeable manifests. The CLI also exposes `ocr`, `text-layer`, `shapes` and `compose` (Tesseract/structured candidates). See [Stage 3 usage](docs/STAGE3_USAGE.md). A structured-only compose omits unsupported art. Existing desktop PPTX export remains optional and needs the pinned local backend. Do not treat candidate outputs as verified reconstruction. Integration regression is pending until exact-head CI is verified.
+
+## V2.2 dual-engine preview
+
+The regular single-image desktop workflow now offers Free-Svg, cell-su7free Precision and Contour. Select the latter using the engine menu and point to an independently installed clean checkout at `79244920f94b127e87fb958ab1b7418b25e70500` and its Python. No package installation, OCR or cloud call occurs during conversion; AI is disabled. The batch and OCR review flows still use Free-Svg. Native PPTX compatibility is checked separately and may reject unsupported gradients.
+
+```sh
+python -m vectorstudio trace diagram.png output.svg --input-kind diagram --engine cell-precision --cell-checkout PATH --cell-python PYTHON
+```
+
+The engine must pass strict raster-free SVG validation. The external runtime is not bundled. Setup requires its own environment and is not an EXE installation. Real integration test acceptance is pending exact-head CI.

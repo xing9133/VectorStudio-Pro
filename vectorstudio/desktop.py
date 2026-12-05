@@ -1,5 +1,6 @@
 """Local desktop shell for comparing a diagram and its actual SVG render."""
 
+import os
 from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
@@ -10,6 +11,7 @@ from .batch_dialog import BatchDialog
 from .desktop_job import TraceJob
 from .engine import PRESETS, read_diagram
 from .labels import _digest
+from .cell_engine import ENGINES
 
 
 class Desktop:
@@ -26,6 +28,9 @@ class Desktop:
         self.images = [None, None]
         self.photos = [None, None]
         self.quality = tk.StringVar(root, value="style")
+        self.engine_choice = tk.StringVar(root, value="free-svg")
+        self.cell_checkout = os.environ.get("VECTORSTUDIO_CELL_CHECKOUT")
+        self.cell_python = os.environ.get("VECTORSTUDIO_CELL_PYTHON")
         self.diagram_confirmed = tk.BooleanVar(root)
         self.status = tk.StringVar(root, value="选择 PNG 或 JPG 图示开始。所有处理均在本机。")
         self.source_label = tk.StringVar(root, value="尚未导入")
@@ -40,7 +45,7 @@ class Desktop:
         toolbar.grid(row=0, column=0, sticky="ew")
         self.open_button = ttk.Button(toolbar, text="导入 PNG/JPG", command=self.choose_source)
         self.open_button.pack(side="left")
-        self.batch_button = ttk.Button(toolbar, text="批量转换", command=self.open_batch)
+        self.batch_button = ttk.Button(toolbar, text="批量转换（Free-Svg）", command=self.open_batch)
         self.batch_button.pack(side="left", padx=(4, 0))
         ttk.Label(toolbar, text="  描摹预设：").pack(side="left")
         self.preset = ttk.Combobox(toolbar, textvariable=self.quality, values=PRESETS,
@@ -67,6 +72,12 @@ class Desktop:
         self.region_ocr_button.pack(side="right", padx=4)
         self.pptx_button = ttk.Button(details, text="导出 PPTX…", command=self.open_pptx, state="disabled")
         self.pptx_button.pack(side="right", padx=6)
+        self.engine_picker = ttk.Combobox(details, textvariable=self.engine_choice,
+                                          values=ENGINES, state="readonly", width=16)
+        self.engine_picker.pack(side="left", padx=5)
+        self.engine_picker.bind("<<ComboboxSelected>>", self.engine_changed)
+        self.engine_config = ttk.Button(details, text="引擎设置", command=self.configure_cell)
+        self.engine_config.pack(side="left", padx=3)
 
         body = ttk.Frame(root, padding=(16, 6))
         body.grid(row=3, column=0, sticky="nsew")
@@ -93,6 +104,24 @@ class Desktop:
         self.ocr_button.configure(state="normal" if eligible else "disabled")
         region_eligible = self.source and self.diagram_confirmed.get() and self.timer is None
         self.region_ocr_button.configure(state="normal" if region_eligible else "disabled")
+
+    def engine_changed(self, _event=None):
+        if self.engine_choice.get() != "free-svg":
+            self.quality.set("style")
+            self.preset.configure(state="disabled")
+        else:
+            self.preset.configure(state="readonly")
+
+    def configure_cell(self):
+        checkout = filedialog.askdirectory(parent=self.root, title="选择固定版本的 cell-su7free 仓库")
+        if not checkout:
+            return False
+        python = filedialog.askopenfilename(parent=self.root, title="选择独立环境的 Python 可执行文件")
+        if not python:
+            return False
+        self.cell_checkout, self.cell_python = checkout, python
+        self.status.set("已选择独立引擎环境，启动转换时核验版本。")
+        return True
 
     def open_ocr(self):
         if (not self.source or self.source.suffix.lower() != ".png"
@@ -169,6 +198,10 @@ class Desktop:
     def start(self):
         if not self.source or not self.diagram_confirmed.get() or self.timer is not None:
             return
+        engine = self.engine_choice.get()
+        if engine != "free-svg" and not (self.cell_checkout and self.cell_python):
+            if not self.configure_cell():
+                return
         if self.job:
             self.job.close()
         self.job = None
@@ -177,7 +210,9 @@ class Desktop:
         self.save_button.configure(state="disabled")
         self.pptx_button.configure(state="disabled")
         try:
-            self.job = TraceJob(self.source, self.quality.get())
+            self.job = TraceJob(self.source, self.quality.get() if engine == "free-svg" else "style",
+                                engine=engine, cell_checkout=self.cell_checkout,
+                                cell_python=self.cell_python)
         except (OSError, ValueError) as exc:
             messagebox.showerror("无法启动", str(exc), parent=self.root)
             return
@@ -185,11 +220,13 @@ class Desktop:
         self.batch_button.configure(state="disabled")
         self.start_button.configure(state="disabled")
         self.preset.configure(state="disabled")
+        self.engine_picker.configure(state="disabled")
+        self.engine_config.configure(state="disabled")
         self.confirm.configure(state="disabled")
         self.cancel_button.configure(state="normal")
         self.ocr_button.configure(state="disabled")
         self.region_ocr_button.configure(state="disabled")
-        self.status.set("正在本机描摹，可随时取消。")
+        self.status.set(f"正在本机描摹（{engine}），可取消。")
         self.timer = self.root.after(60, self.poll)
 
     def poll(self):
@@ -212,7 +249,9 @@ class Desktop:
     def set_idle(self):
         self.open_button.configure(state="normal")
         self.batch_button.configure(state="normal")
-        self.preset.configure(state="readonly")
+        self.engine_picker.configure(state="readonly")
+        self.engine_config.configure(state="normal")
+        self.engine_changed()
         self.confirm.configure(state="normal")
         self.cancel_button.configure(state="disabled")
         self.enable_start()
@@ -275,7 +314,7 @@ class Desktop:
             self.job.close()
         self.root.destroy()
         self.photos[:]=[None,None]
-        self.quality=self.diagram_confirmed=self.status=self.source_label=None
+        self.quality=self.diagram_confirmed=self.status=self.source_label=self.engine_choice=None
 
 
 def main():

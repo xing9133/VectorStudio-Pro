@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -14,12 +15,19 @@ import tempfile
 from PIL import Image
 
 from .engine import PRESETS
+from .cell_engine import ENGINES
 
 
 class TraceJob:
     """Run the actual CLI in an isolated process; nothing is exported implicitly."""
 
-    def __init__(self, source: Path, quality: str):
+    def __init__(self, source: Path, quality: str, *, engine="free-svg",
+                 cell_checkout=None, cell_python=None):
+        if engine not in ENGINES:
+            raise ValueError("Unknown tracing engine.")
+        if engine != "free-svg" and (not cell_checkout or not cell_python):
+            raise ValueError("Configure cell-su7free first.")
+        self.engine = engine
         if quality not in PRESETS:
             raise ValueError("Unknown quality profile.")
         self.source = Path(source).resolve(strict=True)
@@ -34,14 +42,18 @@ class TraceJob:
         python = Path(sys.executable)
         if os.name == "nt" and python.name.lower() == "pythonw.exe":
             python = python.with_name("python.exe")
+        flags = ["--engine", engine]
+        if engine != "free-svg":
+            flags.extend(["--cell-checkout", str(cell_checkout), "--cell-python", str(cell_python)])
         try:
             with self._stdout.open("wb") as out, self._stderr.open("wb") as err:
                 self._process = subprocess.Popen(
                     [str(python), "-X", "utf8", "-m", "vectorstudio", "trace",
                      str(self.source), str(self._output), "--quality", quality,
-                     "--input-kind", "diagram"],
+                     "--input-kind", "diagram", *flags],
                     stdout=out, stderr=err, stdin=subprocess.DEVNULL,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                    start_new_session=(os.name != "nt"),
                 )
         except BaseException:
             self._temp.cleanup()
@@ -96,14 +108,30 @@ class TraceJob:
             return
         if self._process.poll() is None:
             self.cancelled = True
+            # External engine runs below our CLI process; stop the entire tree.
+            if os.name == "nt" and self.engine != "free-svg":
+                taskkill = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32/taskkill.exe"
+                try:
+                    subprocess.run([str(taskkill), "/PID", str(self._process.pid), "/T", "/F"],
+                                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL, timeout=5,
+                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
             try:
-                self._process.terminate()
+                if os.name != "nt":
+                    os.killpg(self._process.pid, signal.SIGTERM)
+                elif self._process.poll() is None:
+                    self._process.terminate()
             except ProcessLookupError:
                 pass
             try:
-                self._process.wait(timeout=1)
+                self._process.wait(timeout=2)
             except subprocess.TimeoutExpired:
-                self._process.kill()
+                if os.name != "nt":
+                    os.killpg(self._process.pid, signal.SIGKILL)
+                else:
+                    self._process.kill()
                 self._process.wait(timeout=2)
         self._closed = True
         self._temp.cleanup()

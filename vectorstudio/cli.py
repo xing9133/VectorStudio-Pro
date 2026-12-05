@@ -25,6 +25,10 @@ def main() -> int:
     trace.add_argument("output", type=Path)
     trace.add_argument("--quality", choices=PRESETS, default="style")
     trace.add_argument("--overwrite", action="store_true")
+    from .cell_engine import ENGINES
+    trace.add_argument("--engine", choices=ENGINES, default="free-svg")
+    trace.add_argument("--cell-checkout", type=Path)
+    trace.add_argument("--cell-python", type=Path)
     from .labels import LANGUAGES, export_label_layer, recognize_labels
     ocr = subs.add_parser("ocr", help="recognize diagram labels with local Tesseract")
     ocr.add_argument("input", type=Path)
@@ -60,8 +64,18 @@ def main() -> int:
         elif args.operation == "shapes":
             from .shapes import export_candidate_shapes
             result = export_candidate_shapes(args.input, args.output)
+        elif args.engine != "free-svg":
+            from .cell_engine import LocalCellRuntime, trace_cell
+            if args.quality != "style":
+                raise ValueError("Free-Svg quality presets do not apply to cell-su7free")
+            if args.cell_checkout is None or args.cell_python is None:
+                raise ValueError("Cell engine requires --cell-checkout and --cell-python")
+            runtime = LocalCellRuntime(args.cell_checkout, args.cell_python)
+            result = trace_cell(args.input, args.output, runtime=runtime, engine=args.engine,
+                                overwrite=args.overwrite)
         else:
             result = trace_diagram(args.input, args.output, quality=args.quality, overwrite=args.overwrite)
+            result["engine"] = "free-svg"
     except (OSError, ValueError, RuntimeError) as error:
         print(f"vectorstudio: {error}", file=sys.stderr)
         return 1
