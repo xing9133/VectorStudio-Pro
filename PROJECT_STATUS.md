@@ -230,3 +230,7 @@ Previous gradient candidate exact-head standard CI and published benchmark passe
 ## V2.8a Windows portable candidate
 
 Added frozen-worker routing, explicit entry point, packaged Tk+trace+resvg+connector+project smoke, private Windows build workflow with hash/artifact. No external OCR/Cell/Office/AI runtimes bundled. Build pending; no public release or user image upload.
+
+## V2.8b localhost web conversion preview
+
+Added loopback-only browser conversion page, pinned optional Cell configuration, request/session and diagram guards, native-resolution SSIM, actual SVG download and HTTP integration test. Browser editor and packaged GUI route not yet verified. Latest CI pending; no external upload, public release or high-resolution private input included.

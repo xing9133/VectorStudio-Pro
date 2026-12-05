@@ -301,3 +301,7 @@ Core fidelity algorithms frozen; see docs/DELIVERY_GATES.md. Add manually review
 ## V2.8 private portable build candidate
 
 Windows workflow builds a console-enabled one-folder PyInstaller candidate with an allowlisted trace worker re-entry and an actual packaged Tk/trace/render/project reload smoke. Do not claim an EXE is delivered until the build artifact and smoke pass. Optional pinned Cell/OCR runtimes and professional apps remain separate; no public release until licensing review.
+
+## V2.8b localhost browser preview
+
+Run `python -m vectorstudio.local_web` (or the portable EXE `--local-web` after packaging validation). Bound only to 127.0.0.1, random port/session token, strict Host/Origin guard, single-job limit, bounded PNG/JPEG input, no arbitrary paths, no AI upload. Optional `--cell-checkout` and `--cell-python` enable separately installed pinned Cell engines. Browser shows actual PNG preview, native-size metrics and downloads a validated SVG. No SVG injection into page. Browser object editing/OCR is not included yet; use desktop. HTTP roundtrip regression added; actual browser GUI and packaged route still require validation.
