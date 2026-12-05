@@ -72,6 +72,8 @@ class OCRDialog:
         self.tiled_button = ttk.Button(actions,text="分区识别（高清）",command=lambda:self.detect(tiled=True))
         self.ai_button = ttk.Button(actions,text="AI 识别…",command=self.detect_ai)
         self.browser_button = ttk.Button(actions,text="ChatGPT网页辅助…",command=self.browser_assist)
+        self.siwc_session=None
+        self.siwc_button=ttk.Button(actions,text="ChatGPT订阅识别（实验）…",command=self.siwc_assist)
         self.preview_button = ttk.Button(actions,text="2. 预览回填",command=self.preview)
         self.ai_edit_button = ttk.Button(actions,text="AI 去字预览…",command=self.preview_ai_edit)
         self.professional_button = ttk.Button(actions,text="小描专业重建…",command=self.preview_professional)
@@ -84,7 +86,7 @@ class OCRDialog:
         self.flat_button = ttk.Button(actions,text="纯色背景修复预览",command=lambda:self.preview(fit_typography=True,flat_repair=True))
         self.protected_button = ttk.Button(actions,text="保护框外·文字回填",command=lambda:self.preview(fit_typography=True,protect_outside=True))
         # Two toolbar rows keep buttons visible on compact Windows displays.
-        for i,w in enumerate((self.detect_button,self.ai_button,self.manual_button,self.preview_button,self.ai_edit_button,self.professional_button,self.save_button,self.editor_button,self.pptx_button,self.quality_button,self.fit_button,self.flat_button,self.tiled_button,self.protected_button,self.browser_button)):
+        for i,w in enumerate((self.detect_button,self.ai_button,self.manual_button,self.preview_button,self.ai_edit_button,self.professional_button,self.save_button,self.editor_button,self.pptx_button,self.quality_button,self.fit_button,self.flat_button,self.tiled_button,self.protected_button,self.browser_button,self.siwc_button)):
             w.grid(row=i//4,column=i%4,sticky="ew",padx=4,pady=3)
         for i in range(4):
             actions.columnconfigure(i,weight=1)
@@ -150,7 +152,7 @@ class OCRDialog:
         busy = self.future is not None
         ready = self.review is not None and any(r["approved"] for r in self.review["text_elements"])
         selected = self.review is not None and bool(self.tree.selection())
-        for w in (self.detect_button,self.tiled_button,self.ai_button,self.browser_button,self.settings_button,self.probe_button,*self.options):
+        for w in (self.detect_button,self.tiled_button,self.ai_button,self.browser_button,self.siwc_button,self.settings_button,self.probe_button,*self.options):
             w.configure(state="disabled" if busy else "normal")
         self.manual_button.configure(state="normal" if self.review is not None and not busy else "disabled")
         self.preview_button.configure(state="normal" if ready and not busy else "disabled")
@@ -306,6 +308,37 @@ class OCRDialog:
             self.status.set("接口响应格式有效；"+detail+"。不代表科研图复刻精度通过。")
         self.status.set("正在验证指定模型；只发送合成测试图。")
         self.work_on(lambda:probe(profile,mode,key,consent=True),ready)
+
+    def siwc_assist(self):
+        if self.future is not None:return
+        from . import siwc
+        if not messagebox.askyesno("Continue with ChatGPT（实验）",
+                "此为官方账户授权实验入口，仅个人本机使用。登录使用订阅额度，不读取网页 Cookie，不回退到付费 API。"
+                "登录后单独确认图片发送。当前仅会话内保留令牌，重启需重新授权。继续？",parent=self.window):return
+        def connect():
+            session=self.siwc_session
+            try:
+                if session is not None:session.bearer()
+            except ValueError:session=None
+            if session is None:session=siwc.sign_in(consent=True)
+            return session,siwc.list_models(session)
+        def connected(result):
+            self.siwc_session,models=result
+            if not models:self.status.set("当前账号没有可用模型。");return
+            shown=models[:30]
+            i=simpledialog.askinteger("选择当前账户模型","\\n".join(f"{i+1}. {name} ({slug})" for i,(slug,name) in enumerate(shown)),
+                                      initialvalue=1,minvalue=1,maxvalue=len(shown),parent=self.window)
+            if i is None:return
+            model=shown[i-1][0]
+            if not messagebox.askyesno("授权本图识别","向 OpenAI 正式 Responses API 发送当前图像，使用 ChatGPT 计划额度。"
+               "仅限有权限的非敏感示意图。识别成功后替换当前校对列表。是否授权？",parent=self.window):return
+            def ready(document):
+                self.review=None;self.drafts.clear();self.selected_key=None
+                self.tree.delete(*self.tree.get_children());self.invalidate();self.show_review(document)
+                self.status.set("订阅模型候选已返回；全部未批准。请核对。")
+            self.work_on(lambda:siwc.recognize(self.source,self.siwc_session,model,consent=True),ready)
+        self.status.set("正在连接官方账户并读取模型列表。")
+        self.work_on(connect,connected)
 
     def browser_assist(self):
         if self.future is not None:return

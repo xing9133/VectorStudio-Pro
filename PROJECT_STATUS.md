@@ -240,3 +240,7 @@ Initial packaged EXE 45504e7 built but smoke failed on missing scipy._external.a
 ## V2.9a API-key optional workflow
 
 Windows packaged smoke passed (47582535988), actual Tk/worker/project/HTTP test, artifact 15958464751. Added provider presets and manual task-bound ChatGPT browser label import. No service calls, no keys saved or image uploads. Official SIWC OAuth registration/credential storage/Responses streaming remains to be implemented and validated; not equivalent to API key. New head tests pending.
+
+## V2.9b official SIWC experimental source integration
+
+Implemented local OAuth authorization with PKCE/state/nonce, stable host and issued-client registration, signature/issuer/audience/expiry/identity validation via optional PyJWT, required plan scopes, memory-only access token, official model discovery and Responses completion guard. OCR GUI explicitly authorizes account and individual image separately; no paid API fallback. No real sign-in or inference exercised; optional dependencies/credential refresh and packaged authentication still pending. CI contract tests only. No actual user source or credentials transmitted.

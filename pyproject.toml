@@ -20,6 +20,9 @@ dependencies = [
   "python-pptx==1.0.2",
   "pypdf==6.0.0",
 ]
+[project.optional-dependencies]
+siwc = ["PyJWT[crypto]>=2.10,<3"]
+
 [project.scripts]
 vectorstudio = "vectorstudio.cli:main"
 
