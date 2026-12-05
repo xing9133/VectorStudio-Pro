@@ -84,7 +84,7 @@ class Desktop:
         self.pptx_button = ttk.Button(details, text="专业导出…", command=self.open_pptx, state="disabled")
         self.pptx_button.pack(side="right", padx=6)
         self.engine_picker = ttk.Combobox(details, textvariable=self.engine_choice,
-                                          values=(*ENGINES,FUSION_ENGINE,CODEX_ENGINE), state="readonly", width=16)
+                                          values=(*ENGINES,FUSION_ENGINE,CODEX_ENGINE), state="readonly", width=21)
         self.engine_picker.pack(side="left", padx=5)
         self.engine_picker.bind("<<ComboboxSelected>>", self.engine_changed)
         self.engine_config = ttk.Button(details, text="引擎设置", command=self.configure_engine)

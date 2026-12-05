@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import tkinter as tk
 from tkinter import filedialog,ttk
 from PIL import Image,ImageTk
-from .fusion import metrics,heatmap
+from .fusion import metrics,heatmap,full_resolution_metrics
 
 def save_new(path,suffix,writer):
     path=Path(path)
@@ -23,12 +23,15 @@ class QualityDialog:
                      "current_render":metrics(original,candidate),"candidate_selection":deepcopy(fusion),
                      "semantic_accuracy_verified":False,"human_review_required":True,
                      "heatmap_scale":"white=0 difference; red=255 maximum channel or alpha difference"}
+        self.report["full_resolution"]=full_resolution_metrics(original,candidate)
         self.heat=heatmap(original,candidate)
         self.window=w=tk.Toplevel(parent);self.previous_grab=parent.grab_current()
         w.title("重建质量与差异热图");w.geometry("870x700");w.minsize(660,480)
         w.transient(parent);w.protocol("WM_DELETE_WINDOW",self.close)
         m=self.report["current_render"]
         ttk.Label(w,text=f"当前 {stage}｜SSIM {m['ssim']:.4f}｜RGB MAE {m['rgb_mae']:.3f}/255｜ΔE00 {m['delta_e00_mean']:.3f}",padding=8,wraplength=800).pack(fill="x")
+        full=self.report["full_resolution"]
+        ttk.Label(w,text=f"原尺寸 {full['full_resolution_size'][0]}×{full['full_resolution_size'][1]}：SSIM {full['full_resolution_rgb_ssim']:.6f}；MAE {full['full_resolution_rgb_mae']:.4f}/255",padding=5).pack(fill="x")
         ttk.Label(w,text=f"前景误差 {m['foreground_mae']:.3f}/255；边缘误差 {m['edge_mae']:.4f}；透明度误差 {m['alpha_mae']:.3f}/255。",padding=6,wraplength=800).pack(fill="x")
         canvas=tk.Canvas(w,bg="#eeeeee",height=300,highlightthickness=0)
         canvas.pack(fill="both",expand=True,padx=8)

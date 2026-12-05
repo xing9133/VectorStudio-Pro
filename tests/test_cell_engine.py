@@ -56,6 +56,21 @@ class CellContract(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     safe_svg(out)
 
+    def test_high_color_adapter_forwards_only_fixed_palette_option(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            rt=object.__new__(LocalCellRuntime)
+            rt.checkout=root;rt.python=Path(sys.executable);rt.env={}
+            with patch.object(rt,"run") as run:
+                rt.render(root/"source.png",root/"result.svg","precision-64")
+                args=run.call_args.args[0]
+                self.assertEqual(args[args.index("--backend")+1],"precision")
+                self.assertEqual(args[args.index("--colors")+1],"64")
+                self.assertEqual(args[args.index("--ai-mode")+1],"off")
+            src=fixture(root/"input.png")
+            result=trace_cell(src,root/"out.svg",runtime=FakeRuntime(),engine="cell-precision-64")
+            self.assertEqual(result["quality"],"precision-64")
+
     def test_wrong_canvas_not_published(self):
         class Wrong(FakeRuntime):
             def render(self, source, output, backend):
@@ -74,6 +89,14 @@ LIVE = os.environ.get("VECTORSTUDIO_CELL_TEST") == "1"
 
 @unittest.skipUnless(LIVE, "requires separately provisioned pinned cell-su7free")
 class CellReal(unittest.TestCase):
+    def test_real_high_color_runtime(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);src=fixture(root/"input.png")
+            rt=LocalCellRuntime(os.environ["VECTORSTUDIO_CELL_CHECKOUT"],os.environ["VECTORSTUDIO_CELL_PYTHON"])
+            result=trace_cell(src,root/"output.svg",runtime=rt,engine="cell-precision-64")
+            self.assertEqual(result["audit"]["status"],"PASS")
+            self.assertEqual(result["audit"]["raster_node_count"],0)
+
     def test_real_cli_process_and_render(self):
         with tempfile.TemporaryDirectory() as folder:
             src = fixture(Path(folder) / "input.png")

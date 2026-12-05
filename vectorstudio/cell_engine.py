@@ -13,7 +13,7 @@ from .engine import read_diagram, _supply_missing_ids
 from ._free_svg.validate_vector_svg import audit_svg
 
 PIN = "79244920f94b127e87fb958ab1b7418b25e70500"
-ENGINES = ("free-svg", "cell-precision", "cell-contour")
+ENGINES = ("free-svg", "cell-precision", "cell-contour", "cell-precision-64")
 MAX_SVG_BYTES = 64 * 1024 * 1024
 URL = re.compile(r"url\(\s*['\"]?([^)'\"\s]+)", re.I)
 
@@ -76,13 +76,17 @@ class LocalCellRuntime:
     def render(self, source, output, backend):
         # Isolate the user configuration and remove all API credential variables.
         # The upstream CLI is explicitly instructed not to call AI or OCR.
+        palette=[]
+        if backend=="precision-64":
+            backend="precision";palette=["--colors","64"]
+        if backend not in {"precision","contour"}:raise ValueError("Unknown Cell backend")
         with tempfile.TemporaryDirectory(prefix="vs-cell-home-") as folder:
             env = dict(self.env, HOME=folder, USERPROFILE=folder,
                        APPDATA=folder, LOCALAPPDATA=folder, XDG_CONFIG_HOME=folder,
                        XDG_CACHE_HOME=folder)
             self.run([self.python, "-B", self.checkout / "app.py", source,
                       "-o", output, "--backend", backend, "--ai-mode", "off",
-                      "--max-pixels", "16000000"], cwd=folder, env=env)
+                      "--max-pixels", "16000000", *palette], cwd=folder, env=env)
 
 
 def trace_cell(source, output, *, runtime, engine="cell-precision", overwrite=False):
@@ -119,5 +123,5 @@ def trace_cell(source, output, *, runtime, engine="cell-precision", overwrite=Fa
             os.replace(svg, output)
         else:
             os.link(svg, output)
-    return {"output": str(output), "engine": engine, "quality": "upstream",
+    return {"output": str(output), "engine": engine, "quality": "precision-64" if engine=="cell-precision-64" else "upstream",
             "width": image.width, "height": image.height, "audit": report}

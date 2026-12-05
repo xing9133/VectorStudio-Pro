@@ -261,3 +261,7 @@ Choose 曲线拟合 for eligible selected flat polygon paths (or all if none sel
 ## V2.7 Pro 4d polygon lasso review
 
 After spatial splitting, draw a rectangular source region, then choose 轮廓套索. Click polygon vertices on the enlarged reference crop; compute isolated native-render alpha overlap of supported flat paths. Completely contained paths are preselected, >=80% overlap and other crossing paths are shown separately and never automatically selected. Review the list before selecting and naming an object set. Bounds prefilter and 180-candidate/2MP limits protect runtime. No SVG mutation or inferred biological segmentation. Isolated alpha includes potentially occluded geometry; not a semantic score. Real SCI benchmark uses a manually outlined blue mitochondrion region for coverage measurement.
+
+## High-resolution precision preset and native-resolution quality
+
+Select `cell-precision-64` in the desktop or CLI `--engine cell-precision-64` (including reviewed OCR). This explicit preset uses the pinned Cell engine with exactly 64 colors instead of its default 32. The normal preset and four-candidate Auto Fusion policy remain unchanged. Larger SVG and more paths are expected. Quality Analysis now separately reports unscaled white-background RGB SSIM/MAE alongside bounded multi-background metrics, with 7x7 SSIM strip halos and a 16MP cap. No scientific correctness or text editability inference.

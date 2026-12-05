@@ -85,6 +85,35 @@ def metrics(reference,candidate):
             "alpha_mae":round(alpha*255,6),"visual_loss":round(float(loss),9),
             "metric_size":list(ref.size)}
 
+def full_resolution_metrics(reference,candidate):
+    """Unscaled white-background RGB SSIM and MAE; bounded memory via row strips.
+
+    SSIM uses the same 7x7 window as skimage's default. Six overlapping
+    halo rows preserve exact window support at strip boundaries.
+    """
+    if reference.size!=candidate.size:raise ValueError("Candidate canvas differs from source")
+    w,h=reference.size
+    if w*h>16_000_000:raise ValueError("Full-resolution evaluation exceeds 16MP")
+    a=np.asarray(composite(reference,"white"))
+    b=np.asarray(composite(candidate,"white"))
+    if min(w,h)<7:
+        e=float(np.abs(a.astype(np.int16)-b.astype(np.int16)).mean())
+        window=min(w,h);window-=1-window%2
+        s=float(structural_similarity(a,b,channel_axis=2,data_range=255,win_size=window)) if window>=3 else 1-e/255
+        return {"full_resolution_rgb_ssim":s,"full_resolution_rgb_mae":e,"full_resolution_size":[w,h]}
+    total=0.;count=0;absolute=0
+    for y in range(0,h,128):
+        stop=min(h,y+128)
+        absolute+=int(np.abs(a[y:stop].astype(np.int16)-b[y:stop].astype(np.int16)).sum(dtype=np.int64))
+        top,bottom=max(3,y),min(h-3,stop)
+        if bottom<=top:continue
+        aa=a[top-3:bottom+3];bb=b[top-3:bottom+3]
+        _,ss=structural_similarity(aa,bb,channel_axis=2,data_range=255,full=True,win_size=7)
+        central=ss[3:-3,3:-3]
+        total+=float(central.sum(dtype=np.float64));count+=central.size
+    return {"full_resolution_rgb_ssim":total/count,"full_resolution_rgb_mae":absolute/(w*h*3),
+            "full_resolution_size":[w,h]}
+
 def heatmap(reference,candidate):
     a,b=paired(reference,candidate,MAX_HEATMAP_SIDE)
     # Show worst channel change on either background, and opacity difference.

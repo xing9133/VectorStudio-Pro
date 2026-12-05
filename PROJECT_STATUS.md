@@ -182,3 +182,7 @@ AI candidate GUI exact-head standard CI passed (47534005125). Real prior region 
 Independent local CairoSVG experiment on the supplied regional SCI SVG with a manually outlined blue mitochondrion (excluding red ROS and nearby arrow) found 20 intersecting paths, 2 fully contained and 6 >=80% but not fully contained. This demonstrates cross-boundary structure remains unresolved. Added read-only native alpha coverage, click polygon and review UI with explicit selection; tests and real figure regression pending. No automatic semantic object membership.
 
 Curve CI 47534594620 rejected the transparent synthetic success fixture at the intentional max-channel render gate. Kept the production limits unchanged; use a white-background smooth contour and 0.1 tolerance for the successful path test, add explicit rejection/rollback test. Exact-head rerun pending.
+
+## V2.7 Pro high-resolution 64-color preset
+
+Private local 2048x2048 graphical abstract benchmark on previous project head: default Cell Precision full-size SSIM 0.975165 / MAE 2.5783; explicit 64-color experiment 0.980315 / 2.0831; no raster nodes, no live text. Source kept local, not committed. Added named 64-color preset and exact-size white-composite metric with bounded strips, tests and GUI integration. New head CI pending; gradient/semantic separation and editable text remain open. No change to default Auto Fusion candidate policy.
