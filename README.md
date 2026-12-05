@@ -189,3 +189,7 @@ Select a path and enable **路径锚点**. The canvas shows endpoint squares and
 ## V2.5d layer locks and typography
 
 Lock/unlock individual SVG objects or groups in the editor. Locked ancestry and descendants block geometry, paint, visibility, reorder, grouping and path edits. Locks are undoable and persist in the SVG/project using a private data attribute; they are editor guards, not a security boundary or Office lock. Added font-family and stroke-width editing.
+
+## V2.5e guarded local region retracing
+
+Select contiguous root-level shapes or groups, then use **局部重建** with source-pixel coordinates. Only isolated regions (16x16 minimum, 1 MP maximum) are allowed. Uses actual local Free-Svg tracing and inserts a translated vector group with new IDs. Locked objects, existing live text, referenced objects, nonuniform overlapping artwork or changes outside the selected rectangle reject the operation. Undo/redo preserves the original candidate. The preview may still need scientific review; labels originally baked into raster can become paths. This is a synchronous initial local patch, not general arbitrary cross-layer fusion or AI repair.

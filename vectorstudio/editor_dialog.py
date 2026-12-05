@@ -55,6 +55,7 @@ class EditorDialog:
         ttk.Button(nav,text="取消组合",command=self.ungroup).pack(side="left",padx=3)
         ttk.Button(nav,text="线宽",command=self.line_width).pack(side="left",padx=3)
         ttk.Button(nav,text="字体",command=self.font_family).pack(side="left",padx=3)
+        ttk.Button(nav,text="局部重建…",command=self.rebuild_region).pack(side="left",padx=3)
         ttk.Button(nav,text="导出 PPTX…",command=self.export_pptx).pack(side="right",padx=3)
         panes=ttk.Panedwindow(w,orient="horizontal");panes.pack(fill="both",expand=True,padx=6)
         self.views=[]
@@ -233,6 +234,25 @@ class EditorDialog:
 
     def undo(self):self.execute(self.doc.undo)
     def redo(self):self.execute(self.doc.redo)
+
+    def rebuild_region(self):
+        keys=self.tree.selection()
+        if not keys:return
+        raw=simpledialog.askstring("局部重新描摹","原图像素 x0,y0,x1,y1（选中连续根对象；不可覆盖文字）",
+                                   parent=self.window)
+        if not raw:return
+        try:
+            box=tuple(int(v.strip()) for v in raw.split(","))
+            if len(box)!=4:raise ValueError("必须输入四个整数")
+        except ValueError as exc:self.status.set(str(exc));return
+        if not messagebox.askyesno("确认局部替换",
+                "使用原图指定区域重新描摹，替换所选对象。仅限孤立示意图区域；"
+                "区域内原有文字像素可能变为路径。请检查结果，可撤销。继续？",parent=self.window):return
+        from .region_patch import replace_region
+        self.status.set("正在本机局部描摹（限100万像素）…")
+        self.window.configure(cursor="watch");self.window.update_idletasks()
+        try:self.execute(lambda:replace_region(self.doc,self.original,keys,box))
+        finally:self.window.configure(cursor="")
 
     def group(self):
         keys=self.tree.selection()

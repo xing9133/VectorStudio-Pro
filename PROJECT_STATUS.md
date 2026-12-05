@@ -106,3 +106,7 @@ Added native SVG endpoint/control-point editing for supported absolute/relative 
 ## V2.5d layer management candidate
 
 V2.5c exact-head CI passed (47526740030). Added hierarchy-aware object locks, persisted lock state, typography and stroke width UI. New tests verify edit rejection, undo and project reopening. Exact-head CI pending.
+
+## V2.5e region replacement candidate
+
+Added explicit isolated region retracing from reference pixels, contiguous root-object replacement, unique IDs, outside-region pixel equality guard and undo. Actual Free-Svg tracing test plus rejection cases. Exact-head CI pending; arbitrary overlapping layers and semantic repair remain unsupported.
