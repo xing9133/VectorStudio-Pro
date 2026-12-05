@@ -227,3 +227,7 @@ The editor's local replacement now compares Free-Svg style/fidelity, plus the op
 ## V2.7 Pro spatial editability
 
 In the editor, use **空间拆分** on the full canvas, or draw a rectangle on the original image first. Only opaque flat polygon compound paths without stroke or references are eligible. Touching/nested bounding boxes stay together (including holes). The transaction requires exact RGBA render equality or rolls back. A region selects contained eligible pieces without changing global painter order; use the Move button to translate all selected objects in one undoable operation. This is spatial separation, not semantic organelle identification; cross-boundary/unsupported artwork stays unchanged. The full SCI benchmark now includes the split SVG.
+
+## V2.7 Pro typography fitting
+
+After reviewing OCR labels, choose **字体定位拟合预览** (or OCR apply --fit-typography). A bounded local search uses installed bold fonts, font sizes and baseline/position offsets against the source image. Only simple horizontal plain text is eligible; no label content changes. Final resvg render must improve whole-image MAE and individually degraded crops are rejected. No font downloads, no automatic Greek or subscript corrections. The ordinary preview remains available. Font availability and renderer metrics vary; review final scientific labels and positions.

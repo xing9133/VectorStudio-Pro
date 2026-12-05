@@ -64,6 +64,11 @@ try:
     svg=out/"ocr-uncorrected.svg"
     r=ocr.apply(src,unreviewed,svg,rt,engine="auto-fusion",cell_runtime=cell)
     record("ocr-uncorrected",svg,{"warning":"Uncorrected OCR test only; not human-approved",**r})
+    from vectorstudio.text_fit import calibrate
+    import shutil
+    fitted=out/"ocr-font-fit.svg";shutil.copyfile(svg,fitted)
+    typography=calibrate(src,fitted,doc["text_elements"])
+    record("ocr-font-fit",fitted,typography)
 except Exception as exc:
     report["ocr_failure"]=str(exc)[:500]
     print("OCR_BENCHMARK_FAILED",report["ocr_failure"],flush=True)

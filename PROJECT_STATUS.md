@@ -144,3 +144,7 @@ V2.7a full CI passed (47528480459), including real dual-engine candidate runs. A
 ## V2.7 Pro 1 spatial partition
 
 Based on the supplied published-figure benchmark, separate same-color polygons spatially without changing pixels. Added editor selection, transactional multi-object translation, and exact render gate. Independent local CairoSVG prototype on uploaded 550x332 offline SVG split 152 paths, 170 to 884 total paths, zero differing pixels; application resvg and exact-head CI still pending. No claim of semantic segmentation or path-count reduction.
+
+## V2.7 Pro 2 typography candidate
+
+Spatial commit 1fdb0a7 passed all four standard CI jobs (47530889482). Local independent CairoSVG/Pillow prototype on supplied OCR figure, with 5 manually corrected source labels, improved SSIM 0.893043 to 0.938969 and RGB MAE 5.817904 to 4.310978. This is an independent prototype, not production resvg acceptance. Added optional bounded local font fitting to actual OCR preview/CLI with no text changes and measured rollback gate. Tests and published figure benchmark updated; exact-head verification pending.

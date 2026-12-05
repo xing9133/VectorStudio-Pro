@@ -172,7 +172,7 @@ def add_manual_label(doc, text, box):
     return row
 
 
-def apply(source, review, output, runtime, quality="style", *, engine="free-svg", cell_runtime=None, cleaner=None, professional=None):
+def apply(source, review, output, runtime, quality="style", *, engine="free-svg", cell_runtime=None, cleaner=None, professional=None, fit_typography=False):
     from .fusion import ENGINE as FUSION_ENGINE
     if engine not in (*ENGINES,"xiaomiao",FUSION_ENGINE):
         raise ValueError("Unknown tracing engine")
@@ -210,6 +210,10 @@ def apply(source, review, output, runtime, quality="style", *, engine="free-svg"
         else:
             trace_cell(cleaned,raw,runtime=cell_runtime,engine=engine)
         runtime.merge(raw,work/"text-manifest.json",final)
+        typography=None
+        if fit_typography:
+            from .text_fit import calibrate
+            typography=calibrate(source,final,approved)
         if engine != "free-svg":
             safe_svg(final)
         from ._free_svg.validate_vector_svg import audit_svg
@@ -224,7 +228,7 @@ def apply(source, review, output, runtime, quality="style", *, engine="free-svg"
         if _digest(source) != identity["source_sha256"]:
             raise ValueError("source changed during OCR")
         _publish(final,output)
-    return {"output":str(output),"restored_labels":len(approved),"engine":engine,"ai_edit":edit_report,"professional_billing":billing,"fusion":fusion_report}
+    return {"output":str(output),"restored_labels":len(approved),"engine":engine,"ai_edit":edit_report,"professional_billing":billing,"fusion":fusion_report,"typography":typography}
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
@@ -243,6 +247,7 @@ def main(argv=None):
             cmd.add_argument("--quality",choices=PRESETS,default="style")
             cmd.add_argument("--engine",choices=(*ENGINES,"xiaomiao","auto-fusion"),default="free-svg")
             cmd.add_argument("--allow-professional-upload",action="store_true")
+            cmd.add_argument("--fit-typography",action="store_true")
             cmd.add_argument("--cell-checkout",type=Path)
             cmd.add_argument("--cell-python",type=Path)
             cmd.add_argument("--ai-edit-model")
@@ -278,7 +283,7 @@ def main(argv=None):
                 from .professional import XiaomiaoClient
                 professional=XiaomiaoClient(os.environ.get("VECTORSTUDIO_XIAOMIAO_KEY",""),consent=args.allow_professional_upload)
             result = apply(args.source,args.review,args.output,runtime,args.quality,
-                           engine=args.engine,cell_runtime=cell_runtime,cleaner=cleaner,professional=professional)
+                           engine=args.engine,cell_runtime=cell_runtime,cleaner=cleaner,professional=professional,fit_typography=args.fit_typography)
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         print(f"vectorstudio OCR: {error}",file=sys.stderr)
         return 1
