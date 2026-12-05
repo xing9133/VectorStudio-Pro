@@ -71,6 +71,7 @@ class EditorDialog:
         ttk.Button(tools,text="重建渐变…",command=self.reconstruct_gradient).pack(side="left",padx=3)
         ttk.Button(tools,text="渐变色标…",command=self.gradient_editor).pack(side="left",padx=3)
         ttk.Button(tools,text="渐变候选…",command=self.gradient_candidates).pack(side="left",padx=3)
+        ttk.Button(bar,text="箭头/抑制符号…",command=self.connector_dialog).pack(side="left",padx=2)
         sets=ttk.Frame(w,padding=(6,0,6,4));sets.pack(fill="x")
         ttk.Label(sets,text="跨颜色对象集合").pack(side="left",padx=3)
         self.set_name=tk.StringVar(w)
@@ -320,6 +321,48 @@ class EditorDialog:
         self.region=None;self.region_start=None
         self.views[0].delete("repair-region")
         self.region_info.set("在左侧原图拖动框选区域")
+
+    def connector_dialog(self):
+        from .manual_connector import KINDS
+        keys=self.tree.selection()
+        key=keys[0] if len(keys)==1 and self.doc.nodes[keys[0]].get("data-vs-connector") else None
+        vx,vy,w,h=self.doc.viewbox
+        info={"start":(vx+w*.35,vy+h*.5),"end":(vx+w*.65,vy+h*.5),"kind":"arrow","color":"#333333","width":2.,"head":10.}
+        if key:
+            try:self.doc.require_editable(key);info=self.doc.connector_info(key)
+            except Exception as exc:self.status.set(str(exc));return
+        elif self.region and self.doc.viewbox==(0.,0.,float(self.original.width),float(self.original.height)):
+            x,y,X,Y=self.region;info.update(start=(x,(y+Y)/2),end=(X,(y+Y)/2))
+        dlg=tk.Toplevel(self.window);dlg.title("编辑原生连接符" if key else "添加原生连接符");dlg.transient(self.window)
+        prior=self.window.grab_current()
+        pane=ttk.Frame(dlg,padding=12);pane.pack(fill="both",expand=True)
+        ttk.Label(pane,text="手工核对后添加/编辑符号；不推断分子关系。坐标为对象本地 SVG 单位，新增符号位于顶层。",wraplength=420).grid(row=0,column=0,columnspan=2,sticky="w",pady=4)
+        fields={}
+        for i,(name,label,value) in enumerate((("kind","类型 arrow / inhibition / line",info["kind"]),("start","起点 x,y",",".join(map(str,info["start"]))),("end","终点 x,y",",".join(map(str,info["end"]))),("color","颜色 #RRGGBB",info["color"]),("width","线宽",info["width"]),("head","箭头/横杠大小",info["head"])),1):
+            fields[name]=tk.StringVar(dlg,value)
+            ttk.Label(pane,text=label).grid(row=i,column=0,sticky="w",pady=3)
+            widget=ttk.Combobox(pane,textvariable=fields[name],values=KINDS,state="readonly") if name=="kind" else ttk.Entry(pane,textvariable=fields[name])
+            widget.grid(row=i,column=1,sticky="ew",padx=6)
+        def close():
+            dlg.destroy()
+            if prior is not None and prior.winfo_exists():prior.grab_set()
+        def reverse():
+            start,end=fields["start"].get(),fields["end"].get()
+            fields["start"].set(end);fields["end"].set(start)
+        def apply():
+            try:
+                values={k:v.get() for k,v in fields.items()}
+                for k in ("start","end"):values[k]=tuple(float(v.strip()) for v in values[k].split(","))
+                for k in ("width","head"):values[k]=float(values[k])
+                if key:self.doc.edit_connector(key,**values);new=key
+                else:new=self.doc.add_connector(**values)
+            except Exception as exc:messagebox.showerror("未修改",str(exc),parent=dlg);return
+            close();self.preview=self.doc.preview();self.refresh_tree()
+            self.tree.selection_set(new);self.tree.see(new);self.select()
+            self.status.set("已保存原生连接符到工作副本；可移动、改色、反向及撤销。请复核科学含义。")
+        ttk.Button(pane,text="交换起终点",command=reverse).grid(row=7,column=0,pady=8)
+        ttk.Button(pane,text="应用",command=apply).grid(row=7,column=1,pady=8)
+        dlg.protocol("WM_DELETE_WINDOW",close);dlg.grab_set()
 
     def cut_lasso(self):
         keys=tuple(self.tree.selection())

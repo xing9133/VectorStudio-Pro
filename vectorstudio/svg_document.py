@@ -228,6 +228,38 @@ class SVGDocument:
             else:node.attrib.pop("data-vs-locked",None)
         self.change(action)
 
+    def add_connector(self,start,end,*,kind="arrow",color="#333333",width=2.,head=10.):
+        from .manual_connector import attributes
+        if self.root.get("data-vs-locked")=="1" or any(self.root.get(k) is not None for k in ("transform","style","filter","mask","clip-path")):
+            raise ValueError("Unsupported or locked root")
+        vx,vy,w,h=self.viewbox
+        if any(not(vx<=x<=vx+w and vy<=y<=vy+h) for x,y in (start,end)):
+            raise ValueError("Connector endpoints must be within the canvas")
+        attrs=attributes(start,end,kind,color,width,head)
+        occupied={n.get("id") for n in self.root.iter()}
+        i=1
+        while f"vs-connector-{i}" in occupied:i+=1
+        key=f"vs-connector-{i}"
+        def action():
+            ET.SubElement(self.root,"{"+NS+"}path",{"id":key,**attrs})
+        self.change(action)
+        return key
+
+    def connector_info(self,key):
+        from .manual_connector import describe
+        return describe(self.nodes[key])
+
+    def edit_connector(self,key,**changes):
+        from .manual_connector import attributes,describe
+        self.require_editable(key)
+        node=self.nodes[key]
+        info=describe(node)
+        if set(changes)-set(info):raise ValueError("Unknown connector properties")
+        info.update(changes)
+        attrs=attributes(**info)
+        def action():node.attrib.update(attrs)
+        self.change(action)
+
     def cut_polygon(self,keys,points):
         from .polygon_cut import partition
         keys=list(dict.fromkeys(keys))

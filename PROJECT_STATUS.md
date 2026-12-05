@@ -222,3 +222,7 @@ Added manually confirmed polygon cuts on selected flat vector shapes using nativ
 ## V2.7 Pro 14b high-resolution coverage
 
 Previous gradient candidate exact-head standard CI and published benchmark passed (47542398866, 47542398897). Published figure: 884 eligible bands, 2 proposed groups, both rejected as non-smooth source colors; zero replacements. Added local cropped alpha rendering for eligible opaque polygon/rect geometry up to 8MP, with explicit high-res skip and render-work limits. Added 2048px actual-render coverage equality test. Polygon cut and new coverage head tests pending. Private abstract remains local; no new SSIM claim.
+
+## V2.7 Final connector and delivery freeze
+
+45d678c all four standard jobs and real figure passed (47542952540/47542952569); real cut accepted 1/8, SSIM unchanged 0.974010. Freeze fidelity algorithms. Added manually authored native arrow/inhibition/line, endpoint and style edits, project roundtrip tests, delivery gate document. No automatic arrow semantic recognition. Latest CI pending.

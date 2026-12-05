@@ -293,3 +293,7 @@ Select 1–16 reviewed root-level opaque flat shapes crossing an outlined region
 ## V2.7 Pro 14b high-resolution lasso review
 
 Coverage review supports up to 8MP (including 2048×2048). Eligible flat polygon/rect shapes are rendered in their full integer-aligned bounding crop (not just the lasso), preserving the coverage denominator. Other geometry uses the old full-canvas renderer only on canvases ≤2MP and is reported skipped on larger canvases. A 48MP aggregate render-work cap and 180-candidate cap remain; review skipped items manually. Exact cropped-vs-full alpha coverage is tested on a 2048px fractional-coordinate polygon with a hole. No change to SVG content.
+
+## V2.7 Final
+
+Core fidelity algorithms frozen; see docs/DELIVERY_GATES.md. Add manually reviewed native straight arrow, inhibition bar or line via 箭头/抑制符号. Edit endpoints (local SVG coordinates), reverse, stroke, color and head size. Plain editable SVG path with project metadata, not automatic scientific relationship inference. Customized anchor geometry is not overwritten by metadata regeneration. Project roundtrip and undo tested by regression; complex PPTX native mapping not yet validated.
