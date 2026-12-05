@@ -77,3 +77,33 @@ class RealDualOCR(unittest.TestCase):
             self.assertEqual(len(stats["fusion"]["candidates"]),4)
             self.assertEqual(["".join(t.itertext()) for t in ET.parse(fused).iter(ocr.SVG+"text")],["NF-κB"])
             self.assertEqual(hashlib.sha256(src.read_bytes()).hexdigest(),before)
+
+
+    def test_actual_tiled_detection_and_protected_refit(self):
+        from vectorstudio.tiled_ocr import detect_tiled
+        with tempfile.TemporaryDirectory() as folder:
+            p=Path(folder);src=p/"source.png";review=p/"review.json"
+            img=Image.new("RGB",(1600,600),"white")
+            d=ImageDraw.Draw(img);font=ImageFont.truetype("DejaVuSans.ttf",42)
+            # Both labels appear in the overlap; the third is in a single tile.
+            d.text((650,100),"Pathway",font=font,fill="black")
+            d.text((110,300),"COL7A1",font=font,fill="black")
+            d.text((1240,350),"ETV4",font=font,fill="black")
+            img.save(src)
+            home=Path(os.environ["FREE_SVG_HOME"])
+            rt=ocr.LocalRuntime(os.environ["VECTORSTUDIO_FREE_CHECKOUT"],home,home/"venvs/free-svg/bin/python")
+            result=detect_tiled(src,review,rt)
+            self.assertEqual(result["tiles"],2)
+            doc=ocr._json(review);rows=doc["text_elements"]
+            self.assertTrue(all(not r["approved"] for r in rows))
+            pathway=[r for r in rows if "pathway" in r["content"].casefold()]
+            self.assertEqual(len(pathway),1,rows)
+            self.assertTrue(600<min(x for x,y in pathway[0]["ocr_polygon"])<800)
+            pathway[0].update(content="NF-κB",approved=True)
+            ocr._write_json(review,doc)
+            cell=LocalCellRuntime(os.environ["VECTORSTUDIO_CELL_CHECKOUT"],os.environ["VECTORSTUDIO_CELL_PYTHON"])
+            out=p/"restored.svg"
+            r=ocr.apply(src,review,out,rt,engine="cell-precision-64",cell_runtime=cell,protect_outside=True)
+            self.assertEqual(r["restored_labels"],1)
+            self.assertTrue(r["mask_protection"]["outside_pixels_equal_source"])
+            self.assertEqual(["".join(t.itertext()) for t in ET.parse(out).iter(ocr.SVG+"text")],["NF-κB"])

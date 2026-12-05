@@ -172,7 +172,7 @@ def add_manual_label(doc, text, box):
     return row
 
 
-def apply(source, review, output, runtime, quality="style", *, engine="free-svg", cell_runtime=None, cleaner=None, professional=None, fit_typography=False, flat_repair=False):
+def apply(source, review, output, runtime, quality="style", *, engine="free-svg", cell_runtime=None, cleaner=None, professional=None, fit_typography=False, flat_repair=False, protect_outside=False):
     from .fusion import ENGINE as FUSION_ENGINE
     if engine not in (*ENGINES,"xiaomiao",FUSION_ENGINE):
         raise ValueError("Unknown tracing engine")
@@ -194,6 +194,7 @@ def apply(source, review, output, runtime, quality="style", *, engine="free-svg"
         billing = None
         fusion_report = None
         flat_report = None
+        protection=None
         if flat_repair:
             if cleaner is not None:raise ValueError("Choose flat repair or AI edit, not both")
             from .flat_repair import repair
@@ -206,6 +207,11 @@ def apply(source, review, output, runtime, quality="style", *, engine="free-svg"
             candidate = work/"ai-cleaned.png"
             edit_report = cleaner(source,cleaned,candidate,approved)
             cleaned = candidate
+        if protect_outside:
+            from .text_mask import protect
+            guarded=work/"guarded-cleaned.png"
+            protection=protect(source,cleaned,guarded,approved)
+            cleaned=guarded
         if engine == "free-svg":
             trace_diagram(cleaned,raw,quality=quality)
         elif engine==FUSION_ENGINE:
@@ -235,7 +241,7 @@ def apply(source, review, output, runtime, quality="style", *, engine="free-svg"
         if _digest(source) != identity["source_sha256"]:
             raise ValueError("source changed during OCR")
         _publish(final,output)
-    return {"output":str(output),"restored_labels":len(approved),"engine":engine,"ai_edit":edit_report,"professional_billing":billing,"fusion":fusion_report,"typography":typography,"flat_repair":flat_report}
+    return {"output":str(output),"restored_labels":len(approved),"engine":engine,"ai_edit":edit_report,"professional_billing":billing,"fusion":fusion_report,"typography":typography,"flat_repair":flat_report,"mask_protection":protection}
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
@@ -260,6 +266,7 @@ def main(argv=None):
             cmd.add_argument("--allow-professional-upload",action="store_true")
             cmd.add_argument("--fit-typography",action="store_true")
             cmd.add_argument("--flat-repair",action="store_true")
+            cmd.add_argument("--protect-outside",action="store_true")
             cmd.add_argument("--cell-checkout",type=Path)
             cmd.add_argument("--cell-python",type=Path)
             cmd.add_argument("--ai-edit-model")
@@ -298,7 +305,7 @@ def main(argv=None):
                 from .professional import XiaomiaoClient
                 professional=XiaomiaoClient(os.environ.get("VECTORSTUDIO_XIAOMIAO_KEY",""),consent=args.allow_professional_upload)
             result = apply(args.source,args.review,args.output,runtime,args.quality,
-                           engine=args.engine,cell_runtime=cell_runtime,cleaner=cleaner,professional=professional,fit_typography=args.fit_typography,flat_repair=args.flat_repair)
+                           engine=args.engine,cell_runtime=cell_runtime,cleaner=cleaner,professional=professional,fit_typography=args.fit_typography,flat_repair=args.flat_repair,protect_outside=args.protect_outside)
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         print(f"vectorstudio OCR: {error}",file=sys.stderr)
         return 1

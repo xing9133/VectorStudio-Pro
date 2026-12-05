@@ -194,3 +194,7 @@ Private local 2048x2048 graphical abstract benchmark on previous project head: d
 ## V2.7 Pro 11 tiled reviewed OCR
 
 High-resolution typography exact-head standard CI passed (47538915027). Added overlapping local tile recognition, source-bound coordinate lifting, edge and duplicate handling, review-only candidates, desktop entry and CLI, regression fixtures. Real high-resolution OCR improvement not yet measured. Latest CI pending; private abstract not uploaded.
+
+## V2.7 Pro 12a outside-mask protection
+
+Added exact RGBA restoration outside explicitly approved OCR quadrilaterals on the temporary cleaned image, optional protected preview and CLI, plus visible alternate transcriptions. Added real tiled RapidOCR and Cell-64 reviewed roundtrip test to existing Linux dual runtime CI. This is not a guarantee of preserved final SVG geometry or automatic background restoration inside the polygons. Latest CI and private 2048px test pending. No user source uploaded.

@@ -81,8 +81,9 @@ class OCRDialog:
         self.quality_button = ttk.Button(actions,text="质量分析…",command=self.open_quality)
         self.fit_button = ttk.Button(actions,text="字体定位拟合预览",command=lambda:self.preview(fit_typography=True))
         self.flat_button = ttk.Button(actions,text="纯色背景修复预览",command=lambda:self.preview(fit_typography=True,flat_repair=True))
+        self.protected_button = ttk.Button(actions,text="保护框外·文字回填",command=lambda:self.preview(fit_typography=True,protect_outside=True))
         # Two toolbar rows keep buttons visible on compact Windows displays.
-        for i,w in enumerate((self.detect_button,self.ai_button,self.manual_button,self.preview_button,self.ai_edit_button,self.professional_button,self.save_button,self.editor_button,self.pptx_button,self.quality_button,self.fit_button,self.flat_button,self.tiled_button)):
+        for i,w in enumerate((self.detect_button,self.ai_button,self.manual_button,self.preview_button,self.ai_edit_button,self.professional_button,self.save_button,self.editor_button,self.pptx_button,self.quality_button,self.fit_button,self.flat_button,self.tiled_button,self.protected_button)):
             w.grid(row=i//4,column=i%4,sticky="ew",padx=4,pady=3)
         for i in range(4):
             actions.columnconfigure(i,weight=1)
@@ -126,6 +127,8 @@ class OCRDialog:
                 self.symbol_panel.pack(after=symbol_button,anchor="w")
         symbol_button=ttk.Button(right,text="科研符号 α β γ κ ₂ ²⁺…",command=show_symbols)
         symbol_button.pack(anchor="w")
+        self.alternative_text=tk.StringVar(root,"")
+        ttk.Label(right,textvariable=self.alternative_text,wraplength=320).pack(anchor="w")
         self.tick = ttk.Checkbutton(right,text="此条已核对，允许回填",variable=self.approved)
         self.tick.pack(anchor="w")
         self.update_button = ttk.Button(right,text="应用此条修改",command=self.update_row)
@@ -149,6 +152,7 @@ class OCRDialog:
         self.preview_button.configure(state="normal" if ready and not busy else "disabled")
         self.fit_button.configure(state="normal" if ready and not busy else "disabled")
         self.flat_button.configure(state="normal" if ready and not busy else "disabled")
+        self.protected_button.configure(state="normal" if ready and not busy else "disabled")
         self.ai_edit_button.configure(state="normal" if ready and not busy else "disabled")
         self.professional_button.configure(state="normal" if ready and not busy else "disabled")
         self.save_button.configure(state="normal" if self.result and not busy else "disabled")
@@ -353,6 +357,7 @@ class OCRDialog:
             text, approved = self.drafts.get(key, (row["content"],row["approved"])) if row else ("",False)
             self.edit.set(text)
             self.approved.set(approved)
+        self.alternative_text.set("其他识别结果（仅供核对）："+ " / ".join(row.get("alternatives",[])) if row and row.get("alternatives") else "")
         self.view.set("source")
         self.draw()
         self.refresh()
@@ -449,7 +454,7 @@ class OCRDialog:
             return
         self.preview(professional=client)
 
-    def preview(self, *, cleaner=None, professional=None, fit_typography=False, flat_repair=False):
+    def preview(self, *, cleaner=None, professional=None, fit_typography=False, flat_repair=False, protect_outside=False):
         if self.future is not None or self.review is None:
             return
         self.capture_draft()
@@ -471,7 +476,11 @@ class OCRDialog:
             path=folder/"approved.json"
             ocr._write_json(path,state)
             runtime = ocr.LocalRuntime(*options)
-            if professional is not None:
+            if protect_outside:
+                from .cell_engine import LocalCellRuntime
+                cell=LocalCellRuntime(self.cell_checkout,self.cell_python) if self.cell_checkout and self.cell_python else None
+                stats=ocr.apply(source,path,dest,runtime,quality,engine=self.engine,cell_runtime=cell,fit_typography=fit_typography,protect_outside=True)
+            elif professional is not None:
                 stats=ocr.apply(source,path,dest,runtime,quality,engine="xiaomiao",professional=professional)
             elif self.engine == "free-svg":
                 stats=(ocr.apply(source,path,dest,runtime,quality,fit_typography=True,**({"flat_repair":True} if flat_repair else {})) if fit_typography else
@@ -493,6 +502,8 @@ class OCRDialog:
         self.draw()
         billing=stats.get("professional_billing")
         suffix=(f" 小描任务 {billing['job_id']}；扣费响应 {billing['charged']}。" if billing else "")
+        if stats.get("mask_protection"):
+            suffix+=f" 去字阶段恢复框外 {stats['mask_protection']['restored_outside_pixels']} 像素（矢量描摹仍需复核）。"
         if stats.get("flat_repair"):
             suffix+=f" 纯色背景修复 {stats['flat_repair']['modified_pixels']} 像素，请对比普通预览。"
         if stats.get("typography"):

@@ -271,3 +271,7 @@ High-resolution font-fit now allows up to 8MP, up to 80-pixel plain horizontal n
 ## High-resolution tiled OCR
 
 Choose 分区识别（高清） or OCR detect --tiled. Overlapping 1024px tiles (192px overlap), at most 36, run the pinned local OCR runtime. Source-coordinate boxes are deduplicated, cut-edge detections rejected, conflicting transcriptions retained as alternatives in the review document. All candidates are unapproved and use full-source geometry refit when approved. No automatic scientific correction, no full-image erasure at detection time. Tile mode can take longer than ordinary detection. Human review remains mandatory.
+
+## Protected text cleanup preview
+
+Use 保护框外·文字回填 or OCR apply --protect-outside --fit-typography. After local removal, restore exact source RGBA pixels outside approved text polygons before tracing. Reject invalid, overly broad (>45% canvas) or empty removal masks. The protection covers only the raster working copy, not final vector geometry; crossing lines inside a box still require review. Tiled transcription alternatives appear in the review UI. Added actual overlapping RapidOCR/Cell-64 integration test in Linux CI, distinct from synthetic mask invariant tests.
