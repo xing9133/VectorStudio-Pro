@@ -40,7 +40,11 @@ def main() -> int:
     shapes = subs.add_parser("shapes", help="export isolated diagram shape candidates to a separate SVG")
     shapes.add_argument("input", type=Path)
     shapes.add_argument("output", type=Path)
-    for command in (trace, ocr, layer, shapes):
+    compose = subs.add_parser("compose", help="combine native graphic candidates and reviewed text")
+    compose.add_argument("input", type=Path)
+    compose.add_argument("manifest", type=Path)
+    compose.add_argument("output", type=Path)
+    for command in (trace, ocr, layer, shapes, compose):
         command.add_argument("--input-kind", required=True, choices=["diagram"],
                              help="must affirm the input is a diagram, not raw experimental data")
     args = parser.parse_args()
@@ -50,6 +54,9 @@ def main() -> int:
                                       regions=args.region)
         elif args.operation == "text-layer":
             result = export_label_layer(args.input, args.manifest, args.output)
+        elif args.operation == "compose":
+            from .compose import compose_diagram
+            result = compose_diagram(args.input, args.manifest, args.output)
         elif args.operation == "shapes":
             from .shapes import export_candidate_shapes
             result = export_candidate_shapes(args.input, args.output)

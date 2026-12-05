@@ -28,3 +28,13 @@ Rerunning the same pinned originals and same match criteria after separating col
 ## Attached-arrow follow-up
 
 The candidate detector verifies a straight shaft, closed hollow head and facing colored nodes, and records directed SVG association metadata. Rerunning the exact same published sources yielded Lamp 11/11 objects and 5/5 links; FlowChart 2/12 objects and 0/3 links. Combined 13/23 objects and 5/8 links. Whole-image labels remained 4/12; human-defined region score remained 12/12. Unsupported bent and other arrow styles remain unresolved. These examples were used to guide development, so scores are not held-out estimates.
+
+## Held-out WMF diagram
+
+[Flow - Process Diagram.svg](https://commons.wikimedia.org/wiki/File:Flow_-_Process_Diagram.svg), Jorm (WMF), simplified SVG by Wikiwide, CC0 1.0. This third diagram was not used to tune the colored-node or arrow detector. The held-out manifest pins the original and derived raster SHA-256. Scoring covers its five major shapes, five connecting arrows, five graph edges, and 11 complete headings/list labels. The right secondary cards are excluded from the annotation scope; one heading is clipped in the reference raster. No held-out asset or output is checked into Git.
+
+```sh
+python -m benchmarks.published_diagrams /path/to/originals --tessdata /path/to/tessdata --held-out
+```
+
+Held-out result: **0/10** major native objects, **0/5** links, **9/11** whole-image phrases, **11/11** human-box diagnostic, trace RGB MAE **2.830** (3.013% of pixels above 32 maximum-channel error, 828 vector objects, 0 raster). The dominant node fill is neutral gray or white, with thin borders; arrowheads include diagonal and broad hollow styles. These misses show the two development figures are not representative. The held-out score is not acceptance, and it should be marked a development input if used to tune subsequent changes.

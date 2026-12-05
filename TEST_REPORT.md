@@ -93,3 +93,11 @@ Local PNG/JPEG regression confirms rounded nodes/diamonds with text and touching
 ## Straight attached hollow-head arrows
 
 Local PNG/JPEG fixtures test both connection directions, verify a transparent arrowhead interior and independent rendering, and reject a T-junction. No source edits. The published benchmark found five of five Lamp arrow links, giving 11/11 objects and 5/5 links on Lamp; FlowChart remains 2/12 and 0/3. Total 13/23 objects and 5/8 links on these two development inputs. New API head cloud verification pending.
+
+[Run 47498043838](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47498043838) on `cd10403` passed Linux and Windows; explicitly confirmed the attached-arrow test in both logs.
+
+## Structured-only composition
+
+Local CLI tests compose reviewed SVG text with native shape candidates and directed IDs from the same source, reject unreviewed/mismatched input and missing shapes, verify source bytes and no-clobber, and independently render moved shape and edited text. The published Lamp example was separately composed with 11 shape objects, 5 links and 10 manually reviewed native labels, zero raster images, rendered at 640 × 834. The full visual trace remains a separate output. Cloud CI for the new composition tests is pending.
+
+The separate, provenance-pinned [held-out WMF case](benchmarks/PUBLISHED_DIAGRAMS.md#held-out-wmf-diagram) returned 0/10 major native objects, 0/5 links, 9/11 selected whole-image phrases and 11/11 human-box diagnostics; trace RGB MAE was 2.830. This shows remaining geometry limitations despite the initial development pair improving.

@@ -152,11 +152,13 @@ def assess(asset, root, tessdata, font):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("assets", type=Path, help="folder containing the two exact originals")
+    parser.add_argument("--held-out", action="store_true", help="measure the separate held-out WMF example")
     parser.add_argument("--tessdata", type=Path)
     parser.add_argument("--font", type=Path,
                         default=Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"))
     args = parser.parse_args()
-    samples = json.loads(ANNOTATIONS.read_text(encoding="utf-8"))
+    annotation = ANNOTATIONS.with_name("published_diagrams_heldout.json") if args.held_out else ANNOTATIONS
+    samples = json.loads(annotation.read_text(encoding="utf-8"))
     print(json.dumps([assess(asset, args.assets, args.tessdata, args.font) for asset in samples],
                      ensure_ascii=False, indent=2))
 

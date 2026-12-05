@@ -20,3 +20,4 @@
 - Support explicit source-pixel OCR regions in the CLI and desktop, retaining source coordinates and mandatory review.
 - Separate colored workflow-node fills from touching dark outlines/connectors, recovering native rounded rectangles and diamonds.
 - Predict straight attached hollow-arrow candidates and directed endpoint links from independently supported shaft/head geometry.
+- Add structured-only SVG composition of native shape candidates and same-source reviewed text, without traced glyphs or raster backgrounds.

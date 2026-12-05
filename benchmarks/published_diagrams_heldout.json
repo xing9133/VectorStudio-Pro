@@ -1,0 +1,39 @@
+[
+  {
+    "file": "Flow_-_Process_Diagram.svg",
+    "source": "https://commons.wikimedia.org/wiki/File:Flow_-_Process_Diagram.svg",
+    "download": "https://upload.wikimedia.org/wikipedia/commons/5/59/Flow_-_Process_Diagram.svg",
+    "author": "Jorm (WMF); simplified SVG by Wikiwide",
+    "license": "CC0 1.0",
+    "sha256": "6a45839d83f2307ef6de81d8a7f654899049239269748bc0b77a3491132d73bb",
+    "render_sha256": "0fd0e61d0797dbd72eeaf8fad12cdcbfb8c7161ac6ce8762f631853928857f48",
+    "dimensions": [612, 792],
+    "objects": [
+      ["user", "rect", 175, 4, 427, 106],
+      ["adds", "ellipse", 60, 164, 197, 256],
+      ["reads", "ellipse", 410, 164, 547, 256],
+      ["subscriptions", "rect", 5, 308, 257, 781],
+      ["interest", "rect", 355, 308, 607, 781],
+      ["a1", "arrow", 148, 104, 208, 170],
+      ["a2", "arrow", 383, 104, 451, 172],
+      ["a3", "arrow", 107, 254, 150, 310],
+      ["a4", "arrow", 458, 254, 500, 311],
+      ["a5", "arrow", 255, 523, 358, 565]
+    ],
+    "links": [["a1", "user", "adds"], ["a2", "user", "reads"], ["a3", "adds", "subscriptions"],
+              ["a4", "reads", "interest"], ["a5", "subscriptions", "interest"]],
+    "labels": [
+      ["User", 261, 30, 365, 66],
+      ["Adds To", 86, 196, 197, 224],
+      ["Reads", 447, 195, 536, 225],
+      ["Subscriptions", 27, 325, 320, 366],
+      ["Discussions", 62, 405, 229, 434],
+      ["Watchlist", 62, 451, 199, 481],
+      ["Topics", 61, 506, 151, 537],
+      ["Tags", 60, 557, 131, 586],
+      ["Groups", 64, 604, 163, 636],
+      ["Suggestions", 62, 649, 236, 678],
+      ["Users", 64, 701, 150, 730]
+    ]
+  }
+]
