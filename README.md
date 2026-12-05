@@ -289,3 +289,7 @@ Use 渐变候选 after framing a region to identify a bounded list of adjacent, 
 ## V2.7 Pro 14a guarded polygon cut
 
 Select 1–16 reviewed root-level opaque flat shapes crossing an outlined region, then choose 切分选中路径. Native pathops intersection/difference partitions the shape in place, preserving both pieces and paint order. Each isolated crop and the full document must be RGBA pixel-exact; antialias seams or unsupported shapes are rejected. Accepted inside pieces can be selected/moved/combined and undone. No inferred biological object membership or reconstruction of occluded structures. Published figure benchmark attempts up to eight crossing paths.
+
+## V2.7 Pro 14b high-resolution lasso review
+
+Coverage review supports up to 8MP (including 2048×2048). Eligible flat polygon/rect shapes are rendered in their full integer-aligned bounding crop (not just the lasso), preserving the coverage denominator. Other geometry uses the old full-canvas renderer only on canvases ≤2MP and is reported skipped on larger canvases. A 48MP aggregate render-work cap and 180-candidate cap remain; review skipped items manually. Exact cropped-vs-full alpha coverage is tested on a 2048px fractional-coordinate polygon with a hole. No change to SVG content.

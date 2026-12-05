@@ -355,7 +355,7 @@ class EditorDialog:
         def evaluate(points):
             try:result=mask_candidates(self.doc,points)
             except Exception as exc:self.status.set(f"轮廓候选失败：{exc}");return
-            if not result["rows"]:self.status.set("未发现支持的相交路径。");return
+            if not result["rows"]:self.status.set(f"未发现支持的相交路径；高清限制跳过 {result.get('skipped_large_canvas',0)} 个。");return
             review(self.window,result,chosen)
         PolygonPicker(self.window,self.original,self.region,evaluate)
 

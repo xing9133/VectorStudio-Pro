@@ -218,3 +218,7 @@ Gradient reconstruction standard CI passed (47541958928). Added bounded read-onl
 ## V2.7 Pro 14a geometric object partition
 
 Added manually confirmed polygon cuts on selected flat vector shapes using native intersection/difference and exact isolated/full-document render guards. Preserves both pieces and paint order; no automatic semantic segmentation. Tests for integer cuts, holes, movement, rollback/skip and invalid polygons; actual published figure crossing-path benchmark added. Latest CI pending. No private input uploaded.
+
+## V2.7 Pro 14b high-resolution coverage
+
+Previous gradient candidate exact-head standard CI and published benchmark passed (47542398866, 47542398897). Published figure: 884 eligible bands, 2 proposed groups, both rejected as non-smooth source colors; zero replacements. Added local cropped alpha rendering for eligible opaque polygon/rect geometry up to 8MP, with explicit high-res skip and render-work limits. Added 2048px actual-render coverage equality test. Polygon cut and new coverage head tests pending. Private abstract remains local; no new SSIM claim.

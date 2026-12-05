@@ -18,3 +18,28 @@ class MaskTests(unittest.TestCase):
             self.assertGreater(b["coverage"],0);self.assertLess(b["coverage"],.8)
             self.assertFalse(b["whole"]);self.assertEqual(xml(d.root),state)
             with self.assertRaises(ValueError):mask_candidates(d,[(0,0),(1,1)])
+
+
+    def test_high_resolution_cropped_coverage_matches_full_reference(self):
+        from copy import deepcopy
+        import numpy as np
+        from PIL import Image,ImageDraw
+        from xml.etree import ElementTree as ET
+        from vectorstudio.svg_document import render
+        with TemporaryDirectory() as tmp:
+            p=Path(tmp)/"large.svg"
+            p.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="2048" viewBox="0 0 2048 2048"><path id="p" fill="#336699" d="M 100.25 100.75 L 220.5 100.75 L 220.5 220.25 L 100.25 220.25 Z M 130 130 L 130 160 L 160 160 L 160 130 Z"/><circle id="c" cx="180" cy="160" r="25" fill="#ff0000"/></svg>')
+            doc=SVGDocument(p);state=xml(doc.root)
+            points=[(80,80),(180,80),(180,240),(80,240)]
+            result=mask_candidates(doc,points)
+            self.assertEqual(result["cropped_renders"],1)
+            self.assertEqual(result["skipped_large_canvas"],1)
+            self.assertLess(result["rendered_pixels"],20000)
+            isolated=ET.Element(doc.root.tag,dict(doc.root.attrib))
+            isolated.append(deepcopy(doc.nodes["p"]))
+            alpha=np.asarray(render(isolated).getchannel("A"))
+            mask=Image.new("L",(2048,2048));ImageDraw.Draw(mask).polygon(points,fill=255)
+            total=int(alpha.sum(dtype=np.uint64));over=int(alpha[np.asarray(mask)>0].sum(dtype=np.uint64))
+            self.assertEqual(result["rows"][0]["outside_alpha_sum"],total-over)
+            self.assertEqual(result["rows"][0]["coverage"],over/total)
+            self.assertEqual(xml(doc.root),state)
