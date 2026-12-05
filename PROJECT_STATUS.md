@@ -80,3 +80,7 @@ Added opt-in masked image edit to reviewed OCR preview and CLI. Local mask is in
 ## V2.4c Codex bridge candidate
 
 Added explicit desktop and CLI launcher for pinned Free-Svg skill via installed Codex CLI. Guarded execution, per-image consent, runtime readiness check and actual SVG output validation. Contract tests added; no live account/model call or verified skill invocation. V2.4a CI passed (47520319364); V2.4b and c exact-head acceptance pending.
+
+## V2.4d professional adapter candidate
+
+V2.4c exact-head CI passed (47520821592), still no authenticated Codex dispatch. Added Xiaomiao documented path recognition API to reviewed OCR, with live-balance preflight, one explicit paid-job authorization, fixed origin, one submission, result-only download and strict vector/canvas validation. Loopback tests added. No paid provider request performed; exact-head CI pending.

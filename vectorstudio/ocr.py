@@ -172,10 +172,12 @@ def add_manual_label(doc, text, box):
     return row
 
 
-def apply(source, review, output, runtime, quality="style", *, engine="free-svg", cell_runtime=None, cleaner=None):
-    if engine not in ENGINES:
+def apply(source, review, output, runtime, quality="style", *, engine="free-svg", cell_runtime=None, cleaner=None, professional=None):
+    if engine not in (*ENGINES,"xiaomiao"):
         raise ValueError("Unknown tracing engine")
-    if engine != "free-svg" and cell_runtime is None:
+    if engine=="xiaomiao" and professional is None:
+        raise ValueError("Professional service requires separate explicit authorization")
+    if engine in ENGINES[1:] and cell_runtime is None:
         raise ValueError("Configure the local cell-su7free runtime before preview")
     identity = _identity(source)
     doc = _json(review)
@@ -188,6 +190,7 @@ def apply(source, review, output, runtime, quality="style", *, engine="free-svg"
         raw, final = work/"geometry.svg", work/"diagram.svg"
         cleaned = work/"text-free.png"
         edit_report = None
+        billing = None
         if cleaner is not None:
             if _identity(source) != identity:
                 raise ValueError("Source changed before image edit")
@@ -196,6 +199,9 @@ def apply(source, review, output, runtime, quality="style", *, engine="free-svg"
             cleaned = candidate
         if engine == "free-svg":
             trace_diagram(cleaned,raw,quality=quality)
+        elif engine=="xiaomiao":
+            from .professional import trace_professional
+            billing=trace_professional(cleaned,raw,professional)["billing"]
         else:
             trace_cell(cleaned,raw,runtime=cell_runtime,engine=engine)
         runtime.merge(raw,work/"text-manifest.json",final)
@@ -213,7 +219,7 @@ def apply(source, review, output, runtime, quality="style", *, engine="free-svg"
         if _digest(source) != identity["source_sha256"]:
             raise ValueError("source changed during OCR")
         _publish(final,output)
-    return {"output":str(output),"restored_labels":len(approved),"engine":engine,"ai_edit":edit_report}
+    return {"output":str(output),"restored_labels":len(approved),"engine":engine,"ai_edit":edit_report,"professional_billing":billing}
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
@@ -230,7 +236,8 @@ def main(argv=None):
         if name=="apply":
             cmd.add_argument("--review",type=Path,required=True)
             cmd.add_argument("--quality",choices=PRESETS,default="style")
-            cmd.add_argument("--engine",choices=ENGINES,default="free-svg")
+            cmd.add_argument("--engine",choices=(*ENGINES,"xiaomiao"),default="free-svg")
+            cmd.add_argument("--allow-professional-upload",action="store_true")
             cmd.add_argument("--cell-checkout",type=Path)
             cmd.add_argument("--cell-python",type=Path)
             cmd.add_argument("--ai-edit-model")
@@ -248,7 +255,7 @@ def main(argv=None):
             result = detect(args.source,args.output,runtime)
         else:
             cell_runtime = None
-            if args.engine != "free-svg":
+            if args.engine in ENGINES[1:]:
                 if not args.cell_checkout or not args.cell_python:
                     raise ValueError("Cell engine requires --cell-checkout and --cell-python")
                 cell_runtime = LocalCellRuntime(args.cell_checkout,args.cell_python)
@@ -259,8 +266,12 @@ def main(argv=None):
                 cleaner=MaskedCleaner(VisionConfig(args.ai_base_url,args.ai_edit_model,240),
                                       os.environ.get("VECTORSTUDIO_AI_KEY",""),
                                       consent=args.allow_ai_edit_upload)
+            professional=None
+            if args.engine=="xiaomiao":
+                from .professional import XiaomiaoClient
+                professional=XiaomiaoClient(os.environ.get("VECTORSTUDIO_XIAOMIAO_KEY",""),consent=args.allow_professional_upload)
             result = apply(args.source,args.review,args.output,runtime,args.quality,
-                           engine=args.engine,cell_runtime=cell_runtime,cleaner=cleaner)
+                           engine=args.engine,cell_runtime=cell_runtime,cleaner=cleaner,professional=professional)
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         print(f"vectorstudio OCR: {error}",file=sys.stderr)
         return 1

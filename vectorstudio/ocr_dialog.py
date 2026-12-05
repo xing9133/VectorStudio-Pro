@@ -59,10 +59,11 @@ class OCRDialog:
         self.ai_button = ttk.Button(actions,text="AI 识别…",command=self.detect_ai)
         self.preview_button = ttk.Button(actions,text="2. 预览回填",command=self.preview)
         self.ai_edit_button = ttk.Button(actions,text="AI 去字预览…",command=self.preview_ai_edit)
+        self.professional_button = ttk.Button(actions,text="小描专业重建…",command=self.preview_professional)
         self.save_button = ttk.Button(actions,text="3. 保存 SVG",command=self.save)
         self.pptx_button = ttk.Button(actions,text="导出 PPTX…",command=self.open_pptx)
         self.manual_button = ttk.Button(actions,text="补录漏识文字…",command=self.add_manual)
-        for w in (self.detect_button,self.ai_button,self.manual_button,self.preview_button,self.ai_edit_button,self.save_button,self.pptx_button):
+        for w in (self.detect_button,self.ai_button,self.manual_button,self.preview_button,self.ai_edit_button,self.professional_button,self.save_button,self.pptx_button):
             w.pack(side="left",padx=4,pady=4)
 
         body = ttk.Panedwindow(root,orient="horizontal")
@@ -116,6 +117,7 @@ class OCRDialog:
         self.manual_button.configure(state="normal" if self.review is not None and not busy else "disabled")
         self.preview_button.configure(state="normal" if ready and not busy else "disabled")
         self.ai_edit_button.configure(state="normal" if ready and not busy else "disabled")
+        self.professional_button.configure(state="normal" if ready and not busy else "disabled")
         self.save_button.configure(state="normal" if self.result and not busy else "disabled")
         self.pptx_button.configure(state="normal" if self.result and not busy else "disabled")
         for w in (self.entry,self.tick,self.update_button):
@@ -329,7 +331,28 @@ class OCRDialog:
             return
         self.preview(cleaner=MaskedCleaner(config,key,consent=True))
 
-    def preview(self, *, cleaner=None):
+    def preview_professional(self):
+        if self.future is not None or self.review is None:
+            return
+        if not messagebox.askyesno("授权小描专业识别",
+                "将向官方 xiaomiao-ai.com 上传已校对去字的示意图。\n"
+                "首次领取结果需1个额度，即使后续SVG验证失败也可能扣费。\n"
+                "仅限有权限的非敏感示意图；不自动重试或再次提交。是否授权？",
+                parent=self.window):
+            return
+        key=os.environ.get("VECTORSTUDIO_XIAOMIAO_KEY") or simpledialog.askstring(
+            "小描密钥","密钥只用于本次任务，不保存：",show="*",parent=self.window)
+        if not key:
+            return
+        from .professional import XiaomiaoClient
+        try:
+            client=XiaomiaoClient(key,consent=True)
+        except ValueError as exc:
+            self.status.set(str(exc))
+            return
+        self.preview(professional=client)
+
+    def preview(self, *, cleaner=None, professional=None):
         if self.future is not None or self.review is None:
             return
         self.capture_draft()
@@ -351,7 +374,9 @@ class OCRDialog:
             path=folder/"approved.json"
             ocr._write_json(path,state)
             runtime = ocr.LocalRuntime(*options)
-            if self.engine == "free-svg":
+            if professional is not None:
+                stats=ocr.apply(source,path,dest,runtime,quality,engine="xiaomiao",professional=professional)
+            elif self.engine == "free-svg":
                 stats=(ocr.apply(source,path,dest,runtime,quality,cleaner=cleaner)
                        if cleaner else ocr.apply(source,path,dest,runtime,quality))
             else:
