@@ -80,3 +80,31 @@ candidate for text the detector missed; inspect the original and complete
 missing labels in a vector editor if needed. Geometry in label masks can
 change on the tracing copy: inspect the actual rendering before using an
 output. PNG only, no raw clinical/scientific imagery or automatic uploads.
+
+### Optional native PPTX export (CLI preview)
+
+Provide an independently prepared `cell_su7` checkout pinned to
+`6397b07c446487b4c51f48e2f677b011246d6bd1` and its Python environment using
+the upstream lock file. No backend code, models or installers are bundled.
+The wrapper only calls the local geometry and OOXML scripts, not any image
+service or live COM integration.
+
+```sh
+python -m vectorstudio.pptx_export check reviewed.svg --input-kind diagram
+python -m vectorstudio.pptx_export export reviewed.svg new_slide.pptx --input-kind diagram --cell-checkout CELL_CHECKOUT --cell-python CELL_PYTHON
+```
+
+The first command is a static preflight, not an export guarantee. Geometry
+preflight may additionally reject crops with non-redundant clipping, content
+outside a full-canvas clip, empty or implicitly filled open paths, and labels
+with inadequate text-box space. Unsupported gradients, even-odd fills, rich
+text, bitmaps and some stroke styles are not silently flattened. Keep the
+source SVG; resolve the reported feature or use its SVG workflow. Wide text
+boxes are enlarged around their original text anchors where the slide has
+room. Original typography still depends on installed fonts and the renderer.
+
+Success produces a new single-slide PPTX, checks native shape order, compound
+contours and exact editable text, and rejects embedded media before publication.
+Geometry is editable as freeforms, not necessarily semantic PowerPoint
+connectors or preset shapes. No desktop PPTX button, insertion into an existing
+deck, Microsoft PowerPoint real-app, or EXE acceptance is claimed.

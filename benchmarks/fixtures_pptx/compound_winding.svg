@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200" viewBox="0 0 400 200">
+ <rect id="backdrop" width="400" height="200" fill="#fdf0dc"/>
+ <path id="ring" d="M20 25 H195 V145 H20 Z M48 55 V114 H166 V55 Z" fill="#d34553" fill-rule="nonzero"/>
+ <path id="wave" d="M208 25 C235 7 260 89 292 50" fill="none" stroke="#245788" stroke-width="4"/>
+ <circle id="overlay" cx="205" cy="137" r="38" fill="#069b84" fill-opacity=".44"/>
+ <text id="zh" x="225" y="93" font-family="Noto Sans CJK SC" font-size="25" fill="#132133">转诊流程</text>
+ <text id="rot" x="241" y="154" font-family="DejaVu Sans" font-size="21" fill="#331244" transform="rotate(-20 241 154)">Review</text>
+</svg>

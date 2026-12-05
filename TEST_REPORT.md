@@ -94,3 +94,35 @@ evidence, not Windows desktop UI or native Office acceptance.
   `VECTORSTUDIO_FREE_CHECKOUT` to the pinned checkout, and `FREE_SVG_HOME`
   to the installed runtime root, then run
   `python -m unittest discover -s tests -p test_desktop_gui.py -k test_ocr_widgets`.
+
+## Native PPTX preview
+
+Actual Linux use of the new CLI with pinned cell_su7 backend and separate
+dependencies. Reopened native results as PPTX and exported them independently
+via LibreOffice:
+
+| Original diagram | Native shapes including text | Editable text boxes | Embedded media |
+|---|---:|---:|---:|
+| Compound ring, curve, transparency, rotated text | 6 | 2 | 0 |
+| Synthetic Chinese hospital PNG → reviewed SVG | 39 | 3 | 0 |
+| Compatible cell-su7free Precision SVG, no gradient | 75 | 0 | 0 |
+
+At 720×360 the normalized ring's inner (195,130) was backdrop RGB
+(253,240,220); outer (60,60) was red (211,69,83); blue curve (400,41) was
+(36,87,136); overlap (330,220) differed from both ring and circle alone,
+consistent with the native shape order. The closed ring is one DrawingML
+freeform with two moveTo records; both labels are native text, and rotated
+English text kept its 340° PowerPoint rotation. The text-sizing adjustment
+kept the regular Chinese labels on one line in the same LibreOffice render.
+The deliberately overlong approved label near the edge was blocked before
+publication, not clipped or shortened. Width estimation and font-dependent
+layout still require review.
+
+First export on a copy for evaluation. Test the compound fixture with
+`benchmarks/fixtures_pptx/compound_winding.svg` via the documented CLI. Actual
+negative tests: nonzero→even-odd change, gradient, non-redundant crop, rounded
+stroke style and overlong wide text all rejected without output or changes to
+the source. Five unit tests exercise guarded feature rejection, source/output
+safety, editable Unicode text, compound contour and shape-media/order checks and
+wide-text edge behavior. Linux rendering is not Microsoft Office or native
+Windows validation.

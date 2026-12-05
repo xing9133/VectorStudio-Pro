@@ -26,3 +26,9 @@
 - Highlight candidate positions; edit, explicitly accept and apply individual
   labels; independently preview rendered SVG before exclusive save.
 - Existing non-OCR single and batch workflows remain unchanged.
+
+## Native PPTX preview (unreleased)
+- Add one local backend adapter, strict SVG compatibility checks and native
+  shape/order/compound/text-package audit before exclusive publication.
+- Preserve native wide-glyph labels without shifting their anchor; reject
+  estimated text-box clipping. No raster fallback, paid service, or bundled backend.

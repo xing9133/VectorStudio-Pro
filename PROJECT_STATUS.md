@@ -27,3 +27,15 @@ See [V2 audit](docs/V2_UPSTREAM_AUDIT.md), [benchmark](BENCHMARK.md) and [test r
   the actual UI. See TEST_REPORT.md for fidelity probes and limits.
 - Not a native PPTX, Windows EXE or acceptance of near-1:1 complex scientific
   diagrams. The samples are controlled synthetic drawings, not research data.
+
+## Native PPTX CLI preview checkpoint
+
+- Added optional locally pinned cell_su7 adapter: one new slide with native
+  shapes and text; checks input features, drawing order, editable labels,
+  compound contour count and absence of media. Desktop and source unaffected.
+- Three actual local export cases, including a PNG → reviewed OCR SVG → PPTX
+  chain, passed OOXML inspection and LibreOffice rendering. Unsupported
+  gradients, non-redundant clipping, even-odd fill and select stroke styles
+  deliberately block conversion rather than degrade. CJK edge overflow blocks.
+- Microsoft PowerPoint real app, Windows use of the external renderer, semantic
+  connectors, original deck insertion and EXE remain unaccepted.
