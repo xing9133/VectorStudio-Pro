@@ -1,4 +1,4 @@
-name: Stage 1 trace baseline
+name: Offline engine and desktop regression
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
@@ -8,6 +8,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+    timeout-minutes: 15
     runs-on: ${{ matrix.os }}
     env:
       OPENBLAS_NUM_THREADS: '1'
@@ -21,6 +22,16 @@ jobs:
       - run: python -m pip install -c requirements-stage1.lock .
       - run: python -m pip check
       - run: python -m unittest discover -s tests -v
+      - name: Exercise real desktop widgets using an isolated virtual display
+        if: runner.os == 'Linux'
+        env:
+          VECTORSTUDIO_GUI_TEST: '1'
+        run: |
+          if ! command -v xvfb-run || ! command -v xauth; then
+            sudo apt-get update
+            sudo apt-get install -y xvfb xauth
+          fi
+          timeout 90s xvfb-run -a python -m unittest discover -s tests -p 'test_desktop_gui.py' -v
       - run: python -m benchmarks.run --out results
       - uses: actions/upload-artifact@v4
         with:

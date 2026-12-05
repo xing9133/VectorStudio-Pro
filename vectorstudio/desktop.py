@@ -1,0 +1,201 @@
+"""Local desktop shell for comparing a diagram and its actual SVG render."""
+
+from pathlib import Path
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+
+from PIL import Image, ImageTk
+
+from .desktop_job import TraceJob
+from .engine import PRESETS, read_diagram
+
+
+class Desktop:
+    def __init__(self, root: tk.Tk):
+        self.root = root
+        self.source = None
+        self.job = None
+        self.timer = None
+        self.images = [None, None]
+        self.photos = [None, None]
+        self.quality = tk.StringVar(root, value="style")
+        self.diagram_confirmed = tk.BooleanVar(root)
+        self.status = tk.StringVar(root, value="选择 PNG 或 JPG 图示开始。所有处理均在本机。")
+        self.source_label = tk.StringVar(root, value="尚未导入")
+        root.title("VectorStudio Pro | 离线矢量图重建")
+        root.geometry("1080x680")
+        root.minsize(800, 480)
+        root.columnconfigure(0, weight=1)
+        root.rowconfigure(3, weight=1)
+        root.protocol("WM_DELETE_WINDOW", self.close)
+
+        toolbar = ttk.Frame(root, padding=(16, 14, 16, 6))
+        toolbar.grid(row=0, column=0, sticky="ew")
+        self.open_button = ttk.Button(toolbar, text="导入 PNG/JPG", command=self.choose_source)
+        self.open_button.pack(side="left")
+        ttk.Label(toolbar, text="  描摹预设：").pack(side="left")
+        self.preset = ttk.Combobox(toolbar, textvariable=self.quality, values=PRESETS,
+                                   state="readonly", width=10)
+        self.preset.pack(side="left", padx=(0, 10))
+        self.start_button = ttk.Button(toolbar, text="开始描摹", command=self.start, state="disabled")
+        self.start_button.pack(side="left", padx=2)
+        self.cancel_button = ttk.Button(toolbar, text="取消", command=self.cancel, state="disabled")
+        self.cancel_button.pack(side="left", padx=2)
+        self.save_button = ttk.Button(toolbar, text="保存 SVG", command=self.choose_destination,
+                                      state="disabled")
+        self.save_button.pack(side="left", padx=2)
+        self.confirm = ttk.Checkbutton(root, text="我确认这是示意图或流程图，不是原始实验或临床影像",
+                                       variable=self.diagram_confirmed, command=self.enable_start)
+        self.confirm.grid(row=1, column=0, sticky="w", padx=16, pady=(2, 4))
+        ttk.Label(root, textvariable=self.source_label, padding=(16, 2)).grid(row=2, column=0, sticky="w")
+
+        body = ttk.Frame(root, padding=(16, 6))
+        body.grid(row=3, column=0, sticky="nsew")
+        body.rowconfigure(0, weight=1)
+        self.canvases = []
+        for i, title in enumerate(("导入原图", "SVG 渲染预览")):
+            body.columnconfigure(i, weight=1, uniform="preview")
+            pane = ttk.LabelFrame(body, text=title, padding=6)
+            pane.grid(row=0, column=i, sticky="nsew", padx=(0, 6) if i == 0 else (6, 0))
+            canvas = tk.Canvas(pane, background="#eef0f3", width=300, height=250, highlightthickness=0)
+            canvas.pack(fill="both", expand=True)
+            canvas.bind("<Configure>", lambda _event, slot=i: self.draw(slot))
+            self.canvases.append(canvas)
+        ttk.Label(root, textvariable=self.status, padding=(16, 8)).grid(row=4, column=0, sticky="w")
+
+    def enable_start(self):
+        if self.source and self.diagram_confirmed.get() and self.timer is None:
+            self.start_button.configure(state="normal")
+        else:
+            self.start_button.configure(state="disabled")
+
+    def draw(self, slot):
+        canvas = self.canvases[slot]
+        canvas.delete("all")
+        if self.images[slot] is None:
+            self.photos[slot] = None
+            return
+        width, height = canvas.winfo_width(), canvas.winfo_height()
+        image = self.images[slot].copy()
+        image.thumbnail((max(1, width - 20), max(1, height - 20)), Image.Resampling.LANCZOS)
+        card = Image.new("RGBA", image.size, "white")
+        card.alpha_composite(image)
+        photo = ImageTk.PhotoImage(card, master=self.root)
+        self.photos[slot] = photo
+        canvas.create_image(width // 2, height // 2, image=photo)
+
+    def choose_source(self):
+        source = filedialog.askopenfilename(parent=self.root,
+                                           filetypes=[("PNG / JPG 图示", "*.png *.jpg *.jpeg")])
+        if not source:
+            return
+        try:
+            self.set_source(Path(source))
+        except (OSError, ValueError) as exc:
+            messagebox.showerror("无法导入", str(exc), parent=self.root)
+
+    def set_source(self, source: Path):
+        original = read_diagram(source)
+        if self.job:
+            self.job.close()
+            self.job = None
+        self.source = source
+        self.images[:] = [original, None]
+        self.diagram_confirmed.set(False)
+        self.source_label.set(f"{source.name}   ·   {original.width} × {original.height}")
+        self.save_button.configure(state="disabled")
+        self.enable_start()
+        self.draw(0)
+        self.draw(1)
+        self.status.set("请确认图像类型后开始描摹。")
+
+    def start(self):
+        if not self.source or not self.diagram_confirmed.get() or self.timer is not None:
+            return
+        if self.job:
+            self.job.close()
+        self.job = None
+        self.images[1] = None
+        self.draw(1)
+        self.save_button.configure(state="disabled")
+        try:
+            self.job = TraceJob(self.source, self.quality.get())
+        except (OSError, ValueError) as exc:
+            messagebox.showerror("无法启动", str(exc), parent=self.root)
+            return
+        self.open_button.configure(state="disabled")
+        self.start_button.configure(state="disabled")
+        self.preset.configure(state="disabled")
+        self.confirm.configure(state="disabled")
+        self.cancel_button.configure(state="normal")
+        self.status.set("正在本机描摹，可随时取消。")
+        self.timer = self.root.after(60, self.poll)
+
+    def poll(self):
+        self.timer = None
+        try:
+            report = self.job.poll()
+            if report is None:
+                self.timer = self.root.after(60, self.poll)
+                return
+            self.images[1] = self.job.preview()
+            self.draw(1)
+            self.save_button.configure(state="normal")
+            self.status.set(f"已生成 {report['audit']['vector_element_count']} 个矢量对象，可保存 SVG。")
+        except (OSError, ValueError, RuntimeError) as exc:
+            self.status.set("描摹失败，未保存任何文件。")
+            messagebox.showerror("描摹失败", str(exc), parent=self.root)
+        self.set_idle()
+
+    def set_idle(self):
+        self.open_button.configure(state="normal")
+        self.preset.configure(state="readonly")
+        self.confirm.configure(state="normal")
+        self.cancel_button.configure(state="disabled")
+        self.enable_start()
+
+    def cancel(self):
+        if self.timer is not None:
+            self.root.after_cancel(self.timer)
+            self.timer = None
+        if self.job:
+            self.job.close()
+            self.job = None
+        self.set_idle()
+        self.status.set("已取消，未保存任何文件。")
+
+    def choose_destination(self):
+        if not self.job or self.images[1] is None:
+            return
+        path = filedialog.asksaveasfilename(parent=self.root, defaultextension=".svg",
+                                           filetypes=[("可编辑 SVG", "*.svg")], confirmoverwrite=False,
+                                           initialfile=self.source.stem + ".svg")
+        if not path:
+            return
+        replace = Path(path).exists()
+        if replace and not messagebox.askyesno("文件已存在", "覆盖这个 SVG 文件？", parent=self.root):
+            return
+        try:
+            destination = self.job.export(Path(path), overwrite=replace)
+        except (OSError, ValueError, RuntimeError) as exc:
+            messagebox.showerror("保存失败", str(exc), parent=self.root)
+        else:
+            self.status.set(f"已保存：{destination.name}")
+
+    def close(self):
+        if self.timer is not None:
+            self.root.after_cancel(self.timer)
+            self.timer = None
+        if self.job:
+            self.job.close()
+        self.root.destroy()
+
+
+def main():
+    root = tk.Tk()
+    Desktop(root)
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()

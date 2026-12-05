@@ -33,3 +33,7 @@ Smaller error does not guarantee better editability. For holes/strokes, fidelity
 ## Stage 1 acceptance
 
 [Run 47482534997](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47482534997) passed on exact PR head `fbe232c` on both GitHub-hosted Ubuntu and Windows. Each job passed installation, dependency validation, all seven tests, benchmark execution and metric artifact upload. PR #1 was merged as `68e7723`. Windows runner validation is for the Python engine, not an EXE or a physical Windows 10/11 desktop.
+
+## Stage 2 desktop checkpoint
+
+Linux local tests: nine passed; one display-dependent test skipped in the shell environment, which has no usable display. The desktop controller exercised real child-process traces for PNG and JPEG, loaded the SVG renders, saved SVGs whose hashes match the validation report, refused overwrite by default, verified original image bytes, and checked cancellation cleanup. GitHub CI now runs a real Tk-widget import/trace/preview/save smoke on Linux under a virtual display, in addition to controller tests on both operating systems. That GUI CI result is pending; it is not a Windows EXE test.
