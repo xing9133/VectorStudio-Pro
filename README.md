@@ -55,3 +55,9 @@ See TEST_REPORT.md for observed results, PROJECT_STATUS.md for current acceptanc
 ### 校对桌面 OCR
 
 安装本机 Tesseract 5 并将其加入 PATH；按需安装 `eng` 和 `chi_sim`，非默认数据目录可用 `TESSDATA_PREFIX`。导入普通示意图、勾选类型确认，再点「OCR 文字校对」和「开始本机识别」。点击候选可在原图预览中定位。修改后点「应用校正」，错误候选可移除。核对保留项并确认后，导出独立 SVG 文字层。它没有背景图，不擦掉原图或描摹结果里的文字。只保存到新的文件名；不联网，也不下载字体或模型。关闭窗口不导出，已启动的识别会在后台自行结束。
+
+### 导出基础图形候选
+
+`vectorstudio shapes diagram.png candidates.svg --input-kind diagram`
+
+对于平坦背景、不超过 400 万像素的 PNG/JPG 示意图，尝试识别独立的实心矩形、圆和椭圆，并生成透明的原生 SVG 图形层，须人工核对。没有匹配项时命令返回原因而不写文件。不处理轮廓框、箭头和连接线；不自动替换主描摹，不修改原图，不覆盖已有文件。

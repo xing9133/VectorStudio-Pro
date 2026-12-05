@@ -56,4 +56,8 @@ The Linux runner is configured to exercise real bilingual OCR with separately in
 
 ## Stage 3 desktop review checkpoint
 
-Local Linux, with real bilingual CLI OCR: 18 discovered, 15 passed, three GUI tests skipped for no display. Added a Linux Xvfb test that drives actual OCR, review, bounding-box highlight, correction/removal, SVG native text export, source integrity and no-clobber. This new widget test has not yet been verified in CI.
+Local Linux, with real bilingual CLI OCR: 18 discovered, 15 passed, three GUI tests skipped for no display. Added a Linux Xvfb test that drives actual OCR, review, bounding-box highlight, correction/removal, SVG native text export, source integrity and no-clobber. Exact head `62ec33e`, [run 47486520366](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47486520366): Linux Xvfb really executed and passed the OCR review test (verified job log) plus prior desktop and CLI coverage; Windows manifest/controller passed, but Windows GUI and Tesseract were skipped.
+
+## Stage 3 solid shape candidates
+
+Four local CLI tests include PNG and JPEG, real independent SVG rendering, native rect/circle/ellipse nodes, geometry within 2 px and interior color error at most 3 channel levels on those controlled fixtures. Tests also check unchanged source, output no-clobber, transparent sources, and rejection of hollow shapes, triangles, rounded rectangles, touching colors, edge-touching objects and nonuniform borders. No real-world accuracy claim; current-head cloud results pending.

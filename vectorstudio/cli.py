@@ -25,7 +25,10 @@ def main() -> int:
     layer.add_argument("input", type=Path)
     layer.add_argument("manifest", type=Path)
     layer.add_argument("output", type=Path)
-    for command in (trace, ocr, layer):
+    shapes = subs.add_parser("shapes", help="export isolated solid shape candidates to a separate SVG")
+    shapes.add_argument("input", type=Path)
+    shapes.add_argument("output", type=Path)
+    for command in (trace, ocr, layer, shapes):
         command.add_argument("--input-kind", required=True, choices=["diagram"],
                              help="must affirm the input is a diagram, not raw experimental data")
     args = parser.parse_args()
@@ -34,6 +37,9 @@ def main() -> int:
             result = recognize_labels(args.input, args.output, language=args.lang, tessdata=args.tessdata)
         elif args.operation == "text-layer":
             result = export_label_layer(args.input, args.manifest, args.output)
+        elif args.operation == "shapes":
+            from .shapes import export_candidate_shapes
+            result = export_candidate_shapes(args.input, args.output)
         else:
             result = trace_diagram(args.input, args.output, quality=args.quality, overwrite=args.overwrite)
     except (OSError, ValueError, RuntimeError) as error:
