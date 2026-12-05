@@ -30,6 +30,7 @@ class OCRDialog:
         self.folder = Path(self.work.name)
         self.future = None
         self.pptx_dialog = None
+        self.editor_dialog = None
         self.review = None
         self.drafts = {}
         self.selected_key = None
@@ -71,10 +72,11 @@ class OCRDialog:
         self.ai_edit_button = ttk.Button(actions,text="AI 去字预览…",command=self.preview_ai_edit)
         self.professional_button = ttk.Button(actions,text="小描专业重建…",command=self.preview_professional)
         self.save_button = ttk.Button(actions,text="3. 保存 SVG",command=self.save)
+        self.editor_button = ttk.Button(actions,text="矢量编辑…",command=self.open_editor)
         self.pptx_button = ttk.Button(actions,text="导出 PPTX…",command=self.open_pptx)
         self.manual_button = ttk.Button(actions,text="补录漏识文字…",command=self.add_manual)
         # Two toolbar rows keep buttons visible on compact Windows displays.
-        for i,w in enumerate((self.detect_button,self.ai_button,self.manual_button,self.preview_button,self.ai_edit_button,self.professional_button,self.save_button,self.pptx_button)):
+        for i,w in enumerate((self.detect_button,self.ai_button,self.manual_button,self.preview_button,self.ai_edit_button,self.professional_button,self.save_button,self.editor_button,self.pptx_button)):
             w.grid(row=i//4,column=i%4,sticky="ew",padx=4,pady=3)
         for i in range(4):
             actions.columnconfigure(i,weight=1)
@@ -133,6 +135,7 @@ class OCRDialog:
         self.professional_button.configure(state="normal" if ready and not busy else "disabled")
         self.save_button.configure(state="normal" if self.result and not busy else "disabled")
         self.pptx_button.configure(state="normal" if self.result and not busy else "disabled")
+        self.editor_button.configure(state="normal" if self.result and not busy else "disabled")
         for w in (self.entry,self.tick,self.update_button):
             w.configure(state="normal" if selected and not busy else "disabled")
 
@@ -485,6 +488,21 @@ class OCRDialog:
                     (x+a*image.width/original.width,y+b*image.height/original.height)]
             canvas.create_polygon(points,outline="#d14425",width=2,fill="")
 
+    def open_editor(self):
+        if not self.result or self.future is not None:return
+        self.capture_draft()
+        if self.drafts:
+            self.status.set("请先应用文字修改并重新预览。");return
+        from .editor_dialog import EditorDialog
+        try:
+            if any(self.review.get(key)!=value for key,value in ocr._identity(self.source).items()):
+                raise ValueError("原图已变化，请重新导入。")
+            if self.editor_dialog is None or not self.editor_dialog.window.winfo_exists():
+                result=self.result
+                self.editor_dialog=EditorDialog(self.window,self.original,lambda p:shutil.copyfile(result,p),self.source.stem+"-OCR")
+            else:self.editor_dialog.window.lift()
+        except Exception as exc:self.status.set(f"无法打开编辑器：{exc}")
+
     def open_pptx(self):
         if not self.result or self.future is not None:
             return
@@ -533,6 +551,7 @@ class OCRDialog:
             self.status.set(f"已保存 {destination.name}。")
 
     def close(self):
+        if self.editor_dialog is not None and self.editor_dialog.window.winfo_exists() and not self.editor_dialog.close():return False
         if self.pptx_dialog is not None and self.pptx_dialog.window.winfo_exists():
             if not self.pptx_dialog.close():
                 return False

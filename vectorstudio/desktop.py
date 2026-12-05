@@ -25,6 +25,7 @@ class Desktop:
         self.batch_dialog = None
         self.ocr_dialog = None
         self.pptx_dialog = None
+        self.editor_dialog = None
         self.timer = None
         self.images = [None, None]
         self.photos = [None, None]
@@ -60,6 +61,8 @@ class Desktop:
         self.save_button = ttk.Button(toolbar, text="保存 SVG", command=self.choose_destination,
                                       state="disabled")
         self.save_button.pack(side="left", padx=2)
+        self.editor_button = ttk.Button(toolbar,text="矢量编辑…",command=self.open_editor,state="disabled")
+        self.editor_button.pack(side="left",padx=2)
         self.confirm = ttk.Checkbutton(root, text="我确认这是示意图或流程图，不是原始实验或临床影像",
                                        variable=self.diagram_confirmed, command=self.enable_start)
         self.confirm.grid(row=1, column=0, sticky="w", padx=16, pady=(2, 4))
@@ -225,6 +228,7 @@ class Desktop:
         self.source_label.set(f"{source.name}   ·   {original.width} × {original.height}")
         self.save_button.configure(state="disabled")
         self.pptx_button.configure(state="disabled")
+        self.editor_button.configure(state="disabled")
         self.enable_start()
         self.draw(0)
         self.draw(1)
@@ -254,6 +258,7 @@ class Desktop:
         self.draw(1)
         self.save_button.configure(state="disabled")
         self.pptx_button.configure(state="disabled")
+        self.editor_button.configure(state="disabled")
         try:
             self.job = TraceJob(self.source, self.quality.get() if engine == "free-svg" else "style",
                                 engine=engine, cell_checkout=self.cell_checkout,
@@ -286,6 +291,7 @@ class Desktop:
             self.draw(1)
             self.save_button.configure(state="normal")
             self.pptx_button.configure(state="normal")
+            self.editor_button.configure(state="normal")
             self.status.set(f"已生成 {report['audit']['vector_element_count']} 个矢量对象，可保存 SVG。")
         except (OSError, ValueError, RuntimeError) as exc:
             self.status.set("描摹失败，未保存任何文件。")
@@ -311,6 +317,15 @@ class Desktop:
             self.job = None
         self.set_idle()
         self.status.set("已取消，未保存任何文件。")
+
+    def open_editor(self):
+        if not self.job or self.timer is not None or self.images[1] is None:return
+        from .editor_dialog import EditorDialog
+        try:
+            if self.editor_dialog is None or not self.editor_dialog.window.winfo_exists():
+                self.editor_dialog=EditorDialog(self.root,self.images[0],self.job.export,self.source.stem)
+            else:self.editor_dialog.window.lift()
+        except Exception as exc:messagebox.showerror("无法打开编辑器",str(exc),parent=self.root)
 
     def open_pptx(self):
         if not self.job or self.timer is not None or self.images[1] is None:
@@ -343,6 +358,7 @@ class Desktop:
             self.status.set(f"已保存：{destination.name}")
 
     def close(self):
+        if self.editor_dialog is not None and self.editor_dialog.window.winfo_exists() and not self.editor_dialog.close():return
         if self.region_ocr_dialog is not None and self.region_ocr_dialog.window.winfo_exists():
             self.region_ocr_dialog.close()
         if self.pptx_dialog is not None and self.pptx_dialog.window.winfo_exists():

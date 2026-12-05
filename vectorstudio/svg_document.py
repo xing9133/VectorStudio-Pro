@@ -1,0 +1,275 @@
+"""Engine-neutral editable SVG document. No raster conversion or AI calls."""
+from __future__ import annotations
+from copy import deepcopy
+import io
+import math
+import os
+from pathlib import Path
+import re
+import tempfile
+from xml.etree import ElementTree as ET
+
+from PIL import Image, ImageChops
+from .cell_engine import safe_svg, MAX_SVG_BYTES
+from ._free_svg.validate_vector_svg import audit_svg
+
+NS="http://www.w3.org/2000/svg"
+ET.register_namespace("",NS)
+ET.register_namespace("xlink","http://www.w3.org/1999/xlink")
+OBJECTS={"g","path","rect","circle","ellipse","line","polyline","polygon","text","use"}
+DEFS={"defs","clipPath","mask","linearGradient","radialGradient","pattern","marker","symbol","filter"}
+IDENT=(1.,0.,0.,1.,0.,0.)
+NUM=r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
+
+def tag(node):
+    return node.tag.rsplit("}",1)[-1]
+
+def multiply(a,b):
+    x,y,z,w,e,f=a
+    X,Y,Z,W,E,F=b
+    return (x*X+z*Y,y*X+w*Y,x*Z+z*W,y*Z+w*W,x*E+z*F+e,y*E+w*F+f)
+
+def matrix(raw):
+    result=IDENT
+    tail=raw or ""
+    while tail.strip(" ,\t\r\n"):
+        match=re.match(r"\s*,?\s*([A-Za-z]+)\s*\(([^()]*)\)",tail)
+        if not match:
+            raise ValueError("Unsupported transform syntax")
+        name,body=match.groups()
+        nums=[float(v) for v in re.findall(NUM,body)]
+        if re.sub(NUM,"",body).strip(" ,\t\r\n") or not all(math.isfinite(x) for x in nums):
+            raise ValueError("Invalid transform")
+        if name=="matrix" and len(nums)==6:
+            m=tuple(nums)
+        elif name=="translate" and len(nums) in (1,2):
+            m=(1,0,0,1,nums[0],nums[1] if len(nums)==2 else 0)
+        elif name=="scale" and len(nums) in (1,2):
+            m=(nums[0],0,0,nums[-1],0,0)
+        elif name=="rotate" and len(nums) in (1,3):
+            a=math.radians(nums[0]);c,s=math.cos(a),math.sin(a)
+            x,y=nums[1:] if len(nums)==3 else (0,0)
+            m=(c,s,-s,c,x-c*x+s*y,y-s*x-c*y)
+        elif name in ("skewX","skewY") and len(nums)==1:
+            v=math.tan(math.radians(nums[0]));m=(1,0,v,1,0,0) if name=="skewX" else (1,v,0,1,0,0)
+        else:
+            raise ValueError("Unsupported transform: "+name)
+        result=multiply(result,m)
+        tail=tail[match.end():]
+    return result
+
+def inverse(m):
+    a,b,c,d,e,f=m
+    det=a*d-b*c
+    if not math.isfinite(det) or abs(det)<1e-12:
+        raise ValueError("Singular parent transform")
+    return (d/det,-b/det,-c/det,a/det,(c*f-d*e)/det,(b*e-a*f)/det)
+
+def xml(root):
+    return ET.tostring(root,encoding="utf-8",xml_declaration=True)
+
+def render(root):
+    import resvg_py
+    with Image.open(io.BytesIO(resvg_py.svg_to_bytes(svg_string=xml(root).decode("utf-8")))) as im:
+        return im.convert("RGBA")
+
+def white(im):
+    bg=Image.new("RGBA",im.size,"white")
+    bg.alpha_composite(im)
+    return bg.convert("RGB")
+
+class SVGDocument:
+    """Keep original SVG elements, attributes, defs and painter order intact."""
+    def __init__(self,path):
+        path=Path(path)
+        safe_svg(path)
+        self.root=ET.parse(path).getroot()
+        raw=self.root.get("viewBox","").replace(","," ").split()
+        if len(raw)!=4:
+            raise ValueError("Editor requires an explicit viewBox")
+        self.viewbox=tuple(float(x) for x in raw)
+        if not all(math.isfinite(x) for x in self.viewbox) or min(self.viewbox[2:])<=0:
+            raise ValueError("Invalid viewBox")
+        used=set()
+        for node in self.root.iter():
+            k=node.get("id")
+            if k:
+                if k in used:
+                    raise ValueError("Duplicate SVG ID")
+                used.add(k)
+        serial=0
+        for node in self.root.iter():
+            if tag(node) not in OBJECTS or node.get("id"):
+                continue
+            while True:
+                serial+=1;k=f"vs-edit-{serial}"
+                if k not in used: break
+            node.set("id",k);used.add(k)
+        self.history=[]
+        self.future=[]
+        self._history_bytes=0
+        self._index()
+        self._validate_render()
+
+    def _index(self):
+        self.parents={child:parent for parent in self.root.iter() for child in parent}
+        self.nodes={}
+        def visit(parent):
+            for child in parent:
+                if tag(child) in DEFS: continue
+                if tag(child) in OBJECTS:
+                    self.nodes[child.get("id")]=child
+                if tag(child)=="g":
+                    visit(child)
+        visit(self.root)
+
+    def _validate_render(self):
+        result=render(self.root)
+        # Limit the supported canvas mapping to the full source viewBox.
+        if result.width*result.height>16_000_000:
+            raise ValueError("Editor canvas exceeds pixel limit")
+        if abs(result.width/result.height-self.viewbox[2]/self.viewbox[3])>0.005:
+            raise ValueError("Editor requires matching canvas and viewBox aspect ratios")
+        return result
+
+    def _record(self,before):
+        self.history.append(before)
+        self._history_bytes+=len(before)
+        while len(self.history)>30 or self._history_bytes>96*1024*1024:
+            self._history_bytes-=len(self.history.pop(0))
+        self.future.clear()
+
+    def _restore(self,data):
+        self.root=ET.fromstring(data);self._index()
+
+    def change(self,fn):
+        before=xml(self.root)
+        try:
+            fn()
+            after=xml(self.root)
+            if len(after)>MAX_SVG_BYTES:
+                raise ValueError("SVG exceeds size limit")
+            self._index()
+            self._validate_render()
+        except Exception:
+            self._restore(before);raise
+        if before!=after:
+            self._record(before)
+
+    def undo(self):
+        if not self.history:return False
+        self.future.append(xml(self.root))
+        before=self.history.pop();self._history_bytes-=len(before)
+        self._restore(before);return True
+
+    def redo(self):
+        if not self.future:return False
+        before=xml(self.root)
+        self.history.append(before);self._history_bytes+=len(before)
+        self._restore(self.future.pop());return True
+
+    def parent_matrix(self,key):
+        node=self.nodes[key];chain=[]
+        while node in self.parents:
+            node=self.parents[node]
+            if tag(node) not in {"g","svg"}:
+                raise ValueError("Unsupported parent geometry")
+            if node is not self.root and tag(node)=="svg":
+                raise ValueError("Nested SVG coordinate system is unsupported")
+            chain.append(matrix(node.get("transform")))
+        result=IDENT
+        for m in reversed(chain):result=multiply(result,m)
+        return result
+
+    def transform(self,key,dx=0,dy=0,sx=1,sy=1,angle=0,pivot=None):
+        vals=(dx,dy,sx,sy,angle)
+        if not all(math.isfinite(v) for v in vals) or not .01<=sx<=100 or not .01<=sy<=100 or max(abs(dx),abs(dy))>max(self.viewbox[2:])*4:
+            raise ValueError("Invalid transform parameters")
+        x,y=pivot or (0,0)
+        a=math.radians(angle);c,s=math.cos(a),math.sin(a)
+        world=(c*sx,s*sx,-s*sy,c*sy,x-c*sx*x+s*sy*y+dx,y-s*sx*x-c*sy*y+dy)
+        parent=self.parent_matrix(key)
+        local=multiply(multiply(inverse(parent),world),parent)
+        node=self.nodes[key]
+        merged=multiply(local,matrix(node.get("transform")))
+        if not all(math.isfinite(v) and abs(v)<1e9 for v in merged):
+            raise ValueError("Invalid resulting transform")
+        self.change(lambda:node.set("transform","matrix("+" ".join(f"{v:.10g}" for v in merged)+")"))
+
+    def style(self,key,*,fill=None,stroke=None,stroke_width=None,opacity=None,text=None,font_size=None):
+        node=self.nodes[key]
+        changes={}
+        for name,value in (("fill",fill),("stroke",stroke)):
+            if value is not None:
+                if not re.fullmatch(r"#[0-9a-fA-F]{6}|none",value):
+                    raise ValueError("Color must be #RRGGBB or none")
+                changes[name]=value
+        for name,value,lo,hi in (("stroke-width",stroke_width,0,1000),("opacity",opacity,0,1),("font-size",font_size,1,1000)):
+            if value is not None:
+                if not math.isfinite(value) or not lo<=value<=hi:raise ValueError("Invalid "+name)
+                changes[name]=str(value)
+        if text is not None or font_size is not None:
+            if tag(node)!="text" or len(node):
+                raise ValueError("Only plain text objects support direct text/font edits; styled spans are preserved")
+        if text is not None and (len(text)>2000 or any(ord(c)<32 for c in text)):
+            raise ValueError("Invalid text")
+        def action():
+            # Inline style has precedence over presentation attributes. Preserve other declarations.
+            styles={}
+            for item in node.get("style","").split(";"):
+                if ":" in item:
+                    k,v=item.split(":",1);styles[k.strip()]=v.strip()
+            for k,v in changes.items():
+                if k in styles:styles[k]=v
+                node.set(k,v)
+            if node.get("style") is not None:node.set("style",";".join(k+":"+v for k,v in styles.items()))
+            if text is not None:node.text=text
+        self.change(action)
+
+    def visibility(self,key,hidden):
+        node=self.nodes[key]
+        def action():
+            if hidden:node.set("display","none")
+            else:node.attrib.pop("display",None)
+            # Also handle inherited inline display on the selected object itself.
+            if "style" in node.attrib:
+                node.set("style",";".join(s for s in node.get("style","").split(";") if s.split(":",1)[0].strip()!="display"))
+        self.change(action)
+
+    def reorder(self,key,delta):
+        node=self.nodes[key];parent=self.parents[node]
+        siblings=list(parent);i=siblings.index(node)
+        target=i+delta
+        if delta not in (-1,1) or not 0<=target<len(siblings) or tag(siblings[target]) not in OBJECTS:
+            return False
+        def action():
+            parent.remove(node);parent.insert(target,node)
+        self.change(action);return True
+
+    def preview(self):
+        return self._validate_render()
+
+    def visible_box(self,key,base=None):
+        """Actual visible contribution, not a guessed path bounding box."""
+        base=base or self.preview()
+        copy=deepcopy(self.root)
+        node=next(n for n in copy.iter() if n.get("id")==key)
+        node.set("style",node.get("style","")+";display:none!important")
+        hidden=render(copy)
+        box=ImageChops.difference(white(base),white(hidden)).getbbox()
+        if box is None:return None
+        x,y,w,h=self.viewbox
+        return (x+box[0]*w/base.width,y+box[1]*h/base.height,x+box[2]*w/base.width,y+box[3]*h/base.height)
+
+    def export(self,destination):
+        p=Path(destination).absolute()
+        if p.suffix.lower()!=".svg" or p.exists() or p.is_symlink():
+            raise ValueError("Choose a new SVG path (no overwrite)")
+        with tempfile.TemporaryDirectory(prefix=".vs-edit-",dir=p.parent) as tmp:
+            staged=Path(tmp)/"edited.svg"
+            staged.write_bytes(xml(self.root))
+            safe_svg(staged)
+            report=audit_svg(staged,strict_ids=True,allow_raster=False)
+            if report["status"]!="PASS":raise ValueError("Edited SVG failed validation: "+str(report["errors"]))
+            os.link(staged,p)
+        return p

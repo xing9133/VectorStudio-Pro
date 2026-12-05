@@ -88,3 +88,7 @@ V2.4c exact-head CI passed (47520821592), still no authenticated Codex dispatch.
 ## V2.4e configuration candidate
 
 Added independent local non-secret model profiles, explicit destination-specific ephemeral keys, synthetic vision/edit probes and compact toolbar layout. Strengthened Xiaomiao balance gate and display of billing metadata. Regression pending; real commercial provider, live Codex and professional service quality not accepted.
+
+## V2.5a common SVG editor candidate
+
+V2.4e exact-head CI passed (47521593032); real external providers still pending. Added actual SVG document model and Tk editor for both ordinary and reviewed output, including native transforms, basic properties, sibling order, visibility, undo/redo, new SVG save and guarded PPTX snapshot. Tests exercise rendered geometry and Tk widgets; exact-head CI pending. No anchor editing, project persistence, true Office testing or complex scientific fidelity accepted.

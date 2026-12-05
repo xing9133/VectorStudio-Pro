@@ -1,0 +1,202 @@
+"""Shared Tk editor for ordinary and reviewed SVG reconstruction outputs."""
+import tkinter as tk
+from tkinter import ttk, filedialog, messagebox, simpledialog, colorchooser
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from PIL import Image, ImageTk
+from .svg_document import SVGDocument, tag, white
+
+
+class EditorDialog:
+    def __init__(self,parent,original,snapshot,stem):
+        self.stem=stem
+        with TemporaryDirectory() as tmp:
+            path=Path(tmp)/"input.svg";snapshot(path)
+            self.doc=SVGDocument(path)
+        self.original=original.convert("RGBA")
+        self.preview=self.doc.preview()
+        self.window=w=tk.Toplevel(parent)
+        self.previous_grab=parent.grab_current()
+        self.pptx=None
+        self.selected=None
+        self.box=None
+        self.drag=None
+        self.photos=[None,None]
+        self.mapping=None
+        self.zoom=tk.DoubleVar(w,1)
+        self.overlay=tk.BooleanVar(w,False)
+        self.status=tk.StringVar(w,"在右侧对象列表选择，右图拖动已选对象。原图只读。")
+        w.title("VectorStudio Pro · SVG 对象编辑")
+        w.geometry("1200x720");w.minsize(820,480)
+        w.transient(parent);w.protocol("WM_DELETE_WINDOW",self.close)
+        bar=ttk.Frame(w,padding=6);bar.pack(fill="x")
+        for title,command in (("撤销",self.undo),("重做",self.redo),("移动",self.move_dialog),
+                              ("缩放/旋转",self.transform_dialog),("填充",lambda:self.paint("fill")),
+                              ("边框",lambda:self.paint("stroke")),("不透明度",self.opacity),
+                              ("文字",self.text),("隐藏/显示",self.toggle),
+                              ("前移",lambda:self.order(1)),("后移",lambda:self.order(-1))):
+            ttk.Button(bar,text=title,command=command).pack(side="left",padx=2)
+        nav=ttk.Frame(w,padding=6);nav.pack(fill="x")
+        ttk.Checkbutton(nav,text="叠加原图",variable=self.overlay,command=self.draw).pack(side="left")
+        ttk.Label(nav,text="缩放").pack(side="left",padx=4)
+        ttk.Scale(nav,from_=.5,to=3,variable=self.zoom,command=lambda _:self.draw(),length=150).pack(side="left")
+        ttk.Button(nav,text="保存新 SVG",command=self.save).pack(side="right",padx=3)
+        ttk.Button(nav,text="导出 PPTX…",command=self.export_pptx).pack(side="right",padx=3)
+        panes=ttk.Panedwindow(w,orient="horizontal");panes.pack(fill="both",expand=True,padx=6)
+        self.views=[]
+        for title in ("原图（只读）","真实 SVG 编辑预览"):
+            pane=ttk.Frame(panes);panes.add(pane,weight=3)
+            ttk.Label(pane,text=title).pack(anchor="w")
+            canvas=tk.Canvas(pane,bg="#e5e8ed",highlightthickness=0)
+            canvas.pack(fill="both",expand=True);self.views.append(canvas)
+            canvas.bind("<Configure>",lambda _:self.draw())
+        panel=ttk.Frame(panes);panes.add(panel,weight=1)
+        ttk.Label(panel,text="对象 / SVG ID（非语义分组）").pack(anchor="w")
+        self.tree=ttk.Treeview(panel,show="tree",selectmode="browse")
+        scroll=ttk.Scrollbar(panel,orient="vertical",command=self.tree.yview)
+        self.tree.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right",fill="y");self.tree.pack(fill="both",expand=True)
+        self.tree.bind("<<TreeviewSelect>>",self.select)
+        self.views[1].bind("<ButtonPress-1>",self.press)
+        self.views[1].bind("<ButtonRelease-1>",self.release)
+        ttk.Label(w,textvariable=self.status,wraplength=1000,padding=6).pack(fill="x")
+        w.bind("<Control-z>",lambda _:self.undo());w.bind("<Control-y>",lambda _:self.redo())
+        self.refresh_tree();w.grab_set()
+
+    def refresh_tree(self):
+        selected=self.selected
+        self.tree.delete(*self.tree.get_children())
+        for key,node in self.doc.nodes.items():
+            parent=self.doc.parents[node].get("id","")
+            parent=parent if self.tree.exists(parent) else ""
+            suffix=" [隐藏]" if node.get("display")=="none" else ""
+            content=(node.text or "")[:25] if tag(node)=="text" else ""
+            self.tree.insert(parent,"end",iid=key,text=f"{tag(node)} {key} {content}{suffix}",open=False)
+        if selected in self.doc.nodes:
+            self.tree.selection_set(selected);self.tree.see(selected)
+        else:self.selected=None;self.box=None
+
+    def select(self,_event=None):
+        rows=self.tree.selection()
+        key=rows[0] if rows else None
+        if key==self.selected and key is not None:return
+        self.selected=key
+        self.selection_box()
+
+    def selection_box(self):
+        try:self.box=self.doc.visible_box(self.selected,self.preview) if self.selected else None
+        except Exception as exc:self.box=None;self.status.set(f"选区预览失败：{exc}")
+        self.draw()
+
+    def draw(self):
+        for i,c in enumerate(self.views):
+            c.delete("all")
+            im=self.original if i==0 else self.preview
+            if i==1 and self.overlay.get():
+                im=Image.blend(white(self.original.resize(im.size)),white(im),.5).convert("RGBA")
+            im=white(im)
+            fit=max(.01,min((c.winfo_width()-12)/im.width,(c.winfo_height()-12)/im.height))
+            s=min(fit*self.zoom.get(),4096/max(im.size))
+            size=(max(1,round(im.width*s)),max(1,round(im.height*s)))
+            shown=im.resize(size,Image.Resampling.LANCZOS)
+            x=(c.winfo_width()-size[0])/2;y=(c.winfo_height()-size[1])/2
+            self.photos[i]=ImageTk.PhotoImage(shown,master=self.window)
+            c.create_image(x,y,image=self.photos[i],anchor="nw")
+            if i==1:
+                vx,vy,vw,vh=self.doc.viewbox
+                self.mapping=(x,y,size[0]/vw,size[1]/vh)
+                if self.box:
+                    a,b,d,e=self.box
+                    c.create_rectangle(x+(a-vx)*size[0]/vw,y+(b-vy)*size[1]/vh,
+                                       x+(d-vx)*size[0]/vw,y+(e-vy)*size[1]/vh,
+                                       outline="#2563eb",width=2,dash=(4,3))
+
+    def execute(self,fn):
+        try:
+            fn()
+            self.preview=self.doc.preview()
+            self.refresh_tree();self.selection_box()
+            self.status.set("已更新真实 SVG；保存新文件才会写出修改。")
+        except Exception as exc:self.status.set(f"操作未完成：{exc}")
+
+    def press(self,event):
+        self.drag=None
+        if self.selected and self.box and self.mapping:
+            x,y,sx,sy=self.mapping;vx,vy,_,_=self.doc.viewbox
+            a,b,d,e=self.box
+            if a-3<=vx+(event.x-x)/sx<=d+3 and b-3<=vy+(event.y-y)/sy<=e+3:
+                self.drag=(event.x,event.y,sx,sy,self.selected)
+
+    def release(self,event):
+        if self.drag:
+            x,y,sx,sy,key=self.drag;self.drag=None
+            if abs(event.x-x)+abs(event.y-y)>2:
+                self.execute(lambda:self.doc.transform(key,dx=(event.x-x)/sx,dy=(event.y-y)/sy))
+
+    def move_dialog(self):
+        if not self.selected:return
+        raw=simpledialog.askstring("移动","画布单位 dx,dy",parent=self.window)
+        if raw:
+            def action():
+                dx,dy=map(float,raw.split(","));self.doc.transform(self.selected,dx=dx,dy=dy)
+            self.execute(action)
+
+    def transform_dialog(self):
+        if not self.selected or not self.box:return
+        raw=simpledialog.askstring("缩放与旋转","sx,sy,角度（围绕可见区域中心）",initialvalue="1,1,0",parent=self.window)
+        if raw:
+            def action():
+                sx,sy,angle=map(float,raw.split(","));a,b,c,d=self.box
+                self.doc.transform(self.selected,sx=sx,sy=sy,angle=angle,pivot=((a+c)/2,(b+d)/2))
+            self.execute(action)
+
+    def paint(self,kind):
+        if not self.selected:return
+        color=colorchooser.askcolor(parent=self.window)[1]
+        if color:self.execute(lambda:self.doc.style(self.selected,**{kind:color}))
+
+    def opacity(self):
+        if not self.selected:return
+        value=simpledialog.askfloat("不透明度","0–1",minvalue=0,maxvalue=1,parent=self.window)
+        if value is not None:self.execute(lambda:self.doc.style(self.selected,opacity=value))
+
+    def text(self):
+        if not self.selected:return
+        node=self.doc.nodes[self.selected]
+        if tag(node)!="text" or len(node):
+            self.status.set("请选择不含复杂 tspan 的原生文字对象。");return
+        value=simpledialog.askstring("编辑文字","保留原图科学含义",initialvalue=node.text or "",parent=self.window)
+        if value is not None:
+            size=simpledialog.askfloat("字号","画布单位（取消则保持）",minvalue=1,maxvalue=1000,parent=self.window)
+            self.execute(lambda:self.doc.style(self.selected,text=value,font_size=size))
+
+    def toggle(self):
+        if self.selected:self.execute(lambda:self.doc.visibility(self.selected,self.doc.nodes[self.selected].get("display")!="none"))
+
+    def order(self,delta):
+        if self.selected:self.execute(lambda:self.doc.reorder(self.selected,delta))
+
+    def undo(self):self.execute(self.doc.undo)
+    def redo(self):self.execute(self.doc.redo)
+
+    def save(self):
+        filename=filedialog.asksaveasfilename(parent=self.window,defaultextension=".svg",
+                    initialfile=self.stem+"-edited.svg",filetypes=[("SVG","*.svg")],confirmoverwrite=False)
+        if filename:
+            try:self.doc.export(filename);self.status.set("已保存独立编辑版 SVG。")
+            except Exception as exc:self.status.set(f"未保存：{exc}")
+
+    def export_pptx(self):
+        from .pptx_dialog import PPTXDialog
+        if self.pptx is not None and self.pptx.window.winfo_exists():return
+        try:self.pptx=PPTXDialog(self.window,self.doc.export,self.stem+"-edited")
+        except Exception as exc:self.status.set(f"未导出：{exc}")
+
+    def close(self):
+        if self.pptx is not None and self.pptx.window.winfo_exists() and not self.pptx.close():return False
+        if self.doc.history and not messagebox.askyesno("关闭编辑器","关闭当前编辑会话？未保存的修改将丢失。",parent=self.window):return False
+        self.window.destroy()
+        self.photos=[None,None]
+        if self.previous_grab is not None and self.previous_grab.winfo_exists():self.previous_grab.grab_set()
+        return True
