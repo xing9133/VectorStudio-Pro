@@ -33,6 +33,21 @@ class RegionPatchTests(unittest.TestCase):
             doc.undo();self.assertEqual(xml(doc.root),state)
             doc.redo();self.assertIn(group,doc.nodes)
 
+    def test_auto_repair_improves_and_rejects_unnecessary_change(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            doc,original=self.fixture(tmp);report={}
+            before=doc.preview()
+            group=replace_region(doc,original,["bad"],(15,15,65,65),auto=True,report=report)
+            self.assertIn(group,doc.nodes)
+            self.assertLess(report["after_loss"],report["before_loss"])
+            self.assertTrue(outside_equal(before,doc.preview(),(15,15,65,65)))
+            self.assertEqual(len(report["fusion"]["candidates"]),2)
+            state=xml(doc.root)
+            # Exact current render is the reference, so no patch can improve it.
+            with self.assertRaisesRegex(ValueError,"did not improve"):
+                replace_region(doc,doc.preview(),[group],(15,15,65,65),auto=True)
+            self.assertEqual(xml(doc.root),state)
+
     def test_guarded_rejections_do_not_modify_document(self):
         with tempfile.TemporaryDirectory() as tmp:
             doc,original=self.fixture(tmp)

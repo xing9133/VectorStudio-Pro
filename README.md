@@ -219,3 +219,7 @@ Choose `auto-fusion` in the desktop engine menu or use `vectorstudio trace ... -
 ## V2.7b quality inspection
 
 Open **质量分析** from normal reconstruction, OCR preview or the editor. Shows current full-image metrics, fixed-scale difference heatmap, and original candidate ranking where available. The OCR ranking measures cleaned geometry; final render metrics are separate. Save PNG heatmap or JSON report without overwriting. OCR CLI now supports auto-fusion; combined runtime regression checks exact reviewed text. No automatic scientific-label accuracy estimate.
+
+## V2.7c local Auto Fusion repair
+
+The editor's local replacement now compares Free-Svg style/fidelity, plus the optional pinned Cell runtime configured via VECTORSTUDIO_CELL_CHECKOUT/PYTHON environment variables. The actual full-document candidate must preserve pixels outside the chosen rectangle and improve the cropped visual loss. Otherwise the transaction rolls back. Existing root-object, text, lock and overlap restrictions remain. Not arbitrary overlapping-layer or semantic correction.

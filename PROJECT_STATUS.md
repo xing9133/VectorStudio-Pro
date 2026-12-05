@@ -136,3 +136,7 @@ V2.6d independent PPTX render passed with RGB MAE 3.5906, max sampled delta 23 (
 ## V2.7b quality dialog candidate
 
 V2.6d all four CI jobs passed (47528111240). Added current-render metrics/heatmap and report export in normal, OCR and editor windows, plus Auto Fusion OCR CLI and real dual-runtime OCR test. Exact-head CI pending. Scores are heuristic, not scientific semantic accuracy.
+
+## V2.7c guarded local Auto Fusion
+
+V2.7a full CI passed (47528480459), including real dual-engine candidate runs. Added local candidate selection, measured improvement gate, rollback when no improvement, and GUI status with winner and before/after loss. New tests exercise real region tracing. Exact-head CI pending; V2.7b report UI and reviewed OCR fusion acceptance pending. Real complex scientific image benchmark remains open.

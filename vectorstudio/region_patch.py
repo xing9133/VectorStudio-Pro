@@ -19,7 +19,7 @@ def outside_equal(a,b,box):
         (slice(0,y),slice(None)),(slice(Y,None),slice(None)),
         (slice(y,Y),slice(0,x)),(slice(y,Y),slice(X,None))))
 
-def replace_region(doc,original,keys,box,*,quality="fidelity"):
+def replace_region(doc,original,keys,box,*,quality="fidelity",auto=False,cell_runtime=None,report=None):
     """Replace explicitly selected contiguous root objects using a source crop.
 
     Reject overlaps with nonuniform remaining artwork, existing text, locked
@@ -68,10 +68,14 @@ def replace_region(doc,original,keys,box,*,quality="fidelity"):
             bounds=doc.visible_box(key,before)
             if bounds and bounds[0]<X and bounds[2]>x and bounds[1]<Y and bounds[3]>y:
                 raise ValueError("Region overlaps existing editable text")
+    from .fusion import metrics,reconstruct
+    before_loss=metrics(original.crop(box),before.crop(box))["visual_loss"] if auto else None
+    selection=None
     with TemporaryDirectory(prefix="vs-region-") as tmp:
         path=Path(tmp);png=path/"crop.png";svg=path/"patch.svg"
         original.crop(box).save(png)
-        trace_diagram(png,svg,quality=quality)
+        if auto:selection=reconstruct(png,svg,cell_runtime=cell_runtime)["fusion"]
+        else:trace_diagram(png,svg,quality=quality)
         patch=SVGDocument(svg)
     if patch.viewbox!=(0.,0.,float(w),float(h)):
         raise ValueError("Patch canvas differs")
@@ -103,11 +107,18 @@ def replace_region(doc,original,keys,box,*,quality="fidelity"):
     for child in list(patch.root):
         if tag(child) not in OBJECTS|DEFS:raise ValueError("Unsupported patch root child")
         group.append(child)
+    after_loss=None
     def action():
+        nonlocal after_loss
         for node in nodes:doc.root.remove(node)
         doc.root.insert(idx[0],group)
         after=render(doc.root)
         if not outside_equal(before,after,box):
             raise ValueError("Patch changes pixels outside approved region")
+        if auto:
+            after_loss=metrics(original.crop(box),after.crop(box))["visual_loss"]
+            if after_loss>=before_loss-0.000001:
+                raise ValueError("Auto repair did not improve the visual loss; original vector objects retained")
     doc.change(action)
+    if report is not None:report.update({"before_loss":before_loss,"after_loss":after_loss,"fusion":selection,"outside_pixels_equal":True,"human_review_required":True})
     return group_id

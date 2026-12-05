@@ -302,7 +302,17 @@ class EditorDialog:
         from .region_patch import replace_region
         self.status.set("正在本机局部描摹（限100万像素）…")
         self.window.configure(cursor="watch");self.window.update_idletasks()
-        try:self.execute(lambda:replace_region(self.doc,self.original,keys,box))
+        try:
+            result={}
+            def action():
+                import os
+                from .cell_engine import LocalCellRuntime
+                checkout=os.environ.get("VECTORSTUDIO_CELL_CHECKOUT")
+                python=os.environ.get("VECTORSTUDIO_CELL_PYTHON")
+                runtime=LocalCellRuntime(checkout,python) if checkout and python else None
+                replace_region(self.doc,self.original,keys,box,auto=True,cell_runtime=runtime,report=result)
+            self.execute(action)
+            if result:self.status.set(f"局部择优 {result['fusion']['winner']}：视觉损失 {result['before_loss']:.5f} → {result['after_loss']:.5f}；选区外像素一致。请复核。")
         finally:self.window.configure(cursor="")
 
     def group(self):
