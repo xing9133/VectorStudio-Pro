@@ -297,3 +297,7 @@ Coverage review supports up to 8MP (including 2048×2048). Eligible flat polygon
 ## V2.7 Final
 
 Core fidelity algorithms frozen; see docs/DELIVERY_GATES.md. Add manually reviewed native straight arrow, inhibition bar or line via 箭头/抑制符号. Edit endpoints (local SVG coordinates), reverse, stroke, color and head size. Plain editable SVG path with project metadata, not automatic scientific relationship inference. Customized anchor geometry is not overwritten by metadata regeneration. Project roundtrip and undo tested by regression; complex PPTX native mapping not yet validated.
+
+## V2.8 private portable build candidate
+
+Windows workflow builds a console-enabled one-folder PyInstaller candidate with an allowlisted trace worker re-entry and an actual packaged Tk/trace/render/project reload smoke. Do not claim an EXE is delivered until the build artifact and smoke pass. Optional pinned Cell/OCR runtimes and professional apps remain separate; no public release until licensing review.

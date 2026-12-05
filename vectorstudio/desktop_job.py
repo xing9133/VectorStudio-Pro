@@ -20,6 +20,18 @@ from .codex_skill import ENGINE as CODEX_ENGINE
 from .fusion import ENGINE as FUSION_ENGINE
 
 
+def worker_command(module,args):
+    """Frozen desktop re-enters its allowlisted worker instead of -m Python."""
+    python=Path(sys.executable)
+    if getattr(sys,"frozen",False):
+        routes={"vectorstudio":"--worker-trace","vectorstudio.codex_skill":"--worker-codex"}
+        if module not in routes:raise ValueError("Unsupported packaged worker")
+        return [str(python),routes[module],*map(str,args)]
+    if os.name=="nt" and python.name.lower()=="pythonw.exe":
+        python=python.with_name("python.exe")
+    return [str(python),"-X","utf8","-m",module,*map(str,args)]
+
+
 class TraceJob:
     """Run the actual CLI in an isolated process; nothing is exported implicitly."""
 
@@ -43,22 +55,19 @@ class TraceJob:
         self.result = None
         self.cancelled = False
         self._closed = False
-        python = Path(sys.executable)
-        if os.name == "nt" and python.name.lower() == "pythonw.exe":
-            python = python.with_name("python.exe")
         if engine == CODEX_ENGINE:
             binary,checkout,home,free_python=codex_options
-            command=[str(python),"-X","utf8","-m","vectorstudio.codex_skill","reconstruct",
+            command=worker_command("vectorstudio.codex_skill",["reconstruct",
                      str(self.source),str(self._output),"--input-kind","diagram",
                      "--codex",str(binary),"--free-checkout",str(checkout),
-                     "--free-home",str(home),"--free-python",str(free_python),"--allow-codex-upload"]
+                     "--free-home",str(home),"--free-python",str(free_python),"--allow-codex-upload"])
         else:
             flags = ["--engine", engine]
             if engine in ENGINES[1:] or (engine==FUSION_ENGINE and cell_checkout and cell_python):
                 flags.extend(["--cell-checkout", str(cell_checkout), "--cell-python", str(cell_python)])
-            command=[str(python),"-X","utf8","-m","vectorstudio","trace",
+            command=worker_command("vectorstudio",["trace",
                      str(self.source),str(self._output),"--quality",quality,
-                     "--input-kind","diagram",*flags]
+                     "--input-kind","diagram",*flags])
         try:
             with self._stdout.open("wb") as out, self._stderr.open("wb") as err:
                 self._process = subprocess.Popen(

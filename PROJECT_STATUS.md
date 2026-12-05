@@ -226,3 +226,7 @@ Previous gradient candidate exact-head standard CI and published benchmark passe
 ## V2.7 Final connector and delivery freeze
 
 45d678c all four standard jobs and real figure passed (47542952540/47542952569); real cut accepted 1/8, SSIM unchanged 0.974010. Freeze fidelity algorithms. Added manually authored native arrow/inhibition/line, endpoint and style edits, project roundtrip tests, delivery gate document. No automatic arrow semantic recognition. Latest CI pending.
+
+## V2.8a Windows portable candidate
+
+Added frozen-worker routing, explicit entry point, packaged Tk+trace+resvg+connector+project smoke, private Windows build workflow with hash/artifact. No external OCR/Cell/Office/AI runtimes bundled. Build pending; no public release or user image upload.

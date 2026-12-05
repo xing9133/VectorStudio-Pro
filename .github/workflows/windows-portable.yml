@@ -1,0 +1,49 @@
+name: Windows portable candidate
+on:
+  workflow_dispatch:
+  push:
+    branches: [integration/v2.1]
+    paths:
+      - 'packaging/**'
+      - 'vectorstudio/portable_entry.py'
+      - 'vectorstudio/package_smoke.py'
+      - '.github/workflows/windows-portable.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install locked runtime and packager
+        run: python -m pip install -c requirements-stage1.lock . pyinstaller==6.17.0
+      - name: Build private portable candidate
+        run: |
+          python -m PyInstaller --noconfirm --clean --onedir --console --name VectorStudioPro --collect-submodules vectorstudio --collect-all resvg_py --collect-all pathops vectorstudio/portable_entry.py
+          Copy-Item LICENSE-Free-Svg,THIRD_PARTY_NOTICES.md,docs/DELIVERY_GATES.md,packaging/PORTABLE_README.txt dist/VectorStudioPro/
+          git rev-parse HEAD | Set-Content -Encoding utf8 dist/VectorStudioPro/BUILD_COMMIT.txt
+      - name: Exercise the actual packaged executable
+        run: |
+          & .\dist\VectorStudioPro\VectorStudioPro.exe --self-test | Tee-Object -FilePath package-smoke.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Select-String -Path package-smoke.json -Pattern '"package_smoke": "PASS"' -Quiet)) { throw "Packaged smoke missing PASS" }
+      - name: Package tested folder
+        run: |
+          Compress-Archive -Path dist/VectorStudioPro -DestinationPath VectorStudioPro-Windows-x64-preview.zip
+          Get-FileHash -Algorithm SHA256 VectorStudioPro-Windows-x64-preview.zip | Format-List | Out-File package-sha256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VectorStudioPro-Windows-x64-preview
+          path: |
+            VectorStudioPro-Windows-x64-preview.zip
+            package-smoke.json
+            package-sha256.txt
+          retention-days: 14
