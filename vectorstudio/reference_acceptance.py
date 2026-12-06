@@ -44,7 +44,7 @@ def run(source,folder,*,candidates=(),pending=(),regions=(),expected_labels=(),o
     if not isinstance(credit,str) or len(credit)>4000:raise ValueError("Credit text too large")
     regions=region_list(list(regions),ref.size)
     labels=list(expected_labels)
-    if len(labels)>200 or len(set(labels))!=len(labels) or any(not isinstance(s,str) or not s.strip() or len(s)>200 for s in labels):raise ValueError("Invalid reviewed label list")
+    if len(labels)>200 or any(not isinstance(s,str) or not s.strip() or len(s)>200 for s in labels) or len(set(labels))!=len(labels):raise ValueError("Invalid reviewed label list")
     candidates=list(candidates);pending=list(pending)
     names=[name for name,_ in candidates]+pending+(["offline-style","offline-fidelity"] if offline else [])
     if not names or len(names)>16 or len(set(names))!=len(names):raise ValueError("Use distinct candidate names")
@@ -88,7 +88,7 @@ def run(source,folder,*,candidates=(),pending=(),regions=(),expected_labels=(),o
     sheet=Image.new("RGB",(1000,350*((len(panels)+1)//2)),"white");draw=ImageDraw.Draw(sheet)
     for i,(label,im) in enumerate(panels):
         x=(i%2)*500;y=(i//2)*350
-        p=white(im);p.thumbnail((480,310))
+        p=white(im.convert("RGBA"));p.thumbnail((480,310))
         sheet.paste(p,(x+(500-p.width)//2,y+28))
         draw.text((x+10,y+5),label.encode("ascii","replace").decode(),fill="black")
     sheet.save(folder/"comparison.png")
