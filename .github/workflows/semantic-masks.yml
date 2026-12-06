@@ -6,6 +6,7 @@ on:
       - ".github/workflows/semantic-masks.yml"
       - "vectorstudio/semantic_masks.py"
       - "vectorstudio/semantic_regions.py"
+      - "vectorstudio/ai_draw_dialog.py"
       - "tests/test_semantic_masks.py"
 permissions:
   contents: read
@@ -23,6 +24,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install .
+      - run: python -m compileall -q vectorstudio
       - run: python -m unittest discover -s tests -p test_semantic_regions.py -v
       - run: python -m unittest discover -s tests -p test_semantic_ai.py -v
       - run: python -m unittest discover -s tests -p test_semantic_masks.py -v
