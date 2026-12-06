@@ -252,3 +252,7 @@ Source implementation of DPAPI vault, opt-in resume, issued-client refresh rotat
 ## V2.9d reviewed candidate fusion
 
 Added conservative source-identity/overlap-based AI candidate merge for all three review paths, with existing geometry/approval preservation and unapproved new labels. Added three focused regression tests. Previous CI 47587202098 failed before executable steps, no verified cause. No commercial inference or private source upload. Latest full CI pending/unavailable.
+
+## V2.9e local acceptance utility
+
+Added same-source native-resolution comparison CLI. Local 3 merge tests and 1 actual render/mismatched viewport/pending comparison test passed on a restored pinned runtime with the shipped native-resolution metric. Review merge module and test Git blob hashes matched local files. Full latest desktop/Windows/SIWC not tested; Actions runs 47587202098, 47587381630 failed before executable steps, cause unconfirmed. No private source uploaded or commercial request made.

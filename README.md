@@ -321,3 +321,7 @@ Windows opt-in DPAPI encrypted credential record and exclusive refresh lock; use
 ## V2.9d reviewed multi-provider candidate fusion
 
 AI API, ChatGPT subscription and manual browser suggestions merge into the existing source-bound local OCR review rather than replacing it. Preserve local geometry, manual corrections and explicit prior approvals. New nonoverlapping labels are unapproved and refitted against original ink; conflicting labels become alternatives; ambiguous overlapping detections are skipped and counted. Unapplied drafts block AI recognition. This is label-level fusion, not automated geometry recovery or verified scientific transcription.
+
+## V2.9e offline comparison of actual SVG candidates
+
+`python -m vectorstudio.compare_runs reference.png comparison.json --input-kind diagram --candidate offline offline.svg --candidate Codex codex.svg --pending DeepSeek` renders actual candidate SVGs, requires strict raster-free IDs and matching canvas, reports unscaled white-composited RGB SSIM/MAE, SVG size, path commands and native text count. Pending providers have no score; rejected files are distinguished. Evaluation time is not conversion latency or service cost. No provider calls, no credentials, no automatic claims of scientific accuracy or independent semantic objects.
