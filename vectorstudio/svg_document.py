@@ -530,17 +530,59 @@ class SVGDocument:
         from .object_layout import apply
         return apply(self,keys,mode)
 
-    def duplicate_objects(self,keys,dx=12.,dy=12.):
-        """Duplicate root objects in painter order, retaining native geometry and source records."""
+    def _root_selection(self,keys):
         keys=list(dict.fromkeys(keys))
         if not keys or len(keys)>500:raise ValueError("Select 1–500 root objects")
-        if not all(math.isfinite(v) for v in (dx,dy)) or max(abs(dx),abs(dy))>max(self.viewbox[2:])*4:
-            raise ValueError("Invalid duplicate offset")
         for key in keys:self.require_editable(key)
         selected={self.nodes[key] for key in keys}
         if any(self.parents[n] is not self.root for n in selected):
             raise ValueError("Select complete root-level objects or groups")
-        originals=[n for n in self.root if n in selected]
+        return [n for n in self.root if n in selected]
+
+    def _clipboard_context(self):
+        # Do not silently paste against a changed shared paint definition or
+        # transformed/inherited root. The editor clipboard is document-local.
+        return (tuple(sorted(self.root.attrib.items())),tuple(xml(d) for d in self.root if tag(d) in DEFS))
+
+    def copy_objects(self,keys):
+        originals=self._root_selection(keys)
+        data=tuple(xml(n) for n in originals)
+        context=self._clipboard_context()
+        if sum(map(len,data))+sum(map(len,context[1]))>MAX_SVG_BYTES:
+            raise ValueError("Clipboard exceeds size limit")
+        return (context,data)
+
+    def paste_objects(self,snapshot,dx=12.,dy=12.):
+        context,data=snapshot
+        if context!=self._clipboard_context():
+            raise ValueError("Root properties or shared definitions changed; copy again")
+        return self._paste_objects([ET.fromstring(n) for n in data],dx,dy)
+
+    def duplicate_objects(self,keys,dx=12.,dy=12.):
+        return self.paste_objects(self.copy_objects(keys),dx,dy)
+
+    def delete_objects(self,keys):
+        originals=self._root_selection(keys)
+        descendants={n for root in originals for n in root.iter()}
+        ids={n.get("id") for n in descendants if n.get("id")}
+        url=re.compile(r"url\(\s*(['\"]?)#([^\s'\"()]+)\1\s*\)",re.I)
+        for other in self.root.iter():
+            if other in descendants:continue
+            for k,v in other.attrib.items():
+                name=k.rsplit("}",1)[-1]
+                if (name in {"href","src"} and v.startswith("#") and v[1:] in ids) or ids.intersection(m[1] for m in url.findall(v)):
+                    raise ValueError("Remaining object references selected geometry or paint")
+        for name,members in self.object_sets().items():
+            if ids.intersection(members) and not set(members)<=ids:
+                raise ValueError("Select the whole named object set or remove its membership first")
+        def action():
+            for n in originals:self.root.remove(n)
+        self.change(action)
+
+    def _paste_objects(self,originals,dx,dy):
+        if not originals or len(originals)>500:raise ValueError("Invalid clipboard selection")
+        if not all(math.isfinite(v) for v in (dx,dy)) or max(abs(dx),abs(dy))>max(self.viewbox[2:])*4:
+            raise ValueError("Invalid duplicate offset")
         clones=[deepcopy(n) for n in originals]
         nodes=[n for clone in clones for n in clone.iter()]
         if len(nodes)>20000:raise ValueError("Duplicate exceeds element limit")
@@ -572,7 +614,7 @@ class SVGDocument:
                         raise ValueError("Unsupported reference syntax")
                     n.set(k,url.sub(lambda m:"url(#"+target(m[2])+")",v))
         for original,clone in zip(originals,clones):
-            p=self.parent_matrix(original.get("id"))
+            p=matrix(self.root.get("transform"))
             moved=multiply(multiply(inverse(p),(1,0,0,1,dx,dy)),p)
             merged=multiply(moved,matrix(clone.get("transform")))
             if not all(math.isfinite(v) and abs(v)<1e9 for v in merged):raise ValueError("Invalid duplicate transform")
