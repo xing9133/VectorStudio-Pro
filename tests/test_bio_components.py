@@ -35,4 +35,30 @@ class BioComponentTests(unittest.TestCase):
         self.assertEqual(xml(doc.root),before)
         with self.assertRaises(ValueError):insert(doc,"channel",{"pore":80},(200,200))
         self.assertEqual(xml(doc.root),before)
+    def test_organelle_geometry_and_parameter_roundtrip(self):
+        doc=SVGDocument.blank(800,600)
+        cases=[
+            ("mitochondrion",(150,150),{"cristae":8},10),
+            ("lysosome",(400,150),{"cargo_count":12},13),
+            ("nucleus",(650,150),{"pore_count":16},19),
+            ("er",(400,400),{"layers":6,"ribosomes":0},12),
+        ]
+        keys=[]
+        for kind,center,params,count in cases:
+            key=insert(doc,kind,{},center);keys.append(key)
+            old=doc.preview().tobytes()
+            edit(doc,key,params)
+            self.assertEqual(len(doc.nodes[key]),count)
+            self.assertNotEqual(doc.preview().tobytes(),old)
+            self.assertEqual(describe(doc.nodes[key])[0],kind)
+            for name,val in params.items():self.assertEqual(describe(doc.nodes[key])[1][name],val)
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"organelles.svg";p.write_bytes(xml(doc.root));reopened=SVGDocument(p)
+            for key,(kind,_,params,_) in zip(keys,cases):
+                self.assertEqual(describe(reopened.nodes[key])[0],kind)
+                for name,val in params.items():self.assertEqual(describe(reopened.nodes[key])[1][name],val)
+        before=xml(doc.root)
+        for kind,params in (("mitochondrion",{"cristae":2.5}),("lysosome",{"cargo_count":17}),("nucleus",{"nucleolus_ratio":.9}),("er",{"height":30,"layers":8})):
+            with self.assertRaises(ValueError):insert(doc,kind,params,(400,300))
+            self.assertEqual(xml(doc.root),before)
 if __name__=="__main__":unittest.main()
