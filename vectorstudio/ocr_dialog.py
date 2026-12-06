@@ -314,13 +314,15 @@ class OCRDialog:
         from . import siwc
         if not messagebox.askyesno("Continue with ChatGPT（实验）",
                 "此为官方账户授权实验入口，仅个人本机使用。登录使用订阅额度，不读取网页 Cookie，不回退到付费 API。"
-                "登录后单独确认图片发送。当前仅会话内保留令牌，重启需重新授权。继续？",parent=self.window):return
+                "登录后单独确认图片发送。Windows 可选择使用本机用户加密保存登录。继续？",parent=self.window):return
+        remember=os.name=="nt" and messagebox.askyesno("记住登录","将可续期凭据通过 Windows DPAPI 加密保存到当前用户配置目录？选否仅保留本次会话。",parent=self.window)
         def connect():
             session=self.siwc_session
             try:
                 if session is not None:session.bearer()
             except ValueError:session=None
-            if session is None:session=siwc.sign_in(consent=True)
+            if session is None and remember:session=siwc.resume(consent=True)
+            if session is None:session=siwc.sign_in(consent=True,remember=remember)
             return session,siwc.list_models(session)
         def connected(result):
             self.siwc_session,models=result

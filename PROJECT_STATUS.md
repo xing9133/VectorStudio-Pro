@@ -244,3 +244,7 @@ Windows packaged smoke passed (47582535988), actual Tk/worker/project/HTTP test,
 ## V2.9b official SIWC experimental source integration
 
 Implemented local OAuth authorization with PKCE/state/nonce, stable host and issued-client registration, signature/issuer/audience/expiry/identity validation via optional PyJWT, required plan scopes, memory-only access token, official model discovery and Responses completion guard. OCR GUI explicitly authorizes account and individual image separately; no paid API fallback. No real sign-in or inference exercised; optional dependencies/credential refresh and packaged authentication still pending. CI contract tests only. No actual user source or credentials transmitted.
+
+## V2.9c optional protected Windows credential renewal
+
+Source implementation of DPAPI vault, opt-in resume, issued-client refresh rotation and cross-process lock; synthetic credential tests. No login or refresh called in development. Latest prior CI failed before steps/logs available, cause unconfirmed. Full account switching, revocation UI, real DPAPI tests and packaged SIWC still open.

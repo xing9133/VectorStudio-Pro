@@ -1,7 +1,7 @@
 """Experimental official Sign in with ChatGPT for local personal use.
 
 No browser cookies, no backend-api, no API-key fallback. Single local account,
-session-only access token; only non-secret host/registration metadata saved.
+session-only by default; optional Windows DPAPI renewable credentials.
 Live eligibility and login must be verified on the user's machine.
 """
 import base64,hashlib,http.client,io,json,os,re,secrets,ssl,tempfile,time,uuid,webbrowser
@@ -82,8 +82,8 @@ def verify_identity(id_token,client,nonce):
         if len(keys)!=1 or header.get("alg")!="RS256":raise ValueError("Unsupported signing key")
         key=jwt.PyJWK.from_dict(keys[0],algorithm="RS256").key
         claims=jwt.decode(id_token,key,algorithms=["RS256"],issuer="https://"+AUTH,audience=client,
-                          options={"require":["exp","iss","aud","sub","nonce"]},leeway=5)
-        if claims["nonce"]!=nonce or not isinstance(claims["sub"],str) or not claims["sub"]:raise ValueError("Invalid identity")
+                          options={"require":["exp","iss","aud","sub"]+(["nonce"] if nonce is not None else [])},leeway=5)
+        if (nonce is not None and claims.get("nonce")!=nonce) or not isinstance(claims["sub"],str) or not claims["sub"]:raise ValueError("Invalid identity")
         return claims
     except Exception as exc:raise ValueError("Official identity verification failed") from exc
 
@@ -97,7 +97,15 @@ class Session:
         if time.time()>=self.expires or not REQUIRED.issubset(self.scopes):raise ValueError("Sign in again and authorize ChatGPT plan usage")
         return {"Authorization":"Bearer "+self._token}
 
-def sign_in(*,consent=False,path=None):
+def sign_in(*,consent=False,path=None,remember=False):
+    if remember:
+        from .siwc_vault import Vault
+        p=Path(path or registration_path());vault=Vault(p)
+        if not consent:raise ValueError("Explicit account authorization required")
+        with vault.locked():return _sign_in(consent=True,path=p,vault=vault)
+    return _sign_in(consent=consent,path=path)
+
+def _sign_in(*,consent=False,path=None,vault=None):
     if not consent:raise ValueError("Explicit account authorization required")
     # Fail before opening browser if signature verification dependency absent.
     try:import jwt
@@ -141,7 +149,10 @@ def sign_in(*,consent=False,path=None):
     token=doc.get("access_token","");expires=doc.get("expires_in",0)
     if not isinstance(token,str) or not token or any(ord(c)<33 or ord(c)>126 for c in token) or type(expires) not in (int,float) or not 0<expires<=86400*30:raise ValueError("Invalid access token response")
     save_registration({"host_id":reg["host_id"],"client_id":client,"subject_hash":digest},p)
-    return Session(client,time.time()+expires-5,scopes,token)
+    session=Session(client,time.time()+expires-5,scopes,token)
+    if vault is not None:
+        vault.write(credential_record(doc,client,digest,reg["host_id"]))
+    return session
 
 def list_models(session):
     doc=json_request("api.openai.com","/v1/models",headers=session.bearer())
@@ -191,3 +202,78 @@ def recognize(source,session,model,*,consent=False):
     finally:conn.close()
     doc=import_reply(source,task,result);doc["origin"]="siwc-suggestions"
     return doc
+
+
+def token_value(value):
+    if not isinstance(value,str) or not 1<=len(value)<=32768 or any(ord(c)<33 or ord(c)>126 for c in value):
+        raise ValueError("Invalid credential response")
+    return value
+
+def credential_record(doc,client,subject,host,*,previous=None):
+    if doc.get("token_type","").lower()!="bearer":raise ValueError("Unexpected token type")
+    scopes=doc.get("scope")
+    if not isinstance(scopes,str) or not REQUIRED.issubset(scopes.split()):raise ValueError("Required plan scopes missing")
+    expires=doc.get("expires_in")
+    if type(expires) not in (int,float) or not 30<expires<=86400:raise ValueError("Invalid credential lifetime")
+    now=time.time()
+    earliest=doc.get("earliest_refresh_at",now)
+    # Only accept numeric absolute epoch timestamps here; an unknown format
+    # fails closed rather than attempting early refresh.
+    if type(earliest) not in (int,float) or not now-86400<=earliest<=now+86400:
+        raise ValueError("Unsupported earliest-refresh timestamp")
+    return {"client_id":client,"subject_hash":subject,"host_id":host,
+            "access_token":token_value(doc.get("access_token")),
+            "refresh_token":token_value(doc.get("refresh_token")),
+            "id_token":token_value(doc.get("id_token") or (previous or {}).get("id_token")),
+            "scopes":sorted(set(scopes.split())),"expires_at":now+expires,
+            "earliest_refresh_at":earliest}
+
+def record_session(record,reg):
+    if not isinstance(record,dict) or set(record)!={"client_id","subject_hash","host_id","access_token","refresh_token","id_token","scopes","expires_at","earliest_refresh_at"}:
+        raise ValueError("Invalid saved authorization")
+    if any(record[k]!=reg[k] for k in ("client_id","subject_hash","host_id")):
+        raise ValueError("Saved credential does not match registered account")
+    for k in ("access_token","refresh_token","id_token"):token_value(record[k])
+    scopes=record["scopes"]
+    if not isinstance(scopes,list) or any(not isinstance(x,str) for x in scopes) or not REQUIRED.issubset(scopes):
+        raise ValueError("Saved plan authorization missing")
+    if any(type(record[k]) not in (int,float) or not 0<record[k]<1e11 for k in ("expires_at","earliest_refresh_at")):
+        raise ValueError("Invalid saved expiration")
+    return Session(reg["client_id"],record["expires_at"]-5,frozenset(scopes),record["access_token"])
+
+def resume(*,consent=False,path=None,vault=None):
+    """Explicitly resume local account; no background refresh or API fallback."""
+    if not consent:raise ValueError("Explicit account authorization required")
+    from .siwc_vault import Vault
+    p=Path(path or registration_path());vault=vault or Vault(p)
+    with vault.locked():
+        reg=load_registration(p);record=vault.read()
+        if record is None:return None
+        session=record_session(record,reg)
+        now=time.time()
+        if now<session.expires-60:return session
+        if now<record["earliest_refresh_at"]:
+            session.bearer()
+            return session
+        doc=json_request(AUTH,"/api/accounts/oauth/token","POST",
+            urlencode({"grant_type":"refresh_token","client_id":reg["client_id"],
+                       "refresh_token":record["refresh_token"],"resource":RESOURCE}),
+            {"Content-Type":"application/x-www-form-urlencoded"})
+        # Refresh is bound to the same issued client and stored credential.
+        # If a new ID token is returned, verify its signed identity before
+        # using it. Refresh responses do not require the old auth nonce.
+        if doc.get("id_token"):
+            claims=verify_identity(doc["id_token"],reg["client_id"],None)
+            if hashlib.sha256(claims["sub"].encode()).hexdigest()!=reg["subject_hash"]:
+                raise ValueError("Refreshed identity differs from saved account")
+        updated=credential_record(doc,reg["client_id"],reg["subject_hash"],reg["host_id"],previous=record)
+        vault.write(updated)
+        return record_session(updated,reg)
+
+def forget_local(*,consent=False,path=None):
+    """Remove local credential only; explicitly distinguish remote revocation."""
+    if not consent:raise ValueError("Explicit local sign-out confirmation required")
+    from .siwc_vault import Vault
+    p=Path(path or registration_path());vault=Vault(p)
+    with vault.locked():vault.clear()
+    return {"local_credentials_removed":True,"remote_revocation_confirmed":False}
