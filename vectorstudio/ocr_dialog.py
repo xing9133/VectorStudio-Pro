@@ -17,7 +17,7 @@ from .text_table import ocr_values,confidence
 
 class OCRDialog:
     def __init__(self, parent, source, original, quality, *, engine="free-svg",
-                 cell_checkout=None, cell_python=None, free_checkout=None, free_home=None):
+                 cell_checkout=None, cell_python=None, free_checkout=None, free_home=None, copy_source=False):
         self.window = tk.Toplevel(parent)
         self.window.title("VectorStudio Pro · 文字校对工作台")
         self.window.geometry("1240x790")
@@ -29,6 +29,10 @@ class OCRDialog:
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.work = TemporaryDirectory(prefix="vectorstudio-ocr-review-")
         self.folder = Path(self.work.name)
+        if copy_source or Path(source).suffix.lower()!=".png":
+            # Preserve original image data; OCR expects a normalized PNG.
+            self.source=self.folder/"reference.png"
+            self.original.convert("RGBA").save(self.source)
         self.future = None
         self.pptx_dialog = None
         self.editor_dialog = None
@@ -45,7 +49,7 @@ class OCRDialog:
         root = self.window
         root.columnconfigure(0, weight=1)
         root.rowconfigure(3, weight=1)
-        self.status = tk.StringVar(root, "默认离线。AI 仅在明确授权时发送，不会自动下载。")
+        self.status = tk.StringVar(root, "先识别、核对，再预览原生文字。回填生成新的 SVG，不修改原图。")
         from .ai_profiles import load_profiles,Profile,MODES
         try:
             self.ai_profiles=load_profiles()
