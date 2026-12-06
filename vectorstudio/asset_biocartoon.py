@@ -1,0 +1,128 @@
+"""Read-only public BioCartoon catalog and opt-in native SVG retrieval.
+
+Catalog rows, downloadable SVGs and accepted local vectors are separate counts.
+No upstream code, PNG-to-vector substitution, or user data upload.
+"""
+import argparse,gzip,json,os,re,sqlite3,tempfile,time
+from pathlib import Path
+from contextlib import closing
+from urllib.parse import quote,urlsplit
+from urllib.request import Request,build_opener,HTTPRedirectHandler
+from collections import Counter
+from .asset_library import Library
+from .asset_svg import MAX_ASSET
+from .asset_store import filehash,write_atomic
+HOST="assets.biocartoon.com"
+URL="https://"+HOST+"/catalog/assets.sqlite.gz"
+MAX_DB=256*1024*1024
+MAX_COMPRESSED=96*1024*1024
+FIELDS=("id","source","source_name","title","category","tags","license","credit","author","source_url","svg_key","png_key")
+
+class RestrictedRedirect(HTTPRedirectHandler):
+    def redirect_request(self,req,fp,code,msg,headers,newurl):
+        p=urlsplit(newurl)
+        if p.scheme!="https" or p.netloc!=HOST:raise ValueError("Unexpected redirect")
+        return super().redirect_request(req,fp,code,msg,headers,newurl)
+
+def fetch(url,limit):
+    p=urlsplit(url)
+    if p.scheme!="https" or p.netloc!=HOST:raise ValueError("Unexpected asset host")
+    req=Request(url,headers={"User-Agent":"VectorStudio-Pro/3.3"})
+    deadline=time.monotonic()+120
+    with build_opener(RestrictedRedirect()).open(req,timeout=30) as response:
+        chunks=[];total=0
+        while True:
+            data=response.read(min(1024*1024,limit-total+1))
+            if not data:break
+            total+=len(data)
+            if total>limit or time.monotonic()>deadline:raise ValueError("Download limit exceeded")
+            chunks.append(data)
+    return b"".join(chunks)
+
+def open_catalog(path):
+    path=Path(path).resolve(strict=True)
+    if not 0<path.stat().st_size<=MAX_DB:raise ValueError("Catalog exceeds limit")
+    conn=sqlite3.connect(path.as_uri()+"?mode=ro&immutable=1",uri=True)
+    conn.row_factory=sqlite3.Row
+    try:
+        conn.execute("PRAGMA trusted_schema=OFF")
+        conn.execute("PRAGMA query_only=ON")
+        kind=conn.execute("SELECT type,sql FROM sqlite_master WHERE name='assets'").fetchone()
+        if not kind or kind["type"]!="table" or not re.match(r"(?i)^CREATE TABLE\b",kind["sql"] or ""):raise ValueError("Expected ordinary assets table")
+        cols={r["name"] for r in conn.execute("PRAGMA table_info(assets)")}
+        if not set(FIELDS)<=cols:raise ValueError("Unsupported public catalog columns")
+        return conn
+    except Exception:
+        conn.close();raise
+
+def refresh(library,*,consent=False):
+    if not consent:raise ValueError("Explicit download consent required")
+    import io
+    compressed=fetch(URL,MAX_COMPRESSED)
+    with gzip.GzipFile(fileobj=io.BytesIO(compressed)) as z:data=z.read(MAX_DB+1)
+    if len(data)>MAX_DB or not data.startswith(b"SQLite format 3\x00"):raise ValueError("Invalid catalog")
+    folder=library.root/"catalogs";folder.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=folder) as tmp:
+        stage=Path(tmp)/"assets.sqlite";stage.write_bytes(data)
+        summary=counts(stage)
+        os.replace(stage,folder/"biocartoon.sqlite")
+    summary["sha256"]=filehash(folder/"biocartoon.sqlite")
+    write_atomic(folder/"biocartoon-report.json",json.dumps(summary,ensure_ascii=False,indent=2).encode())
+    return summary
+
+def counts(path):
+    with closing(open_catalog(path)) as c:
+        result=[dict(r) for r in c.execute("SELECT source,count(*) AS records,sum(CASE WHEN svg_key IS NOT NULL AND svg_key<>'' THEN 1 ELSE 0 END) AS svg_candidates FROM assets GROUP BY source ORDER BY source")]
+    return {"sources":result,"records":sum(r["records"] for r in result),"svg_candidates":sum(r["svg_candidates"] for r in result)}
+
+def search(path,query="",source="",limit=50,offset=0,*,svg_only=False):
+    if not isinstance(query,str) or len(query)>200 or not 1<=limit<=200 or not 0<=offset<=100000:raise ValueError("Invalid catalog search")
+    conditions=["1"];params=[]
+    if source:conditions.append("source=?");params.append(source)
+    if svg_only:conditions.append("svg_key IS NOT NULL AND svg_key<>''")
+    for token in query.lower().split()[:12]:
+        conditions.append("instr(lower(coalesce(title,'')||' '||coalesce(category,'')||' '||coalesce(tags,'')),?)>0");params.append(token)
+    with closing(open_catalog(path)) as c:
+        return [dict(r) for r in c.execute("SELECT "+",".join(FIELDS)+" FROM assets WHERE "+" AND ".join(conditions)+" ORDER BY id LIMIT ? OFFSET ?",(*params,limit,offset))]
+
+def clean(value,limit,default="Unregistered"):
+    return "".join(c for c in str(value or default) if ord(c)>=32)[:limit].replace("url(","url (")
+def import_asset(path,library,asset_id,*,consent=False):
+    if not consent:raise ValueError("Explicit download consent required")
+    with closing(open_catalog(path)) as c:
+        row=c.execute("SELECT "+",".join(FIELDS)+" FROM assets WHERE id=?",(asset_id,)).fetchone()
+    if row is None:raise ValueError("Unknown catalog asset")
+    key=row["svg_key"]
+    if not isinstance(key,str) or len(key)>1000 or "\\" in key or any(p in ("",".","..") for p in key.split("/")) or not key.lower().endswith(".svg"):
+        raise ValueError("No supported native SVG; catalog entry retained")
+    url="https://"+HOST+"/"+quote(key,safe="/")
+    raw=fetch(url,MAX_ASSET)
+    label=clean(row["license"],150)
+    provenance="BioCartoon / "+clean(row["source_name"] or row["source"],80)+" / "+clean(row["credit"] or row["author"],170)+" / "+clean(row["source_url"] or url,200)
+    return library.add(raw,clean(row["title"],200),clean(row["category"],100),clean(row["tags"],400,""),provenance[:512],"Review required: "+label)
+
+def main(argv=None):
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--library",type=Path,required=True)
+    p.add_argument("--refresh",action="store_true")
+    p.add_argument("--source",default="")
+    p.add_argument("--sample",type=int,default=0)
+    a=p.parse_args(argv)
+    if not 0<=a.sample<=200:p.error("sample must be 0–200")
+    lib=Library(a.library);path=lib.root/"catalogs"/"biocartoon.sqlite"
+    summary=refresh(lib,consent=True) if a.refresh else counts(path)
+    if a.sample:
+        report={"scanned":0,"added":0,"duplicates":0,"rejected":0,"errors":[],"sources":{}}
+        for row in search(path,source=a.source,limit=a.sample,svg_only=True):
+            report["scanned"]+=1
+            source=report["sources"].setdefault(row["source"],{"added":0,"duplicates":0,"rejected":0})
+            try:
+                _,new=import_asset(path,lib,row["id"],consent=True);status="added" if new else "duplicates"
+            except Exception as exc:
+                status="rejected";report["errors"].append({"id":row["id"],"reason":str(exc)[:160]})
+            report[status]+=1;source[status]+=1
+        summary["sample"]=report
+    write_atomic(lib.root/"catalogs"/"biocartoon-acceptance.json",json.dumps(summary,ensure_ascii=False,indent=2).encode())
+    print(json.dumps(summary,ensure_ascii=True))
+    return 0
+if __name__=="__main__":raise SystemExit(main())
