@@ -113,6 +113,8 @@ class BioComponentTests(unittest.TestCase):
         before=xml(doc.root)
         with self.assertRaises(ValueError):edit(doc,keys[0],{"branches":11})
         self.assertEqual(xml(doc.root),before)
+        # A failed transaction restores a fresh XML tree; reacquire live nodes.
+        group=doc.nodes[keys[-1]]
         child=next(n for n in group.iter() if tag(n)=="path")
         doc.change(lambda:child.set("fill","#123456"))
         with self.assertRaisesRegex(ValueError,"children were edited"):edit(doc,keys[-1],{"organelles":2})
