@@ -1,6 +1,8 @@
 """Desktop browser for the public, locally cached BioCartoon catalog."""
 import tkinter as tk
 from tkinter import ttk,messagebox
+from concurrent.futures import ThreadPoolExecutor
+from PIL import ImageTk
 from . import asset_biocartoon as catalog
 
 class CatalogBrowser:
@@ -15,6 +17,7 @@ class CatalogBrowser:
         self.query=tk.StringVar(w);self.source=tk.StringVar(w,"全部")
         self.svg_only=tk.BooleanVar(w,False);self.offset=0;self.rows={}
         self.status=tk.StringVar(w)
+        self.preview_pool=ThreadPoolExecutor(max_workers=1);self.preview_future=None;self.preview_timer=None;self.photo=None
         bar=ttk.Frame(w,padding=6);bar.pack(fill="x")
         entry=ttk.Entry(bar,textvariable=self.query);entry.pack(side="left",fill="x",expand=True)
         entry.bind("<Return>",lambda _:self.refresh(True))
@@ -28,6 +31,9 @@ class CatalogBrowser:
         self.tree=ttk.Treeview(body,columns=("source","name","format","license"),show="headings",selectmode="extended")
         for col,title,width in (("source","来源",120),("name","名称",320),("format","原始格式",85),("license","许可记录",150)):
             self.tree.heading(col,text=title);self.tree.column(col,width=width)
+        preview=ttk.Frame(body,width=180,padding=4);preview.pack(side="right",fill="y")
+        self.preview_label=ttk.Label(preview,text="选中素材后预览",wraplength=170);self.preview_label.pack(pady=8)
+        self.preview_button=ttk.Button(preview,text="加载图片预览",command=self.load_preview);self.preview_button.pack()
         scroll=ttk.Scrollbar(body,orient="vertical",command=self.tree.yview)
         self.tree.configure(yscrollcommand=scroll.set);scroll.pack(side="right",fill="y");self.tree.pack(fill="both",expand=True)
         self.tree.bind("<Double-1>",lambda _:self.details())
@@ -41,6 +47,8 @@ class CatalogBrowser:
         self.refresh_sources();self.refresh(True);w.grab_set()
 
     def close(self):
+        if self.preview_timer is not None:self.window.after_cancel(self.preview_timer);self.preview_timer=None
+        self.preview_pool.shutdown(wait=False,cancel_futures=True)
         self.window.destroy()
         if self.previous_grab is not None and self.previous_grab.winfo_exists():self.previous_grab.grab_set()
 
@@ -69,6 +77,27 @@ class CatalogBrowser:
 
     def page(self,direction):
         self.offset=max(0,min(100000,self.offset+100*direction));self.refresh()
+
+    def load_preview(self):
+        keys=self.tree.selection()
+        if not keys or self.preview_future is not None:return
+        key=keys[0]
+        self.preview_label.configure(image="",text="加载预览…");self.photo=None
+        self.preview_button.configure(state="disabled")
+        self.preview_future=self.preview_pool.submit(catalog.preview_png,self.path,self.library,key,consent=True)
+        self.preview_timer=self.window.after(80,self.poll_preview)
+
+    def poll_preview(self):
+        self.preview_timer=None
+        if not self.preview_future.done():
+            self.preview_timer=self.window.after(80,self.poll_preview);return
+        future,self.preview_future=self.preview_future,None
+        try:
+            im=future.result();im.thumbnail((170,170))
+            self.photo=ImageTk.PhotoImage(im,master=self.window)
+            self.preview_label.configure(image=self.photo,text="")
+        except Exception as exc:self.preview_label.configure(image="",text="预览失败："+str(exc)[:100])
+        finally:self.preview_button.configure(state="normal")
 
     def details(self):
         keys=self.tree.selection()
