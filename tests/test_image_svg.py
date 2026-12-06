@@ -43,7 +43,15 @@ class ImageSVGTests(unittest.TestCase):
               {"id":"cell","kind":"asset","label":"Cell","asset_id":key},
               {"id":"outcome","kind":"concept","label":"Outcome"}],
               "edges":[{"id":"e1","source":"cell","target":"outcome","relation":"line","evidence":"illustrative"}]}
-            doc,report=build(scene,lib)
+            from vectorstudio.ai_patch import revision
+            from vectorstudio.image_scene_bridge import bind
+            original={**scene,"nodes":[{"id":"cell","kind":"microglia_pro","label":"Cell"},scene["nodes"][1]]}
+            bound=bind(original,"cell",lib,key,base_revision=revision(original))
+            self.assertEqual(bound["edges"],original["edges"])
+            self.assertEqual(bound["nodes"][0]["label"],"Cell")
+            self.assertEqual(original["nodes"][0]["kind"],"microglia_pro")
+            with self.assertRaises(ValueError):bind(original,"cell",lib,key,base_revision="stale")
+            doc,report=build(bound,lib)
             self.assertEqual(report["assets"][0]["asset_id"],key)
             self.assertTrue(report["assets"][0]["publication_license_review_required"])
             self.assertFalse(report["edges"][0]["dynamic"])
