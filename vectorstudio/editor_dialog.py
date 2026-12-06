@@ -35,6 +35,8 @@ class EditorDialog:
         self.point_drag=None
         self.handle_drag=None
         self.handle_points={}
+        self.clipboard_snapshot=None
+        self.paste_count=0
         self.points=[]
         self.photos=[None,None]
         self.mapping=None
@@ -60,6 +62,10 @@ class EditorDialog:
         ttk.Checkbutton(nav,text="路径锚点",variable=self.anchor_mode,command=self.selection_box).pack(side="left",padx=3)
         self.direct_pick=tk.BooleanVar(w,True)
         ttk.Checkbutton(nav,text="直接选择",variable=self.direct_pick).pack(side="left",padx=3)
+        self.snap_grid=tk.BooleanVar(w,False)
+        self.grid_step=10.
+        ttk.Checkbutton(nav,text="网格吸附",variable=self.snap_grid).pack(side="left",padx=3)
+        ttk.Button(nav,text="网格…",command=self.grid_dialog).pack(side="left",padx=2)
         ttk.Label(nav,text="缩放").pack(side="left",padx=4)
         ttk.Scale(nav,from_=.5,to=3,variable=self.zoom,command=lambda _:self.draw(),length=150).pack(side="left")
         ttk.Button(nav,text="保存新 SVG",command=self.save).pack(side="right",padx=3)
@@ -99,6 +105,11 @@ class EditorDialog:
         ttk.Button(sets,text="素材库…",command=self.toggle_assets).pack(side="left",padx=3)
         ttk.Button(sets,text="对齐/等距…",command=self.layout_dialog).pack(side="left",padx=3)
         ttk.Button(sets,text="复制对象",command=self.duplicate_selected).pack(side="left",padx=3)
+        editmenu=tk.Menu(w,tearoff=False)
+        editmenu.add_command(label="复制 Ctrl+C",command=self.copy_selected)
+        editmenu.add_command(label="粘贴 Ctrl+V",command=self.paste_selected)
+        editmenu.add_command(label="删除 Delete",command=self.delete_selected)
+        editbutton=ttk.Menubutton(sets,text="编辑…",menu=editmenu);editbutton.pack(side="left",padx=3)
         ttk.Button(bar,text="添加文字…",command=self.new_text).pack(side="left",padx=2)
         self.panes=panes=ttk.Panedwindow(w,orient="horizontal");panes.pack(fill="both",expand=True,padx=6)
         self.views=[]
@@ -121,6 +132,13 @@ class EditorDialog:
         self.views[1].bind("<ButtonPress-1>",self.press)
         self.views[1].bind("<B1-Motion>",self.transform_motion)
         self.views[1].bind("<ButtonRelease-1>",self.release)
+        for widget in (self.views[1],self.tree):
+            widget.bind("<Control-c>",lambda _:self.copy_selected())
+            widget.bind("<Control-v>",lambda _:self.paste_selected())
+            widget.bind("<Delete>",lambda _:self.delete_selected())
+            for key,dx,dy in (("Left",-1,0),("Right",1,0),("Up",0,-1),("Down",0,1)):
+                widget.bind("<"+key+">",lambda e,x=dx,y=dy:self.nudge(e,x,y))
+                widget.bind("<Shift-"+key+">",lambda e,x=dx,y=dy:self.nudge(e,10*x,10*y))
         ttk.Label(w,textvariable=self.status,wraplength=1000,padding=6).pack(fill="x")
         w.bind("<Control-z>",lambda _:self.undo());w.bind("<Control-y>",lambda _:self.redo())
         w.bind("<Escape>",self.cancel_transform,add="+")
@@ -303,7 +321,15 @@ class EditorDialog:
         return resize(box,mode,end[0]-start[0],end[1]-start[1],bool(event.state&1))
 
     def transform_motion(self,event):
-        if not self.handle_drag:return
+        if not self.handle_drag:
+            if self.drag and self.box:
+                x,y,sx,sy,keys=self.drag
+                dx,dy=self.drag_delta(event,x,y,sx,sy)
+                a,b,A,B=self.box;left,top=self.screen_point((a+dx,b+dy));right,bottom=self.screen_point((A+dx,B+dy))
+                canvas=self.views[1];canvas.delete("transform-ghost")
+                canvas.create_rectangle(left,top,right,bottom,outline="#2563eb",width=2,dash=(5,3),tags="transform-ghost")
+                self.status.set(f"移动预览 Δx={dx:.1f}, Δy={dy:.1f}")
+            return
         canvas=self.views[1];canvas.delete("transform-ghost")
         try:
             from .transform_handles import outline
@@ -317,8 +343,8 @@ class EditorDialog:
         except (ValueError,ArithmeticError) as exc:self.status.set(str(exc))
 
     def cancel_transform(self,event=None):
-        if self.handle_drag:
-            self.handle_drag=None
+        if self.handle_drag or self.drag:
+            self.handle_drag=None;self.drag=None
             self.views[1].delete("transform-ghost")
             self.status.set("已取消变换，原 SVG 未修改。")
             return "break"
@@ -332,6 +358,7 @@ class EditorDialog:
         except Exception as exc:self.status.set(f"操作未完成：{exc}")
 
     def press(self,event):
+        self.views[1].focus_set()
         self.cancel_transform()
         self.drag=None;self.point_drag=None
         if self.anchor_mode.get():
@@ -415,8 +442,55 @@ class EditorDialog:
             return
         if self.drag:
             x,y,sx,sy,keys=self.drag;self.drag=None
-            if abs(event.x-x)+abs(event.y-y)>2:
-                self.execute(lambda:self.doc.move_many(keys,dx=(event.x-x)/sx,dy=(event.y-y)/sy))
+            self.views[1].delete("transform-ghost")
+            if abs(event.x-x)+abs(event.y-y)>2 and keys==tuple(self.tree.selection()):
+                dx,dy=self.drag_delta(event,x,y,sx,sy)
+                if dx or dy:self.execute(lambda:self.doc.move_many(keys,dx=dx,dy=dy))
+
+    def grid_dialog(self):
+        step=simpledialog.askfloat("网格吸附","网格间距（SVG 画布单位）",initialvalue=self.grid_step,minvalue=.5,maxvalue=1000,parent=self.window)
+        if step is not None:
+            self.grid_step=step;self.snap_grid.set(True)
+            self.status.set(f"网格吸附已开启：间距 {step:g}。")
+
+    def drag_delta(self,event,x,y,sx,sy):
+        dx,dy=(event.x-x)/sx,(event.y-y)/sy
+        if self.snap_grid.get() and self.box and not (event.state&0x0008):
+            from .grid_snap import snap_delta
+            dx,dy=snap_delta(self.box,dx,dy,self.doc.viewbox[:2],self.grid_step)
+        return dx,dy
+
+    def copy_selected(self):
+        try:
+            self.clipboard_snapshot=self.doc.copy_objects(self.tree.selection())
+            self.paste_count=0;self.status.set("已复制原生对象至本项目剪贴板。")
+        except Exception as exc:self.status.set("复制未完成："+str(exc))
+        return "break"
+
+    def paste_selected(self):
+        if self.clipboard_snapshot is None:
+            self.status.set("请先复制对象。");return "break"
+        try:
+            step=max(1,min(self.doc.viewbox[2:])*.025)
+            count=self.paste_count+1
+            keys=self.doc.paste_objects(self.clipboard_snapshot,step*count,step*count)
+            self.paste_count=count
+            self.preview=self.doc.preview();self.refresh_tree()
+            self.tree.selection_set(keys);self.tree.see(keys[0]);self.select();self.selection_box()
+            self.status.set("已粘贴独立原生矢量对象，可撤销。")
+        except Exception as exc:self.status.set("粘贴未完成："+str(exc))
+        return "break"
+
+    def delete_selected(self):
+        keys=tuple(self.tree.selection())
+        if keys:
+            self.execute(lambda:self.doc.delete_objects(keys))
+        return "break"
+
+    def nudge(self,event,dx,dy):
+        keys=tuple(self.tree.selection())
+        if keys:self.execute(lambda:self.doc.move_many(keys,dx,dy))
+        return "break"
 
     def duplicate_selected(self):
         keys=self.tree.selection()
