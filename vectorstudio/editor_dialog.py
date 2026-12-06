@@ -108,6 +108,7 @@ class EditorDialog:
         ttk.Button(nav,text="专业导出…",command=self.export_pptx).pack(side="right",padx=3)
         ttk.Button(nav,text="素材署名清单…",command=self.export_attribution).pack(side="right",padx=3)
         ttk.Button(sets,text="素材库…",command=self.toggle_assets).pack(side="left",padx=3)
+        ttk.Button(sets,text="生物组件…",command=self.bio_component_dialog).pack(side="left",padx=3)
         ttk.Button(sets,text="对齐/等距…",command=self.layout_dialog).pack(side="left",padx=3)
         ttk.Button(sets,text="复制对象",command=self.duplicate_selected).pack(side="left",padx=3)
         editmenu=tk.Menu(w,tearoff=False)
@@ -232,6 +233,7 @@ class EditorDialog:
             suffix=" [隐藏]" if node.get("display")=="none" else ""
             if self.doc.is_locked(key):suffix+=" [锁定]"
             if node.get("data-vs-object-set"):suffix+=" ["+node.get("data-vs-object-set")+"]"
+            if node.get("data-vs-bio-component"):suffix+=" [生物组件]"
             content=(node.text or "")[:25] if tag(node)=="text" else ""
             self.tree.insert(parent,"end",iid=key,text=f"{tag(node)} {key} {content}{suffix}",open=False)
         kept=tuple(k for k in selected if k in self.doc.nodes)
@@ -696,6 +698,48 @@ class EditorDialog:
         self.region=None;self.region_start=None
         self.views[0].delete("repair-region")
         self.region_info.set("在左侧原图拖动框选区域")
+
+    def bio_component_dialog(self):
+        from .bio_components import DEFAULTS,LABELS,KEY,describe,insert,edit
+        keys=self.tree.selection()
+        key=keys[0] if len(keys)==1 and self.doc.nodes[keys[0]].get(KEY) else None
+        kind="bilayer";params=DEFAULTS[kind]
+        if key:
+            try:self.doc.require_editable(key);kind,params=describe(self.doc.nodes[key])
+            except Exception as exc:self.status.set(str(exc));return
+        dlg=tk.Toplevel(self.window);dlg.title("编辑生物组件" if key else "添加生物组件");dlg.transient(self.window)
+        prior=self.window.grab_current()
+        pane=ttk.Frame(dlg,padding=12);pane.pack(fill="both",expand=True)
+        ttk.Label(pane,text="原生矢量组件 · 参数为本地 SVG 单位；示意结构，不代表分子精确构象。",wraplength=420).pack(anchor="w")
+        selected=tk.StringVar(dlg,kind)
+        combo=ttk.Combobox(pane,textvariable=selected,values=list(DEFAULTS),state="disabled" if key else "readonly");combo.pack(fill="x",pady=5)
+        body=ttk.Frame(pane);body.pack(fill="both",expand=True);fields={}
+        labels={"length":"膜长度","spacing":"磷脂间距","head_radius":"头部半径","tail_length":"脂肪酸尾长度","curvature":"弯曲程度（可负值）","head_color":"头部颜色","tail_color":"尾部颜色","width":"宽度","height":"高度","pore":"通道孔径","color":"填充颜色","outline":"轮廓颜色"}
+        def rebuild(values=None):
+            for child in body.winfo_children():child.destroy()
+            fields.clear();k=selected.get()
+            ttk.Label(body,text=LABELS[k]).grid(row=0,column=0,columnspan=2,sticky="w",pady=3)
+            for i,(name,value) in enumerate((values or DEFAULTS[k]).items(),1):
+                fields[name]=tk.StringVar(dlg,str(value))
+                ttk.Label(body,text=labels.get(name,name)).grid(row=i,column=0,sticky="w",pady=3)
+                ttk.Entry(body,textvariable=fields[name]).grid(row=i,column=1,sticky="ew",padx=5)
+        combo.bind("<<ComboboxSelected>>",lambda _:rebuild());rebuild(params)
+        def close():
+            dlg.destroy()
+            if prior is not None and prior.winfo_exists():prior.grab_set()
+        def apply():
+            try:
+                k=selected.get()
+                values={n:(v.get() if isinstance(DEFAULTS[k][n],str) else float(v.get())) for n,v in fields.items()}
+                if key:new=edit(self.doc,key,values)
+                else:
+                    vx,vy,w,h=self.doc.viewbox;new=insert(self.doc,k,values,(vx+w/2,vy+h/2))
+            except Exception as exc:messagebox.showerror("未修改",str(exc),parent=dlg);return
+            close();self.preview=self.doc.preview();self.refresh_tree()
+            self.tree.selection_set(new);self.tree.see(new);self.select();self.selection_box()
+            self.status.set("已保存原生生物组件；可移动、缩放、改色和撤销。手工编辑子对象后不会自动覆盖。")
+        ttk.Button(pane,text="应用",command=apply).pack(pady=8)
+        dlg.protocol("WM_DELETE_WINDOW",close);dlg.grab_set()
 
     def connector_dialog(self):
         from .manual_connector import KINDS
