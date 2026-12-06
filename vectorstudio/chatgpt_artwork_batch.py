@@ -42,10 +42,23 @@ def batch(scene,library,*,limit=10):
                     "excluded_pending_review":sum(r["decision"] in {"catalog_download_pending","candidate_review_required","catalog_import_failed","catalog_not_available"} for r in report["records"]),
                     "network_requests":0,"generation_is_manual":True}
 
+def resume_pending(library,*,limit=10):
+    """Recover already reserved manual prompts after restart. No new jobs.
+    Pending means reserved, not proof the user has not generated the image.
+    """
+    if type(limit) is not int or not 1<=limit<=10:raise ValueError("Batch limit 1–10")
+    from .generated_vault import Vault
+    v=Vault(library)
+    with v.connect() as c:
+        rows=c.execute("SELECT id,query,prompt FROM jobs WHERE provider='chatgpt_web' AND state='pending' ORDER BY id LIMIT ?",(limit,)).fetchall()
+    return {"version":1,"mode":"manual_chatgpt_recovery","jobs":[{"node":"vault-"+str(r["id"]),"vault_job_id":r["id"],"label":r["query"],"query":r["query"],"prompt":r["prompt"],"status":"awaiting_manual_image"} for r in rows],
+            "network_requests":0,"generation_is_manual":True,"warning":"Recover existing prompts only; check downloads and ChatGPT history before regenerating."}
+
 def instructions(manifest):
     lines=["Generate the following independent biomedical illustrations as separate images (not a contact sheet).",
            "Keep a consistent professional scientific illustration style. Use a pure white background, no labels, no arrows, no decorative shadows, and generous margins.",
            "If the current image interface cannot generate all requested images in one turn, split the tasks into smaller batches. Do not invent scientific structures or relationships.",""]
+    if manifest.get("mode")=="manual_chatgpt_recovery":lines.extend(["RECOVERED EXISTING TASKS: check existing ChatGPT results/downloads before generating again.",""])
     pending=[j for j in manifest["jobs"] if j.get("status")=="awaiting_manual_image"]
     for i,job in enumerate(pending,1):
         lines.extend([f"{i}. Task {job['node']}: {job['label']}",job["prompt"],""])
