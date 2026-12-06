@@ -38,6 +38,13 @@ class AIDrawDialog:
         bar=ttk.Frame(p);bar.pack(fill="x")
         for label,fn in (("离线构建",self.offline),("AI 提案",self.remote),("AI 局部修改提案",self.remote_edit),("加载 JSON",self.load),("另存 JSON",self.save)):
             btn=ttk.Button(bar,text=label,command=fn);btn.pack(side="left",padx=3);self.controls.append(btn)
+        image_bar=ttk.Frame(p);image_bar.pack(fill="x",pady=3)
+        from .image_svg import MODELS
+        self.image_model=tk.StringVar(w,MODELS[0])
+        ttk.Label(image_bar,text="精细图像模型").pack(side="left")
+        chooser=ttk.Combobox(image_bar,textvariable=self.image_model,values=MODELS,state="readonly",width=28);chooser.pack(side="left");self.controls.append(chooser)
+        for label,fn in (("直接生成 SVG",lambda:self.image_svg("figure")),("生成单个矢量素材",lambda:self.image_svg("asset")),("导入图像模型 SVG",self.import_image_svg)):
+            button=ttk.Button(image_bar,text=label,command=fn);button.pack(side="left",padx=3);self.controls.append(button)
         ttk.Label(p,text="待审阅场景（可手工修改 JSON；科研关系与素材授权须自行核对）").pack(anchor="w",pady=4)
         self.scene=tk.Text(p,height=15,wrap="none");self.scene.pack(fill="both",expand=True)
         self.scene.bind("<<Modified>>",self.modified)
@@ -73,6 +80,27 @@ class AIDrawDialog:
             if not cfg["consent"]:raise ValueError("须明确授权场景及修改指令发送")
             self.start(lambda:apply(scene,proposal_from_instruction(scene,text,**cfg)),self.display)
         except Exception as exc:messagebox.showerror("未发送",str(exc),parent=self.window)
+    def image_svg(self,purpose):
+        from .image_svg import generate
+        try:
+            if not self.consent.get():raise ValueError("须明确授权将绘图描述发送给 OpenAI")
+            brief=self.description.get("1.0","end").strip()
+            model=self.image_model.get()
+            self.start(lambda:generate(brief,model=model,purpose=purpose,consent=True),self.image_result)
+        except Exception as exc:messagebox.showerror("未生成",str(exc),parent=self.window)
+    def import_image_svg(self):
+        from .image_svg import accept_svg,MAX_ASSET
+        path=filedialog.askopenfilename(parent=self.window,filetypes=[("SVG vector artwork","*.svg")])
+        if not path:return
+        def job():
+            with Path(path).open("rb") as f:data=f.read(MAX_ASSET+1)
+            doc,report=accept_svg(data)
+            return doc,report,data
+        self.start(job,self.image_result)
+    def image_result(self,result):
+        doc,report,data=result
+        messagebox.showinfo("矢量导入报告","原生对象 "+str(report["editable_objects"])+"；独立文字 "+str(report["live_text_count"])+"；无位图。尚未核验语义分组、科学关系与视觉质量。",parent=self.window)
+        self.on_open(doc)
     def load(self):
         path=filedialog.askopenfilename(parent=self.window,filetypes=[("Scene JSON","*.json")])
         if path:
