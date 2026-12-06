@@ -49,6 +49,7 @@ class AIDrawDialog:
         button=ttk.Button(subscription_bar,text="生成素材仓库",command=self.open_vault);button.pack(side="left",padx=3);self.controls.append(button)
         review_bar=ttk.Frame(p);review_bar.pack(fill="x",pady=3)
         button=ttk.Button(review_bar,text="复杂场景工作台",command=self.complex_workbench);button.pack(side="left",padx=3);self.controls.append(button)
+        button=ttk.Button(review_bar,text="Codex 自由绘图 / 精修",command=self.codex_drawing);button.pack(side="left",padx=3);self.controls.append(button)
         for label,fn in (("ChatGPT 素材视觉筛选",self.visual_asset_review),("恢复待生成批次",self.resume_manual_batch)):
             button=ttk.Button(review_bar,text=label,command=fn);button.pack(side="left",padx=3);self.controls.append(button)
         image_bar=ttk.Frame(p);image_bar.pack(fill="x",pady=3)
@@ -168,6 +169,44 @@ class AIDrawDialog:
         revised,report=result
         self.display(revised)
         self.status.set("已生成待审阅构图；布局提示 "+str(len(report["warnings"]))+" 项。科学关系未修改。")
+    def codex_drawing(self):
+        from tkinter import simpledialog
+        from .scientific_codex import execute
+        from .svg_document import SVGDocument
+        try:
+            if not self.review.get():raise ValueError("先核对当前场景及科学关系")
+            scene=self.current();brief=self.description.get("1.0","end").strip()
+            mode=simpledialog.askstring("Codex 绘图模式","original：原创/参考图引导；reconstruct：高保真复刻及精修",initialvalue="original",parent=self.window)
+            if mode is None:return
+            if mode not in ("original","reconstruct"):raise ValueError("请输入 original 或 reconstruct")
+            reference=None;draft=None;trace_first=False
+            if mode=="reconstruct" or messagebox.askyesno("参考图","是否选择视觉参考图？",parent=self.window):
+                reference=filedialog.askopenfilename(parent=self.window,filetypes=[("Schematic image","*.png *.jpg *.jpeg")])
+                if not reference:return
+            if mode=="reconstruct":
+                choice=messagebox.askyesnocancel("复刻起点","是：使用现有 SVG 草稿；否：先用本地高保真引擎自动描摹；取消：不开始任务。",parent=self.window)
+                if choice is None:return
+                if choice:
+                    draft=filedialog.askopenfilename(parent=self.window,filetypes=[("SVG","*.svg")])
+                    if not draft:return
+                else:trace_first=True
+            binary=simpledialog.askstring("Codex CLI","已登录的本地 Codex 原生可执行文件路径；留空自动寻找 PATH",parent=self.window)
+            if binary is None:return
+            parent=filedialog.askdirectory(parent=self.window,title="选择成图保存位置")
+            if not parent:return
+            name=simpledialog.askstring("输出目录","新目录名称（不可覆盖旧项目）",initialvalue="codex-figure",parent=self.window)
+            if not name:return
+            if Path(name).name!=name or name in (".",".."):raise ValueError("请输入单一目录名")
+            output=Path(parent)/name
+            if not messagebox.askyesno("Codex 授权","允许已登录 Codex 读取本次科研场景、选定素材及参考图/草稿，可能消耗账户额度。不会自动切换付费接口。请确认资料可发送。",parent=self.window):return
+            def job():
+                return execute(scene,output,library=Library(),binary=binary or None,mode=mode,brief=brief,reference=reference,draft=draft,trace_first=trace_first,consent=True)
+            def done(report):
+                self.status.set("Codex 候选已保存；请检查科研关系、原图相似度及图层。")
+                self.show_retrieval(report)
+                self.on_open(SVGDocument(output/"drawing.svg"))
+            self.start(job,done)
+        except Exception as exc:messagebox.showerror("Codex 绘图未完成",str(exc)[:400],parent=self.window)
     def complex_workbench(self):
         from .complex_dialog import ComplexDialog
         ComplexDialog(self.window,self.on_open,self.chatgpt_session,self.subscription_model.get(),self.current)
