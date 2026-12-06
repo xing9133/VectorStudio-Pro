@@ -1,0 +1,29 @@
+name: BioCartoon public catalog acceptance
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/biocartoon-catalog.yml"
+permissions:
+  contents: read
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install .
+      - name: Refresh public catalog and import NIH sample
+        run: python -m vectorstudio.asset_biocartoon --library "${{ runner.temp }}/bioart" --refresh --source bioart --sample 30
+      - name: Import Reactome sample
+        run: python -m vectorstudio.asset_biocartoon --library "${{ runner.temp }}/bioart" --source reactome --sample 30
+      - name: Publish reports only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: biocartoon-catalog-report
+          path: ${{ runner.temp }}/bioart/catalogs/*.json
+          if-no-files-found: warn
