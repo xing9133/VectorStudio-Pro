@@ -38,6 +38,8 @@ class OCRDialog:
         self.result = None
         self.preview_image = None
         self.preview_stats = None
+        self.resolved_text = {}
+        self.source_hit_mapping = None
         self.quality_dialog = None
         self.photo = None
         root = self.window
@@ -105,6 +107,7 @@ class OCRDialog:
         self.canvas = tk.Canvas(left,background="#e6eaf0",highlightthickness=0)
         self.canvas.pack(fill="both",expand=True)
         self.canvas.bind("<Configure>",lambda _event:self.draw())
+        self.canvas.bind("<Button-1>",self.pick_source_text)
         ttk.Label(right,text="选中一行，核对文字。未确认的标签不回填。",wraplength=320).pack(anchor="w")
         listing=ttk.Frame(right)
         listing.pack(fill="both",expand=True)
@@ -208,7 +211,12 @@ class OCRDialog:
     def invalidate(self):
         self.result = self.preview_image = None
         self.preview_stats=None
+        self.resolved_text={}
+        if self.review is not None:
+            for key in self.tree.get_children():
+                self.tree.item(key,values=self.display_values(self.review["text_elements"][int(key)]))
         self.view.set("detail-source" if self.view.get().startswith("detail") else "source")
+        self.update_swatch(self.current()[1])
         self.draw()
 
     def detect(self,*,tiled=False):
@@ -436,7 +444,7 @@ class OCRDialog:
     def show_review(self, document):
         self.review=document
         for i,row in enumerate(document["text_elements"]):
-            self.tree.insert("", "end", iid=str(i), values=ocr_values(row))
+            self.tree.insert("", "end", iid=str(i), values=self.display_values(row))
         ids=self.tree.get_children()
         if ids:
             self.tree.selection_set(ids[0])
@@ -466,8 +474,17 @@ class OCRDialog:
         self.draw()
         self.refresh()
 
+    def display_values(self,row):
+        values=list(ocr_values(row));actual=self.resolved_text.get(row.get("id"))
+        if actual:
+            values[2:5]=[actual["font"],actual["size"],actual["fill"]]
+        return values
+
     def update_swatch(self,row):
-        color=(row or {}).get("vs_text_style",{}).get("fill")
+        row=row or {};actual=self.resolved_text.get(row.get("id"),{})
+        color=actual.get("fill") or row.get("vs_text_style",{}).get("fill")
+        import re
+        if not isinstance(color,str) or not re.fullmatch(r"#[0-9a-fA-F]{6}",color):color=None
         if color:
             rgb=[int(color[i:i+2],16) for i in (1,3,5)]
             self.color_swatch.configure(bg=color,fg="#000000" if sum(a*b for a,b in zip(rgb,(299,587,114)))>140000 else "#ffffff",text=color)
@@ -503,7 +520,7 @@ class OCRDialog:
             # Single label: empty fields revert to automatic; bulk: merge
             # only explicitly chosen properties, retaining other attributes.
             r["vs_text_style"]={**r.get("vs_text_style",{}),**value} if bulk else value
-            self.tree.item(k,values=ocr_values(r))
+            self.tree.item(k,values=self.display_values(r))
         self.update_swatch(self.current()[1]);self.invalidate();self.refresh()
         self.status.set("已记录用户格式；重新预览回填才会生成实际 SVG。")
 
@@ -531,7 +548,7 @@ class OCRDialog:
         changed=row["content"]!=content or row["approved"]!=self.approved.get()
         row.update(content=content,approved=self.approved.get())
         self.drafts.pop(key,None)
-        self.tree.item(key,values=ocr_values(row))
+        self.tree.item(key,values=self.display_values(row))
         if changed:
             self.invalidate()
         self.status.set("已更新此条校对。预览或保存前请核对箭头与标签位置。")
@@ -561,7 +578,7 @@ class OCRDialog:
             self.status.set(f"无法添加：{exc}")
             return
         index = str(len(self.review["text_elements"])-1)
-        self.tree.insert("", "end", iid=index, values=ocr_values(row))
+        self.tree.insert("", "end", iid=index, values=self.display_values(row))
         self.tree.selection_set(index)
         self.selection()
         self.invalidate()
@@ -652,6 +669,12 @@ class OCRDialog:
     def show_preview(self, result):
         self.result,self.preview_image,stats=result
         self.preview_stats=stats
+        from .svg_document import SVGDocument
+        from .text_table import native_rows
+        self.resolved_text={r["id"]:r for r in native_rows(SVGDocument(self.result))}
+        for key in self.tree.get_children():
+            self.tree.item(key,values=self.display_values(self.review["text_elements"][int(key)]))
+        self.update_swatch(self.current()[1])
         self.view.set("preview")
         self.draw()
         billing=stats.get("professional_billing")
@@ -692,10 +715,24 @@ class OCRDialog:
         self.photo=ImageTk.PhotoImage(bg,master=self.window)
         x,y=(width-image.width)//2,(height-image.height)//2
         canvas.create_image(x,y,image=self.photo,anchor="nw")
+        self.source_hit_mapping=(x,y,image.width/original.width,image.height/original.height) if source and not mode.startswith("detail") else None
         if points:
             canvas.create_polygon([v for a,b in points for v in (x+a,y+b)],outline="#d14425",width=2,fill="")
         if mode in {"preview","detail-preview"} and self.preview_image is None:
             canvas.create_text(8,8,text="暂无回填预览，当前显示原图",anchor="nw",fill="#a02d16")
+
+    def pick_source_text(self,event):
+        if self.future is not None or self.review is None or not self.source_hit_mapping:return
+        x,y,sx,sy=self.source_hit_mapping
+        px,py=(event.x-x)/sx,(event.y-y)/sy
+        hits=[]
+        for key in self.tree.get_children():
+            pts=self.review["text_elements"][int(key)].get("ocr_polygon",[])
+            if not pts:continue
+            a,b=min(v[0] for v in pts),min(v[1] for v in pts);A,B=max(v[0] for v in pts),max(v[1] for v in pts)
+            if a<=px<=A and b<=py<=B:hits.append(((A-a)*(B-b),key))
+        if hits:
+            key=min(hits)[1];self.tree.selection_set(key);self.tree.see(key);self.selection()
 
     def open_quality(self):
         if not self.result or self.future is not None:return
