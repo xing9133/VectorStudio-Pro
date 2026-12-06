@@ -69,7 +69,7 @@ python -m benchmarks.run --out results
 
 The CLI accepts single-frame PNG/JPEG diagrams, with an input pixel limit of 16 million. It outputs validated SVG with no embedded raster node. By default it refuses to replace existing output. `--quality style` favors a smaller, more selectable SVG; use `--quality fidelity` only after checking object count and visual quality. Text is not restored as editable text at this stage. Do not use tracing on raw scientific or clinical imagery.
 
-For reproducible results, use the checked-in lock as a constraints file. To prepare an offline install, download/build wheels on a connected machine of the same OS, Python ABI and architecture, then install with `--no-index --find-links wheelhouse` and the lock. The project wheel alone does not include native dependencies. No Windows EXE is delivered here.
+For reproducible results, use the checked-in lock as a constraints file. To prepare an offline install, download/build wheels on a connected machine of the same OS, Python ABI and architecture, then install with `--no-index --find-links wheelhouse` and the lock. The project wheel alone does not include native dependencies. No prebuilt Windows EXE is checked into the repository.
 
 ## Desktop (preview and batch)
 
@@ -83,8 +83,14 @@ For multiple diagrams, click **批量转换**. Choose inputs and an existing out
 directory, review the queue, then confirm the inputs are diagrams. The app
 processes files sequentially, assigns collision-safe SVG names, and reports
 each item. Cancellation keeps completed files and stops the rest. A corrupt
-image fails its own row without blocking other diagrams. Object editing,
-OCR and PPTX are not part of this checkpoint.
+image fails its own row without blocking other diagrams.
+
+After tracing, choose **编辑当前复刻图** to open the three-panel editor in a
+separate window. The left panel compares the read-only source with the current
+replica, the center canvas edits SVG objects, and the right tabs show object
+layers, OCR text properties, and selected-object attributes. OCR candidates
+must be reviewed and approved before they become native SVG text. Traced text
+without OCR remains editable vector outlines.
 
 See TEST_REPORT.md for observed results, PROJECT_STATUS.md for current acceptance status, and THIRD_PARTY_NOTICES.md for publishing restrictions. The `benchmarks` harness is run from a source checkout.
 
@@ -356,6 +362,9 @@ Core fidelity algorithms frozen; see docs/DELIVERY_GATES.md. Add manually review
 
 Windows workflow builds a console-enabled one-folder PyInstaller candidate with an allowlisted trace worker re-entry and an actual packaged Tk/trace/render/project reload smoke. Do not claim an EXE is delivered until the build artifact and smoke pass. Optional pinned Cell/OCR runtimes and professional apps remain separate; no public release until licensing review.
 
+On Windows, double-click `build_exe.bat` in the source folder to create a private local build. It needs Python 3.12 with Tk, or `uv` (which can provision Python 3.12), and internet access for the first dependency installation. The script installs into `.venv-build`, creates a new `dist/build-TIMESTAMP/VectorStudioPro/VectorStudioPro.exe` folder on each run so an open older EXE is not overwritten, copies the license and third-party notices, and runs the packaged `--self-test`. The build includes the optional ChatGPT sign-in verification dependencies, and its self-test checks that they can load; an actual account sign-in still needs a separate user-authorized browser test. Keep the entire generated `VectorStudioPro` folder together when moving it. The build is a one-folder portable application, not a system installer; optional external runtimes are not bundled. At launch, it detects a sibling `VectorStudio-Runtimes` folder and configures available Cell and Codex runtimes automatically. See `PORTABLE_README.txt` for use and distribution limits.
+The EXE detects a sibling `VectorStudio-Runtimes` folder and the native Codex CLI installed for the current user. With the pinned Free-Svg runtime ready, it starts with `codex-skill` selected and rechecks the CLI/runtime before the first conversion. Cell runtime paths are discovered from the same folder. Each Codex image still needs explicit permission.
+
 ## V2.8b localhost browser preview
 
 Run `python -m vectorstudio.local_web` (or the portable EXE `--local-web` after packaging validation). Bound only to 127.0.0.1, random port/session token, strict Host/Origin guard, single-job limit, bounded PNG/JPEG input, no arbitrary paths, no AI upload. Optional `--cell-checkout` and `--cell-python` enable separately installed pinned Cell engines. Browser shows actual PNG preview, native-size metrics and downloads a validated SVG. No SVG injection into page. Browser object editing/OCR is not included yet; use desktop. HTTP roundtrip regression added; actual browser GUI and packaged route still require validation.
@@ -366,7 +375,7 @@ OCR model settings now offer OpenAI, DeepSeek Flash (vision only), custom compat
 
 ### Experimental official ChatGPT plan authorization (local personal use only)
 
-Install the optional `.[siwc]` extra in the source Python environment. The OCR dialog's ChatGPT订阅识别（实验） uses documented dynamic client registration, loopback PKCE, fixed OpenAI endpoints, verified JWT identity, explicit plan scopes, model catalog and streamed Responses API. Stable local host/client registration is saved; access token is memory-only, no refresh token persistence, restart requires browser reauthorization. Single registration only; no account-switch UI yet. No external upload without per-image consent, no fallback billing or use of unofficial backend APIs. Packaged EXE optional auth dependencies not yet validated. Live account eligibility, actual login and inference have not been tested; follow https://developers.openai.com/siwc/token-sharing-open-source and SIWC terms. No public/paid distribution until reviewed.
+Install the optional `.[siwc]` extra in the source Python environment. The OCR dialog's ChatGPT订阅识别（实验） uses documented dynamic client registration, loopback PKCE, fixed OpenAI endpoints, verified JWT identity, explicit plan scopes, model catalog and streamed Responses API. Stable local host/client registration is saved; the user may keep credentials in memory for this session or explicitly choose Windows DPAPI encrypted storage for renewal. Single registration only; no account-switch UI yet. No external upload without per-image consent, no fallback billing or use of unofficial backend APIs. The local EXE build now includes and checks the optional authorization dependencies. Live account eligibility, actual login and inference have not been tested; follow https://developers.openai.com/siwc/token-sharing-open-source and SIWC terms. No public/paid distribution until reviewed.
 
 ### V2.9c Windows optional persistent sign-in (experimental)
 

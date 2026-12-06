@@ -10,7 +10,7 @@ from .svg_document import render,tag,DEFS
 from .region_candidates import bounds
 
 MAX_WORK=64_000_000
-MAX_CANDIDATES=96
+MAX_CANDIDATES=4096
 
 def hits(doc,x,y,canvas,*,radius=0):
     W,H=canvas
@@ -24,6 +24,11 @@ def hits(doc,x,y,canvas,*,radius=0):
     right,bottom=min(W,math.floor(px+radius)+1),min(H,math.floor(py+radius)+1)
     # Bounds are used only for simple absolute geometry under a neutral root.
     neutral=not(set(doc.root.attrib)-{"width","height","viewBox","version","id"})
+    cached=getattr(doc,"_pick_bounds_cache",None)
+    if cached is None or cached[0]!=getattr(doc,"_revision",0):
+        cached=(getattr(doc,"_revision",0),{id(node):bounds(node) for node in doc.root})
+        doc._pick_bounds_cache=cached
+    box_by_node=cached[1]
     defs=[n for n in doc.root if tag(n) in DEFS]
     jobs=[]
     for node in reversed(list(doc.root)):
@@ -32,19 +37,28 @@ def hits(doc,x,y,canvas,*,radius=0):
         if node.get("display")=="none" or node.get("visibility") in {"hidden","collapse"}:continue
         b=None
         if neutral and node.get("stroke","none")=="none" and not any(k in node.attrib for k in ("filter","mask","clip-path","marker","marker-start","marker-mid","marker-end","style")):
-            b=bounds(node)
+            b=box_by_node.get(id(node))
         if b:
             a,t,A,B=b
             if A<vx+left*w/W or a>vx+right*w/W or B<vy+top*h/H or t>vy+bottom*h/H:continue
         jobs.append((key,node))
-    if len(jobs)>MAX_CANDIDATES or len(jobs)*W*H>MAX_WORK:
+    tile_width=max(1,right-left);tile_height=max(1,bottom-top)
+    if len(jobs)>MAX_CANDIDATES or len(jobs)*tile_width*tile_height>MAX_WORK:
         raise ValueError("Direct pick exceeds render budget; use object tree or region selection")
+    # Isolate each candidate in the tiny pointer neighborhood. Rendering every
+    # candidate at full canvas resolution made dense traced SVGs impossible to
+    # pick even when only one screen pixel was involved.
+    crop_view=(vx+left*w/W,vy+top*h/H,
+               (right-left)*w/W,(bottom-top)*h/H)
     result=[]
     for key,node in jobs:
-        root=ET.Element(doc.root.tag,dict(doc.root.attrib))
+        attrs=dict(doc.root.attrib)
+        attrs.update(width=str(tile_width),height=str(tile_height),
+                     viewBox=" ".join(format(v,".12g") for v in crop_view))
+        root=ET.Element(doc.root.tag,attrs)
         for d in defs:root.append(deepcopy(d))
         root.append(deepcopy(node))
         im=render(root)
-        if im.size!=(W,H):raise ValueError("Pick render size mismatch")
-        if im.getchannel("A").crop((left,top,right,bottom)).getbbox():result.append(key)
+        if im.size!=(tile_width,tile_height):raise ValueError("Pick render size mismatch")
+        if im.getchannel("A").getbbox():result.append(key)
     return result

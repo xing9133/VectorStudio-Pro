@@ -17,7 +17,7 @@ from .text_table import ocr_values,confidence
 
 class OCRDialog:
     def __init__(self, parent, source, original, quality, *, engine="free-svg",
-                 cell_checkout=None, cell_python=None):
+                 cell_checkout=None, cell_python=None, free_checkout=None, free_home=None):
         self.window = tk.Toplevel(parent)
         self.window.title(f"离线 OCR · {engine} · 逐条校对")
         self.window.geometry("1000x650")
@@ -52,8 +52,8 @@ class OCRDialog:
         except (OSError,ValueError) as exc:
             self.ai_profiles={m:Profile() for m in MODES}
             self.status.set("AI配置文件无效，已使用默认设置；未覆盖原配置。")
-        self.checkout = tk.StringVar(root, os.environ.get("VECTORSTUDIO_FREE_CHECKOUT", ""))
-        self.home = tk.StringVar(root, os.environ.get("FREE_SVG_HOME", ""))
+        self.checkout = tk.StringVar(root, str(free_checkout or os.environ.get("VECTORSTUDIO_FREE_CHECKOUT", "")))
+        self.home = tk.StringVar(root, str(free_home or os.environ.get("FREE_SVG_HOME", "")))
         options = ttk.Frame(root, padding=(12, 8))
         options.grid(row=0, column=0, sticky="ew")
         options.columnconfigure(1, weight=1)

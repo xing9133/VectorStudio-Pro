@@ -2,6 +2,8 @@
 
 import os
 from pathlib import Path
+import shutil
+import sys
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk, simpledialog
 
@@ -14,6 +16,55 @@ from .labels import _digest
 from .cell_engine import ENGINES
 from .codex_skill import ENGINE as CODEX_ENGINE
 from .fusion import ENGINE as FUSION_ENGINE
+
+
+def discover_codex_options():
+    """Reuse explicitly configured local runtimes and a native Codex CLI."""
+    runtime_root = discover_runtime_root()
+    checkout = os.environ.get("VECTORSTUDIO_FREE_CHECKOUT")
+    if not checkout and runtime_root:
+        checkout = str(runtime_root / "Free-Svg")
+    if not checkout:
+        checkout = str(Path.home() / "VectorStudio-Runtimes" / "Free-Svg")
+    checkout_path = Path(checkout).expanduser()
+    if not checkout_path.is_dir() or not (checkout_path / "scripts" / "local_runtime.py").is_file():
+        return None
+    data_home = os.environ.get("FREE_SVG_HOME")
+    if not data_home:
+        data_home = str((runtime_root or Path.home() / "VectorStudio-Runtimes") / "free-svg-home")
+    data_path = Path(data_home).expanduser()
+    python = data_path / "venvs" / "free-svg" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    if not python.is_file():
+        return None
+
+    candidates = []
+    configured = os.environ.get("VECTORSTUDIO_CODEX_EXE")
+    if configured:
+        candidates.append(Path(configured).expanduser())
+    found = shutil.which("codex.exe" if os.name == "nt" else "codex")
+    if found:
+        candidates.append(Path(found))
+    if os.name == "nt":
+        npm = Path(os.environ.get("APPDATA", Path.home() / "AppData/Roaming")) / "npm/node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor"
+        candidates.extend(npm.glob("*/bin/codex.exe"))
+    binary = next((p for p in candidates if p.is_file()), None)
+    if binary is None:
+        return None
+    return binary, checkout_path, data_path, python
+
+
+def discover_runtime_root():
+    """Find the sibling optional runtimes beside a packaged or source app."""
+    configured = os.environ.get("VECTORSTUDIO_RUNTIME_ROOT")
+    candidates = [Path(configured).expanduser()] if configured else []
+    if getattr(sys, "frozen", False):
+        candidates.extend(parent / "VectorStudio-Runtimes" for parent in Path(sys.executable).resolve().parents)
+    else:
+        candidates.extend(parent / "VectorStudio-Runtimes" for parent in Path(__file__).resolve().parents)
+    for candidate in candidates:
+        if (candidate / "Free-Svg" / "scripts" / "local_runtime.py").is_file():
+            return candidate
+    return None
 
 
 class Desktop:
@@ -33,10 +84,12 @@ class Desktop:
         self.images = [None, None]
         self.photos = [None, None]
         self.quality = tk.StringVar(root, value="style")
-        self.engine_choice = tk.StringVar(root, value="free-svg")
-        self.cell_checkout = os.environ.get("VECTORSTUDIO_CELL_CHECKOUT")
-        self.cell_python = os.environ.get("VECTORSTUDIO_CELL_PYTHON")
-        self.codex_options = None
+        self.codex_options = discover_codex_options()
+        self.engine_choice = tk.StringVar(root, value=CODEX_ENGINE if self.codex_options else "free-svg")
+        runtime_root = discover_runtime_root()
+        self.cell_checkout = os.environ.get("VECTORSTUDIO_CELL_CHECKOUT") or (str(runtime_root / "cell-su7free") if runtime_root else None)
+        cell_python = runtime_root / "cell-python" / ("Scripts/python.exe" if os.name == "nt" else "bin/python") if runtime_root else None
+        self.cell_python = os.environ.get("VECTORSTUDIO_CELL_PYTHON") or (str(cell_python) if cell_python and cell_python.is_file() else None)
         self.diagram_confirmed = tk.BooleanVar(root)
         self.status = tk.StringVar(root, value="选择 PNG 或 JPG 图示开始。默认离线；AI 仅在明确授权时发送。")
         self.source_label = tk.StringVar(root, value="尚未导入")
@@ -93,7 +146,7 @@ class Desktop:
         details = ttk.Frame(root, padding=(16, 2))
         details.grid(row=2, column=0, sticky="ew")
         ttk.Label(details, textvariable=self.source_label).pack(side="left")
-        self.ocr_button = ttk.Button(details, text="离线 OCR 校对（PNG）",
+        self.ocr_button = ttk.Button(details, text="OCR文字工作台（PNG）",
                                      command=self.open_ocr, state="disabled")
         self.ocr_button.pack(side="right")
         self.region_ocr_button = ttk.Button(details, text="框选 OCR（文字层）",
@@ -129,8 +182,7 @@ class Desktop:
             self.start_button.configure(state="disabled")
 
         eligible = (self.source and self.source.suffix.lower() == ".png"
-                    and self.diagram_confirmed.get() and self.timer is None
-                    and self.engine_choice.get()!=CODEX_ENGINE)
+                    and self.diagram_confirmed.get() and self.timer is None)
         self.ocr_button.configure(state="normal" if eligible else "disabled")
         region_eligible = self.source and self.diagram_confirmed.get() and self.timer is None
         self.region_ocr_button.configure(state="normal" if region_eligible else "disabled")
@@ -149,6 +201,19 @@ class Desktop:
         return self.configure_cell()
 
     def configure_codex(self):
+        if self.codex_options:
+            binary, checkout, home, python = self.codex_options
+            try:
+                from .codex_skill import doctor
+                doctor(binary)
+                from .ocr import LocalRuntime
+                LocalRuntime(checkout, home, python)
+            except Exception as exc:
+                self.codex_options = None
+                messagebox.showerror("Codex 环境检查", str(exc)[:600], parent=self.root)
+                return False
+            self.status.set(f"Codex 已自动配置：{binary.name}；图像仅在逐次授权后发送。")
+            return True
         binary=filedialog.askopenfilename(parent=self.root,title="选择本机 Codex 原生可执行文件")
         if not binary:
             return False
@@ -180,18 +245,24 @@ class Desktop:
 
     def open_ocr(self):
         if (not self.source or self.source.suffix.lower() != ".png"
-                or not self.diagram_confirmed.get() or self.timer is not None
-                or self.engine_choice.get()==CODEX_ENGINE):
+                or not self.diagram_confirmed.get() or self.timer is not None):
             return
         from .ocr_dialog import OCRDialog
         engine = self.engine_choice.get()
+        # Codex traces vectors; OCR text stays local and is added as native SVG text.
+        if engine == CODEX_ENGINE:
+            engine = "cell-precision"
         if engine in ENGINES[1:] and not (self.cell_checkout and self.cell_python):
             if not self.configure_cell():
                 return
+        free_checkout = free_home = None
+        if self.codex_options:
+            _binary, free_checkout, free_home, _python = self.codex_options
         if self.ocr_dialog is None or not self.ocr_dialog.window.winfo_exists():
             self.ocr_dialog = OCRDialog(self.root, self.source, self.images[0], self.quality.get(),
                                         engine=engine,cell_checkout=self.cell_checkout,
-                                        cell_python=self.cell_python)
+                                        cell_python=self.cell_python,free_checkout=free_checkout,
+                                        free_home=free_home)
         self.ocr_dialog.window.lift()
         self.ocr_dialog.window.grab_set()
 

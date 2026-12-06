@@ -121,12 +121,22 @@ class EditorDialog:
         ttk.Button(bar,text="添加文字…",command=self.new_text).pack(side="left",padx=2)
         self.panes=panes=ttk.Panedwindow(w,orient="horizontal");panes.pack(fill="both",expand=True,padx=6)
         self.views=[]
-        for title in ("原图（只读）","真实 SVG 编辑预览"):
-            pane=ttk.Frame(panes);panes.add(pane,weight=3)
-            ttk.Label(pane,text=("空白参考（非质量比较）" if blank and title.startswith("原图") else title)).pack(anchor="w")
-            canvas=tk.Canvas(pane,bg="#e5e8ed",highlightthickness=0)
-            canvas.pack(fill="both",expand=True);self.views.append(canvas)
-            canvas.bind("<Configure>",lambda _:self.draw())
+        compare=ttk.Frame(panes);panes.add(compare,weight=1)
+        ttk.Label(compare,text="原图与复刻图对照").pack(anchor="w")
+        ttk.Label(compare,text="原图（只读）").pack(anchor="w")
+        source_canvas=tk.Canvas(compare,bg="#e5e8ed",highlightthickness=0,height=220)
+        source_canvas.pack(fill="both",expand=True)
+        source_canvas.bind("<Configure>",lambda _:self.draw())
+        self.views.append(source_canvas)
+        ttk.Label(compare,text="复刻图预览").pack(anchor="w")
+        self.compare_canvas=tk.Canvas(compare,bg="#e5e8ed",highlightthickness=0,height=220)
+        self.compare_canvas.pack(fill="both",expand=True)
+        self.compare_canvas.bind("<Configure>",lambda _:self.draw())
+
+        edit_pane=ttk.Frame(panes);panes.add(edit_pane,weight=3)
+        ttk.Label(edit_pane,text="可编辑矢量画布 · 拖动对象可移动，边框控制点可缩放").pack(anchor="w")
+        edit_canvas=tk.Canvas(edit_pane,bg="#e5e8ed",highlightthickness=0)
+        edit_canvas.pack(fill="both",expand=True);edit_canvas.bind("<Configure>",lambda _:self.draw());self.views.append(edit_canvas)
         right_tabs=ttk.Notebook(panes);panes.add(right_tabs,weight=1)
         panel=ttk.Frame(right_tabs);right_tabs.add(panel,text="对象图层")
         ttk.Label(panel,text="对象 / SVG ID（非语义分组）").pack(anchor="w")
@@ -136,7 +146,15 @@ class EditorDialog:
         scroll.pack(side="right",fill="y");self.tree.pack(fill="both",expand=True)
         self.tree.bind("<<TreeviewSelect>>",self.select)
         from .text_table_ui import TextTable
-        self.text_table=TextTable(right_tabs,self);right_tabs.add(self.text_table.frame,text="文字属性")
+        self.text_table=TextTable(right_tabs,self);right_tabs.add(self.text_table.frame,text="统一 OCR 文字属性工作台")
+        properties=ttk.Frame(right_tabs,padding=10);right_tabs.add(properties,text="对象属性")
+        self.property_text=tk.StringVar(w,"在对象图层中选择对象，或在中间画布上点击对象。")
+        ttk.Label(properties,textvariable=self.property_text,justify="left",anchor="nw",wraplength=260).pack(fill="x",anchor="nw")
+        ttk.Separator(properties).pack(fill="x",pady=8)
+        ttk.Label(properties,text="编辑所选对象属性").pack(anchor="w",pady=(0,4))
+        for label,command in (("填充色…",lambda:self.paint("fill")),("描边色…",lambda:self.paint("stroke")),
+                              ("不透明度…",self.opacity),("线宽…",self.line_width),("字体…",self.font_family)):
+            ttk.Button(properties,text=label,command=command).pack(fill="x",pady=2)
         self.right_tabs=right_tabs
         self.views[0].bind("<ButtonPress-1>",self.region_press)
         self.views[0].bind("<B1-Motion>",self.region_motion)
@@ -251,6 +269,7 @@ class EditorDialog:
         self.set_picker.configure(values=names)
         if self.set_name.get() not in names:self.set_name.set(names[0] if names else "")
         self.text_table.refresh()
+        self.sync_properties()
 
     def select(self,_event=None):
         rows=self.tree.selection()
@@ -260,6 +279,29 @@ class EditorDialog:
         self.selected=key
         self.selection_box()
         self.text_table.sync_selection()
+        self.sync_properties()
+
+    def sync_properties(self):
+        keys=tuple(self.tree.selection())
+        if not keys:
+            self.property_text.set("在对象图层中选择对象，或在中间画布上点击对象。")
+            return
+        if len(keys)>1:
+            self.property_text.set(f"已选中 {len(keys)} 个对象。颜色、透明度和线宽操作会应用到全部所选对象。")
+            return
+        key=keys[0];node=self.doc.nodes.get(key)
+        if node is None:return
+        from .region_candidates import bounds
+        box=bounds(node)
+        rows=[f"对象 ID：{key}",f"类型：{tag(node)}"]
+        if box:
+            x,y,X,Y=box
+            rows.append(f"边界：x={x:.1f}, y={y:.1f}, 宽={X-x:.1f}, 高={Y-y:.1f}")
+        for name,label in (("fill","填充"),("stroke","描边"),("stroke-width","线宽"),("opacity","不透明度"),("font-family","字体"),("font-size","字号")):
+            value=node.get(name)
+            if value is not None:rows.append(f"{label}：{value}")
+        rows.append("状态："+("已锁定" if self.doc.is_locked(key) else "可编辑"))
+        self.property_text.set("\n".join(rows))
 
     def selection_box(self):
         try:self.box=self.doc.visible_box_many(self.tree.selection(),self.preview)
@@ -308,6 +350,13 @@ class EditorDialog:
                     xx=x+(px-vx)*size[0]/vw;yy=y+(py-vy)*size[1]/vh
                     if kind=="handle":c.create_oval(xx-3,yy-3,xx+3,yy+3,fill="#fbbf24",outline="#92400e")
                     else:c.create_rectangle(xx-3,yy-3,xx+3,yy+3,fill="white",outline="#2563eb")
+        c=self.compare_canvas;c.delete("all")
+        im=white(self.preview)
+        fit=max(.01,min((c.winfo_width()-12)/im.width,(c.winfo_height()-12)/im.height))
+        size=(max(1,round(im.width*fit)),max(1,round(im.height*fit)))
+        self.compare_photo=ImageTk.PhotoImage(im.resize(size,Image.Resampling.LANCZOS),master=self.window)
+        c.create_image((c.winfo_width()-size[0])/2,(c.winfo_height()-size[1])/2,
+                       image=self.compare_photo,anchor="nw")
 
     def reset_view(self):
         self.cancel_transform();self.point_drag=None

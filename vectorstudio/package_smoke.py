@@ -31,6 +31,12 @@ def smoke_web():
         finally:server.shutdown();thread.join(timeout=10)
 
 def run():
+    # Exercise the optional local ChatGPT authorization prerequisites in the
+    # frozen process. No browser, credentials or network access is involved.
+    from jwt import PyJWK
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    if PyJWK is None or rsa is None:
+        raise RuntimeError("Packaged ChatGPT authorization dependencies missing")
     import tkinter as tk
     from .desktop import Desktop
     from .desktop_job import TraceJob
@@ -104,7 +110,9 @@ def run():
             _,restored=load_project(canvas_project)
             if canvas.preview().tobytes()!=restored.preview().tobytes():raise RuntimeError("Asset project roundtrip failed")
             web_metrics=smoke_web()
-            print(json.dumps({"package_smoke":"PASS","tk":True,"worker":True,"project_roundtrip":True,"localhost_http":True,"asset_hub":True,"pptx_asset_import":True,"asset_replacement":True,"web_metrics":web_metrics,
+            from .codex_skill import ENGINE as CODEX_ENGINE
+            from .desktop import discover_runtime_root
+            print(json.dumps({"package_smoke":"PASS","tk":True,"worker":True,"project_roundtrip":True,"localhost_http":True,"chatgpt_auth_dependencies":True,"runtime_root":str(discover_runtime_root()) if discover_runtime_root() else None,"codex_options_configured":bool(app.codex_options),"codex_engine_auto_selected":app.engine_choice.get()==CODEX_ENGINE,"cell_runtime_configured":bool(app.cell_checkout and app.cell_python and Path(app.cell_checkout).is_dir() and Path(app.cell_python).is_file()),"asset_hub":True,"pptx_asset_import":True,"asset_replacement":True,"web_metrics":web_metrics,
                  "metrics":full_resolution_metrics(image,preview),"audit":report["audit"]},ensure_ascii=True))
         finally:
             if job:job.close()

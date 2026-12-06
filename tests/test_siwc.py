@@ -13,8 +13,12 @@ class SIWCTests(unittest.TestCase):
             url=siwc.authorize_url(reg,"http://127.0.0.1:1234/auth/callback","state","nonce","v"*43)
             params=parse_qs(urlsplit(url).query)
             self.assertEqual(params["client_id"],["dynamic_agent_client"])
+            self.assertEqual(params["agent_name_hint"],["VectorStudio Pro"])
             self.assertEqual(params["code_challenge_method"],["S256"])
             self.assertIn("chatgpt.tokens.use.direct",params["scope"][0])
+            returning={**reg,"client_id":"oaiapp_test","subject_hash":"a"*64}
+            returning_params=parse_qs(urlsplit(siwc.authorize_url(returning,"http://127.0.0.1:1234/auth/callback","state","nonce","v"*43)).query)
+            self.assertNotIn("agent_name_hint",returning_params)
             self.assertEqual(siwc.callback_values("state=state&code=abc&client_id=oaiapp_test","state",""),("oaiapp_test","abc"))
             for q in ["state=wrong&code=a&client_id=oaiapp_test","state=state&error=access_denied","state=state&code=a&client_id=oaiapp_other"]:
                 with self.assertRaises(ValueError):siwc.callback_values(q,"state","oaiapp_test")

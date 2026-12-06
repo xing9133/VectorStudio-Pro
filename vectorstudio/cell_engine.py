@@ -45,10 +45,13 @@ def safe_svg(path):
 
 class LocalCellRuntime:
     def __init__(self, checkout, python):
-        self.checkout = Path(checkout).resolve(strict=True)
+        selected = Path(checkout).expanduser()
+        if not selected.is_dir() or not (selected / "app.py").is_file():
+            raise ValueError(f"Cell checkout must be the separate cell-su7free source folder containing app.py: {selected}")
+        self.checkout = selected.resolve(strict=True)
         self.python = Path(python).absolute()
-        if not self.python.is_file() or not (self.checkout / "app.py").is_file():
-            raise ValueError("Select an existing cell-su7free checkout and its Python executable")
+        if not self.python.is_file():
+            raise ValueError(f"Cell runtime Python executable not found: {self.python}")
         self.env = {k: v for k, v in os.environ.items() if k.upper() in {
             "PATH", "SYSTEMROOT", "WINDIR", "TMP", "TEMP", "LANG", "LC_ALL",
             "HOME", "USERPROFILE", "PATHEXT", "COMSPEC"

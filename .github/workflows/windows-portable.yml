@@ -25,10 +25,10 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install locked runtime and packager
-        run: python -m pip install -c requirements-stage1.lock . pyinstaller==6.17.0
+        run: python -m pip install -c requirements-stage1.lock '.[siwc]' pyinstaller==6.17.0
       - name: Build private portable candidate
         run: |
-          python -m PyInstaller --noconfirm --clean --onedir --console --name VectorStudioPro --collect-submodules vectorstudio --collect-all resvg_py --collect-all pathops --collect-submodules scipy._external --collect-submodules scipy._lib --collect-all skimage vectorstudio/portable_entry.py
+          python -m PyInstaller --noconfirm --clean --onedir --console --name VectorStudioPro --collect-submodules vectorstudio --collect-all resvg_py --collect-all pathops --collect-submodules scipy._external --collect-submodules scipy._lib --collect-all skimage --collect-all jwt --collect-all cryptography vectorstudio/portable_entry.py
           Copy-Item LICENSE-Free-Svg,THIRD_PARTY_NOTICES.md,docs/DELIVERY_GATES.md,packaging/PORTABLE_README.txt dist/VectorStudioPro/
           git rev-parse HEAD | Set-Content -Encoding utf8 dist/VectorStudioPro/BUILD_COMMIT.txt
       - name: Exercise the actual packaged executable

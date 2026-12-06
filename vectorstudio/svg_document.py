@@ -131,6 +131,8 @@ class SVGDocument:
         self.history=[]
         self.future=[]
         self._history_bytes=0
+        self._revision=0
+        self._pick_bounds_cache=None
         self._index()
         from .bio_links import sync
         sync(self,verify=True)
@@ -166,6 +168,7 @@ class SVGDocument:
 
     def _restore(self,data):
         self.root=ET.fromstring(data);self._index()
+        self._revision+=1;self._pick_bounds_cache=None
 
     def change(self,fn):
         before=xml(self.root)
@@ -182,6 +185,7 @@ class SVGDocument:
             self._restore(before);raise
         if before!=after:
             self._record(before)
+            self._revision+=1;self._pick_bounds_cache=None
 
     def undo(self):
         if not self.history:return False

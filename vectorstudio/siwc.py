@@ -41,12 +41,14 @@ def save_registration(doc,path):
         candidate.write_text(json.dumps(doc),encoding="utf-8");os.chmod(candidate,0o600);os.replace(candidate,p)
 
 def authorize_url(reg,redirect,state,nonce,verifier):
-    return "https://"+AUTH+"/api/accounts/authorize?"+urlencode({
+    params={
         "client_id":reg["client_id"] or "dynamic_agent_client",
-        "agent_name_hint":"VectorStudio Pro","ext_agent_host_id":reg["host_id"],
+        "ext_agent_host_id":reg["host_id"],
         "response_type":"code","redirect_uri":redirect,"scope":SCOPES,
         "resource":RESOURCE,"state":state,"nonce":nonce,
-        "code_challenge_method":"S256","code_challenge":b64(hashlib.sha256(verifier.encode("ascii")).digest())})
+        "code_challenge_method":"S256","code_challenge":b64(hashlib.sha256(verifier.encode("ascii")).digest())}
+    if not reg["client_id"]:params["agent_name_hint"]="VectorStudio Pro"
+    return "https://"+AUTH+"/api/accounts/authorize?"+urlencode(params)
 
 def callback_values(query,state,registered):
     fields=parse_qs(query,keep_blank_values=True,max_num_fields=20)
