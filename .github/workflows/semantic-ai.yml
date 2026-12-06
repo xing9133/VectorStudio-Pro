@@ -1,0 +1,31 @@
+name: Open-category AI semantic proposal acceptance
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/semantic-ai.yml"
+      - "vectorstudio/semantic_ai.py"
+      - "vectorstudio/semantic_regions.py"
+      - "vectorstudio/codex_skill.py"
+      - "vectorstudio/ai_draw_dialog.py"
+      - "tests/test_semantic_ai.py"
+permissions:
+  contents: read
+jobs:
+  semantic:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install .
+      - run: python -m compileall -q vectorstudio
+      - run: python -m unittest discover -s tests -p test_codex_skill.py -v
+      - run: python -m unittest discover -s tests -p test_semantic_regions.py -v
+      - run: python -m unittest discover -s tests -p test_semantic_ai.py -v
