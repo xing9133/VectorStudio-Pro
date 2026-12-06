@@ -17,6 +17,8 @@ def render(spec,folder,library=None,*,asset_first=True,download=False):
         scene,retrieval=plan(spec["scene"],library,download=download)
         spec={**spec,"scene":scene}
     doc,report=build(spec,library)
+    from .composition_quality import audit
+    report["quality"]=audit(spec,doc,report)
     if retrieval is not None:report["asset_retrieval"]=retrieval
     folder.mkdir(parents=True,exist_ok=False)
     path=folder/"drawing.svg";doc.export(path)
@@ -38,6 +40,6 @@ def main(argv=None):
         return 0
     with a.spec.open("rb") as f:spec=loads(f.read(256*1024+1))
     report=render(spec,a.output,Library(a.library) if a.library else None,asset_first=not a.native_only,download=a.catalog_download)
-    print(json.dumps({"regions":len(report["regions"]),"nodes":len(report["nodes"]),"edges":len(report["edges"]),"routed":sum(e["routed"] for e in report["edges"]),"warnings":report["warnings"],"pixel_exact_reopen":report["pixel_exact_reopen"]}))
+    print(json.dumps({"regions":len(report["regions"]),"nodes":len(report["nodes"]),"edges":len(report["edges"]),"routed":sum(e["routed"] for e in report["edges"]),"warnings":report["warnings"],"quality":report["quality"]["counts"],"pixel_exact_reopen":report["pixel_exact_reopen"]}))
     return 0
 if __name__=="__main__":raise SystemExit(main())
