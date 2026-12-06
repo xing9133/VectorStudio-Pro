@@ -76,12 +76,8 @@ def mechanism():
     f.node("reg","Regulator","nuc",[.08,.05,.84,.24])
     f.node("dna","DNA","nuc",[.10,.36,.80,.27],"dna")
     f.node("transcript","Transcript","nuc",[.08,.72,.84,.22])
-    f.node("test","Assay","cyto",[.63,.66,.30,.25],"microscope")
-    f.node("endpoint","Endpoint","main",[.72,.89,.21,.06]) # move below in next line to avoid parent overlap
-    # Fifteenth node belongs to the same compartment, separate bottom slot.
-    f.places[-1]["region"]="cyto";f.places[-1]["box"]=[.62,.91,.33,.07]
-    # Need adequate height for an editable slot, use a compact slot above bottom.
-    f.places[-1]["box"]=[.61,.88,.35,.11];f.places[-2]["box"]=[.65,.62,.25,.23]
+    f.node("test","Readout target","cyto",[.63,.66,.30,.25])
+    f.node("endpoint","Outcome to test","cyto",[.61,.88,.35,.11]);f.places[-2]["box"]=[.65,.62,.25,.23]
     for a,b in [("sensor","sig"),("sig","relay"),("relay","reg"),("reg","dna"),("dna","transcript"),("sig","mito"),("relay","lyso"),("mito","response"),("lyso","response"),("response","test"),("test","endpoint")]:f.chain(a,b,evidence="hypothesis")
     return f
 
