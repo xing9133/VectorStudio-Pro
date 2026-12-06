@@ -1,5 +1,6 @@
 import io,sqlite3,tempfile,unittest
 from pathlib import Path
+from contextlib import closing
 from unittest.mock import patch
 from PIL import Image
 from vectorstudio.asset_library import Library
@@ -18,7 +19,7 @@ class BilingualAssetTests(unittest.TestCase):
             self.assertEqual(lib.search("小胶质细胞 线粒体")[0]["id"],key)
             self.assertEqual(lib.search("巨噬细胞"),[])
             path=lib.root/"catalogs"/"biocartoon.sqlite";path.parent.mkdir()
-            with sqlite3.connect(path) as c:
+            with closing(sqlite3.connect(path)) as c, c:
                 c.execute("CREATE TABLE assets ("+",".join(k+" TEXT" for k in FIELDS)+")")
                 row=("a","bioart","NIH","Microglia mitochondrion","Cell","organelle","PD","NIH","Artist","https://example.invalid/a","bioart/a.svg","bioart/a.png")
                 c.execute("INSERT INTO assets VALUES ("+",".join("?" for _ in FIELDS)+")",row)
