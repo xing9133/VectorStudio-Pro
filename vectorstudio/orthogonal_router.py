@@ -27,6 +27,12 @@ def route(source,target,boxes,canvas,*,gap=8,source_sides=("left","right","top",
     obs=[expand(b,gap) for b in boxes.values()]
     starts=ports(expand(boxes[source],gap),source_sides)
     ends=ports(expand(boxes[target],gap),target_sides)
+    # Reserve a straight approach from each padded port to its actual boundary.
+    # Discard ports whose approach hits another object.
+    start_map=dict(zip(starts,ports(boxes[source],source_sides)))
+    end_map=dict(zip(ends,ports(boxes[target],target_sides)))
+    starts=[p for p in starts if clear(p,start_map[p],[expand(b,1) for k,b in boxes.items() if k!=source])]
+    ends=[p for p in ends if clear(p,end_map[p],[expand(b,1) for k,b in boxes.items() if k!=target])]
     # Visibility grid from obstacle boundaries, endpoints and canvas margins.
     xs={lim[0],lim[2]};ys={lim[1],lim[3]}
     for x,y,X,Y in obs:xs.update((x,X));ys.update((y,Y))
@@ -62,9 +68,25 @@ def route(source,target,boxes,canvas,*,gap=8,source_sides=("left","right","top",
         path.append(cur[0])
         if cur not in prev:break
         cur=prev[cur]
-    path.reverse();out=[]
+    path.reverse()
+    path=[start_map[path[0]],*path,end_map[path[-1]]]
+    out=[]
     for p in path:
+        if out and math.dist(out[-1],p)<1e-6:continue
         if len(out)>=2 and ((out[-2][0]==out[-1][0]==p[0]) or (out[-2][1]==out[-1][1]==p[1])):out[-1]=p
         else:out.append(p)
     if len(out)<2:raise ValueError("Degenerate route")
     return out
+
+def adaptive_route(source,target,boxes,canvas,*,source_sides=("left","right","top","bottom"),target_sides=("left","right","top","bottom")):
+    """Prefer generous clearance; try smaller clearance in crowded scenes.
+    Always test actual footprints. Report the clearance used.
+    """
+    for gap in (8,5,3,1):
+        try:
+            points=route(source,target,boxes,canvas,gap=gap,source_sides=source_sides,target_sides=target_sides)
+            if math.dist(*points[-2:])<4:continue
+            if any(not clear(a,b,[box for k,box in boxes.items() if k not in (source,target)]) for a,b in zip(points,points[1:])):continue
+            return points,gap
+        except ValueError:continue
+    raise ValueError("No obstacle-free route with adequate arrowhead clearance")
