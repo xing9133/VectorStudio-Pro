@@ -56,7 +56,8 @@ class AIDrawDialog:
         semantic_bar=ttk.Frame(p);semantic_bar.pack(fill="x",pady=3)
         for label,fn in (("AI 通用对象识别",self.semantic_propose),("审阅后生成对象组",self.semantic_apply)):
             button=ttk.Button(semantic_bar,text=label,command=fn);button.pack(side="left",padx=3);self.controls.append(button)
-        ttk.Label(semantic_bar,text="开放类别轮廓提案 · 不自动认定完整分割").pack(side="left",padx=6)
+        for label,fn in (("SAM 精细轮廓",self.semantic_refine_masks),("审阅掩膜并分组",self.semantic_apply_masks)):
+            button=ttk.Button(semantic_bar,text=label,command=fn);button.pack(side="left",padx=3);self.controls.append(button)
         image_bar=ttk.Frame(p);image_bar.pack(fill="x",pady=3)
         from .image_svg import MODELS
         self.image_model=tk.StringVar(w,MODELS[0])
@@ -324,6 +325,94 @@ class AIDrawDialog:
                 self.status.set("分组候选已保存；请逐个移动核对残留。")
             self.start(job,done)
         except Exception as exc:messagebox.showerror("分组未完成",str(exc)[:400],parent=self.window)
+    def semantic_refine_masks(self):
+        from tkinter import simpledialog
+        from .semantic_masks import CONFIGS,load_predictor,refine,save_masks
+        from .semantic_ai import review_manifest
+        from .local_svg_patch import parse
+        from .fusion import sha
+        try:
+            inputs=self.semantic_inputs()
+            if not inputs:return
+            path=filedialog.askopenfilename(parent=self.window,title="选择已核对的 AI proposal.json",filetypes=[("JSON","*.json")])
+            if not path:return
+            with open(path,"rb") as f:manifest=parse(f.read(65537))
+            _,_,preview=review_manifest(*inputs,manifest)
+            if not manifest["regions"]:raise ValueError("没有可分割对象")
+            if not self.semantic_mask_review([("AI 初始定位",preview)],"确认初始位置"):return
+            checkpoint=filedialog.askopenfilename(parent=self.window,title="选择已安装的可信官方 SAM 2.1 权重",filetypes=[("SAM checkpoint","*.pt *.pth")])
+            if not checkpoint:return
+            size=simpledialog.askstring("SAM 2.1 模型配置","t / s / b+ / l；需和权重匹配",initialvalue="t",parent=self.window)
+            if size is None:return
+            choices=dict(zip(("t","s","b+","l"),CONFIGS))
+            if size not in choices:raise ValueError("未知模型配置")
+            device=simpledialog.askstring("运行设备","cpu 或 cuda（已安装兼容运行库）",initialvalue="cpu",parent=self.window)
+            if device is None:return
+            if device not in ("cpu","cuda"):raise ValueError("未知设备")
+            output=self.semantic_folder("semantic-masks")
+            if output is None:return
+            if not messagebox.askyesno("本地分割","只在本地运行已安装的 SAM 2.1；不会自动下载权重或调用付费模型。仅加载可信官方权重。继续？",parent=self.window):return
+            def job():
+                digest=sha(checkpoint)
+                model=load_predictor(checkpoint,choices[size],device)
+                binding,entries,im=refine(*inputs,manifest,model,confirmed=True)
+                if sha(checkpoint)!=digest:raise ValueError("模型文件已变化")
+                return save_masks(output,binding,entries,im,provenance={"provider":"local_sam2","config":choices[size],"checkpoint_sha256":digest,"device":device})
+            def done(result):
+                self.show_retrieval(result)
+                self.status.set("本地掩膜候选已保存至 "+str(output)+"；请审阅后再分组。")
+            self.start(job,done)
+        except Exception as exc:messagebox.showerror("分割未完成",str(exc)[:400],parent=self.window)
+    def semantic_mask_review(self,rows,title):
+        from PIL import ImageTk
+        if not rows:return False
+        w=tk.Toplevel(self.window);w.title(title);w.transient(self.window)
+        checked=set();approved=tk.BooleanVar(self.window,False);idx=tk.IntVar(w,0)
+        caption=tk.StringVar(w);image=ttk.Label(w);image.pack()
+        ttk.Label(w,textvariable=caption,wraplength=900).pack(pady=3)
+        bar=ttk.Frame(w);bar.pack(fill="x")
+        def confirm():
+            if len(checked)!=len(rows):return
+            approved.set(True);w.destroy()
+        button=ttk.Button(w,text="确认所有当前轮廓",command=confirm,state="disabled");button.pack(pady=4)
+        def show():
+            i=idx.get();label,im=rows[i];im=im.copy();im.thumbnail((950,590))
+            photo=ImageTk.PhotoImage(im,master=w);image.configure(image=photo);image.image=photo
+            caption.set(f"{i+1}/{len(rows)} · {label} · 已审阅 {len(checked)}/{len(rows)}")
+            button.configure(state="normal" if len(checked)==len(rows) else "disabled")
+        def step(offset):
+            idx.set((idx.get()+offset)%len(rows));show()
+        def mark():
+            checked.add(idx.get());show()
+        ttk.Button(bar,text="上一个",command=lambda:step(-1)).pack(side="left",padx=4)
+        ttk.Button(bar,text="当前轮廓已核对",command=mark).pack(side="left",padx=4)
+        ttk.Button(bar,text="下一个",command=lambda:step(1)).pack(side="left",padx=4)
+        ttk.Button(bar,text="取消",command=w.destroy).pack(side="right",padx=4)
+        show();w.grab_set();self.window.wait_window(w)
+        return approved.get()
+    def semantic_apply_masks(self):
+        from .semantic_masks import review_masks,apply_masks
+        from .svg_document import SVGDocument
+        from .fusion import sha
+        try:
+            inputs=self.semantic_inputs()
+            if not inputs:return
+            path=filedialog.askopenfilename(parent=self.window,title="选择 masks.json",filetypes=[("JSON","*.json")])
+            if not path:return
+            digest=sha(path);rows=review_masks(*inputs,path)
+            if sha(path)!=digest:raise ValueError("掩膜清单已变化")
+            if not self.semantic_mask_review(rows,"逐一审阅真实像素掩膜"):return
+            output=self.semantic_folder("semantic-mask-grouped")
+            if output is None:return
+            def job():
+                if sha(path)!=digest:raise ValueError("审阅后掩膜清单已变化")
+                report=apply_masks(*inputs,path,output,confirmed=True)
+                return SVGDocument(output/"grouped.svg"),report
+            def done(result):
+                doc,report=result;self.show_retrieval(report);self.on_open(doc)
+                self.status.set("已保存对象候选及移除/未覆盖诊断图；完整提取需进一步核对。")
+            self.start(job,done)
+        except Exception as exc:messagebox.showerror("掩膜分组未完成",str(exc)[:400],parent=self.window)
     def local_svg_edit(self):
         from .local_edit_dialog import LocalEditDialog
         from .svg_document import SVGDocument
