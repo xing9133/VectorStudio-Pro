@@ -105,10 +105,20 @@ def apply_ocr_formats(path,rows):
     for row in rows:
         fmt=validate_format(row.get("vs_text_style",{}));key=row["id"];score=confidence(row)
         if key not in doc.nodes or tag(doc.nodes[key])!="text":raise ValueError("Missing restored label")
-        if fmt:doc.style(key,**fmt)
-        if score is not None:updates.append((key,f"{score:.4f}"))
-    if updates:
-        def action():
-            for key,value in updates:doc.nodes[key].set("data-vs-ocr-confidence",value)
-        doc.change(action)
+        node=doc.nodes[key]
+        if fmt:
+            doc.require_editable(key)
+            if len(node):raise ValueError("Explicit typography requires plain native text")
+        updates.append((node,fmt,score))
+    def action():
+        for node,fmt,score in updates:
+            styles=inline(node)
+            for k,v in fmt.items():
+                name=FIELDS[k];value=str(v)
+                node.set(name,value)
+                if name in styles:styles[name]=value
+            if fmt and "style" in node.attrib:
+                node.set("style",";".join(k+":"+v for k,v in styles.items()))
+            if score is not None:node.set("data-vs-ocr-confidence",f"{score:.4f}")
+    if updates:doc.change(action)
     Path(path).write_bytes(xml(doc.root))
