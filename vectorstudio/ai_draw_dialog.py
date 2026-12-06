@@ -49,7 +49,7 @@ class AIDrawDialog:
         button=ttk.Button(subscription_bar,text="生成素材仓库",command=self.open_vault);button.pack(side="left",padx=3);self.controls.append(button)
         review_bar=ttk.Frame(p);review_bar.pack(fill="x",pady=3)
         button=ttk.Button(review_bar,text="复杂场景工作台",command=self.complex_workbench);button.pack(side="left",padx=3);self.controls.append(button)
-        button=ttk.Button(review_bar,text="Codex 自由绘图 / 精修",command=self.codex_drawing);button.pack(side="left",padx=3);self.controls.append(button)
+        button=ttk.Button(review_bar,text="Codex / DeepSeek 绘图",command=self.codex_drawing);button.pack(side="left",padx=3);self.controls.append(button)
         for label,fn in (("ChatGPT 素材视觉筛选",self.visual_asset_review),("恢复待生成批次",self.resume_manual_batch)):
             button=ttk.Button(review_bar,text=label,command=fn);button.pack(side="left",padx=3);self.controls.append(button)
         image_bar=ttk.Frame(p);image_bar.pack(fill="x",pady=3)
@@ -57,7 +57,7 @@ class AIDrawDialog:
         self.image_model=tk.StringVar(w,MODELS[0])
         ttk.Label(image_bar,text="精细图像模型").pack(side="left")
         chooser=ttk.Combobox(image_bar,textvariable=self.image_model,values=MODELS,state="readonly",width=28);chooser.pack(side="left");self.controls.append(chooser)
-        for label,fn in (("直接生成 SVG",lambda:self.image_svg("figure")),("生成单个矢量素材",lambda:self.image_svg("asset")),("导入图像模型 SVG",self.import_image_svg)):
+        for label,fn in (("直接生成 SVG",lambda:self.image_svg("figure")),("生成单个矢量素材",lambda:self.image_svg("asset")),("导入图像模型 SVG",self.import_image_svg),("TT 2.6 SVG 缓存",self.import_tt_svg)):
             button=ttk.Button(image_bar,text=label,command=fn);button.pack(side="left",padx=3);self.controls.append(button)
         ttk.Label(p,text="待审阅场景（可手工修改 JSON；科研关系与素材授权须自行核对）").pack(anchor="w",pady=4)
         self.scene=tk.Text(p,height=15,wrap="none");self.scene.pack(fill="both",expand=True)
@@ -105,6 +105,18 @@ class AIDrawDialog:
             model=self.image_model.get()
             self.start(lambda:generate(brief,model=model,purpose=purpose,consent=True),self.image_result)
         except Exception as exc:messagebox.showerror("未生成",str(exc),parent=self.window)
+    def import_tt_svg(self):
+        from .tt_svg_import import import_svg
+        path=filedialog.askopenfilename(parent=self.window,filetypes=[("Downloaded TT Image 2.6 SVG","*.svg")])
+        if not path:return
+        def job():return import_svg(path,Library(),purpose="figure")
+        def done(result):
+            doc,report=result
+            self.show_retrieval(report)
+            self.on_open(doc)
+            self.status.set("原始 SVG 已缓存；独立素材请在生成素材仓库登记并审核。")
+        try:self.start(job,done)
+        except Exception as exc:messagebox.showerror("未导入",str(exc)[:400],parent=self.window)
     def import_image_svg(self):
         from .image_svg import accept_svg,MAX_ASSET
         path=filedialog.askopenfilename(parent=self.window,filetypes=[("SVG vector artwork","*.svg")])
@@ -190,19 +202,30 @@ class AIDrawDialog:
                     draft=filedialog.askopenfilename(parent=self.window,filetypes=[("SVG","*.svg")])
                     if not draft:return
                 else:trace_first=True
-            binary=simpledialog.askstring("Codex CLI","已登录的本地 Codex 原生可执行文件路径；留空自动寻找 PATH",parent=self.window)
-            if binary is None:return
+            provider=simpledialog.askstring("矢量绘图引擎","codex（默认，使用已登录账户）或 deepseek（独立按量计费 API）",initialvalue="codex",parent=self.window)
+            if provider is None:return
+            binary=None;model="deepseek-flash"
+            if provider=="codex":
+                binary=simpledialog.askstring("Codex CLI","已登录的本地 Codex 原生可执行文件路径；留空自动寻找 PATH",parent=self.window)
+                if binary is None:return
+            elif provider=="deepseek":
+                model=simpledialog.askstring("DeepSeek 模型","deepseek-flash（支持参考图）或 deepseek-v4-pro（文本）",initialvalue="deepseek-flash",parent=self.window)
+                if model is None:return
+                if model not in ("deepseek-flash","deepseek-v4-pro") or (reference and model!="deepseek-flash"):raise ValueError("模型不支持当前任务")
+            else:raise ValueError("未知绘图引擎")
             parent=filedialog.askdirectory(parent=self.window,title="选择成图保存位置")
             if not parent:return
             name=simpledialog.askstring("输出目录","新目录名称（不可覆盖旧项目）",initialvalue="codex-figure",parent=self.window)
             if not name:return
             if Path(name).name!=name or name in (".",".."):raise ValueError("请输入单一目录名")
             output=Path(parent)/name
-            if not messagebox.askyesno("Codex 授权","允许已登录 Codex 读取本次科研场景、选定素材及参考图/草稿，可能消耗账户额度。不会自动切换付费接口。请确认资料可发送。",parent=self.window):return
+            message="允许已登录 Codex 读取本次科研场景、选定素材及参考图/草稿，可能消耗账户额度。不会自动切换付费接口。"
+            if provider=="deepseek":message="向 DeepSeek 官方 API 发送本次科研场景、选定 SVG 和参考图，按 token 计费（输出上限 16384 token）；不自动重试。使用本地 DEEPSEEK_API_KEY 环境变量。"
+            if not messagebox.askyesno("绘图授权",message+" 请确认资料可发送。",parent=self.window):return
             def job():
-                return execute(scene,output,library=Library(),binary=binary or None,mode=mode,brief=brief,reference=reference,draft=draft,trace_first=trace_first,consent=True)
+                return execute(scene,output,library=Library(),binary=binary or None,mode=mode,brief=brief,reference=reference,draft=draft,trace_first=trace_first,provider=provider,model=model,consent=True)
             def done(report):
-                self.status.set("Codex 候选已保存；请检查科研关系、原图相似度及图层。")
+                self.status.set("AI 矢量候选已保存；请检查科研关系、原图相似度及图层。")
                 self.show_retrieval(report)
                 self.on_open(SVGDocument(output/"drawing.svg"))
             self.start(job,done)
