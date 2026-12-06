@@ -37,7 +37,7 @@ class LocalEditDialog:
         self.instructions=tk.Text(frame,height=3,wrap="word");self.instructions.pack(fill="x")
         bar=ttk.Frame(frame);bar.pack(fill="x",pady=4)
         self.buttons=[]
-        for title,fn in (("本地文字替换",self.local_text),("ChatGPT 视觉提案",self.remote),("语义组合",self.group),("原图局部重建",self.repair),("查看原图",lambda:self.show(self.doc.preview())),("查看候选",self.show_candidate),("确认应用",self.accept),("另存 SVG",self.save)):
+        for title,fn in (("本地文字替换",self.local_text),("ChatGPT 视觉提案",self.remote),("语义组合",self.group),("原图局部重建",self.repair),("查看原图",lambda:self.show(self.doc.preview())),("查看候选",self.show_candidate),("确认应用",self.accept),("保存对比版本",self.bundle),("另存 SVG",self.save)):
             b=ttk.Button(bar,text=title,command=fn);b.pack(side="left",padx=3);self.buttons.append(b)
         self.status=tk.StringVar(w,"原始文件不会覆盖。未选区域像素必须保持完全一致。")
         ttk.Label(frame,textvariable=self.status,wraplength=1000).pack(anchor="w")
@@ -126,6 +126,18 @@ class LocalEditDialog:
                 node=self.doc.nodes[key];label=(" "+"".join(node.itertext())[:36]) if tag(node)=="text" else ""
                 self.objects.insert("end",key+" · "+tag(node)+label)
             self.status.set("已应用，可在原生编辑器撤销。若改了科学标签，原场景 JSON 需要另行同步。")
+        except Exception as e:self.error(e)
+    def bundle(self):
+        try:
+            from .reference_repair import save_bundle
+            if not self.proposal:raise ValueError("先生成候选")
+            parent=filedialog.askdirectory(parent=self.w,title="选择版本保存位置")
+            if not parent:return
+            name=simpledialog.askstring("版本目录","新目录名称（不可覆盖）",initialvalue="local-repair",parent=self.w)
+            if not name:return
+            if Path(name).name!=name or name in (".",".."):raise ValueError("输入单一目录名")
+            save_bundle(self.doc,self.proposal,Path(parent)/name)
+            self.status.set("原版及候选 SVG、预览和诊断报告均已保存。")
         except Exception as e:self.error(e)
     def save(self):
         try:
