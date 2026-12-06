@@ -16,6 +16,16 @@ from .complex_draw import render
 QUERIES=("mouse","brain","microglia","astrocyte","neuron","mitochondrion","lysosome","cell nucleus","dna","antibody","syringe","microscope","pipette","culture dish","test tube","centrifuge")
 # Prefer a consistent source when available; preserve the original credit.
 SOURCE_ORDER={"bioicons":0,"bioart":1,"reactome":2,"togotv":3}
+def diversified(matches,limit=24):
+    """Try different sources before spending all attempts on one SVG dialect."""
+    by={}
+    for row in matches:by.setdefault(row["source"],[]).append(row)
+    sources=sorted(by,key=lambda s:(SOURCE_ORDER.get(s,9),s))
+    out=[]
+    while len(out)<limit and any(by.values()):
+        for source in sources:
+            if by[source] and len(out)<limit:out.append(by[source].pop(0))
+    return out
 def acquire(lib):
     summary=refresh(lib,consent=True);path=lib.root/"catalogs"/"biocartoon.sqlite"
     imported={};records=[]
@@ -23,7 +33,7 @@ def acquire(lib):
         rows=search(path,q,limit=200,svg_only=True)
         matches=sorted((r for r in rows if exact(r["title"],q)),key=lambda r:(SOURCE_ORDER.get(r["source"],9),r["id"]))
         row={"query":q,"candidates":len(rows),"exact":len(matches),"attempts":[]}
-        for item in matches[:6]:
+        for item in diversified(matches):
             try:
                 key,_=import_asset(path,lib,item["id"],consent=True);lib.get(key)
                 imported[q]=key
@@ -165,5 +175,5 @@ def run(folder,library):
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("--library",type=Path,required=True);p.add_argument("--output",type=Path,required=True)
     a=p.parse_args();r=run(a.output,Library(a.library))
-    if not any(x["status"]=="rendered" for x in r["figures"]):raise SystemExit("No actual figure rendered; inspect benchmark report")
+    if not all(x["status"]=="rendered" and x.get("complete_relations") and x.get("pixel_exact_reopen") for x in r["figures"]):raise SystemExit("Incomplete figure benchmark; inspect artifact diagnostics (not publication acceptance)")
 if __name__=="__main__":main()
