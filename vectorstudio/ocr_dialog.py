@@ -12,6 +12,7 @@ from tkinter import filedialog, simpledialog, messagebox, ttk
 from PIL import Image, ImageTk
 
 from . import ocr
+from .text_table import ocr_values,confidence
 
 
 class OCRDialog:
@@ -107,14 +108,13 @@ class OCRDialog:
         ttk.Label(right,text="选中一行，核对文字。未确认的标签不回填。",wraplength=320).pack(anchor="w")
         listing=ttk.Frame(right)
         listing.pack(fill="both",expand=True)
-        self.tree = ttk.Treeview(listing,columns=("label","accept"),show="headings",height=7)
-        self.tree.heading("label",text="识别结果 / 校对文字")
-        self.tree.heading("accept",text="回填")
-        self.tree.column("label",width=180)
-        self.tree.column("accept",width=60,stretch=False)
-        scroll = ttk.Scrollbar(listing,command=self.tree.yview)
-        self.tree.configure(yscrollcommand=scroll.set)
-        scroll.pack(side="right",fill="y")
+        self.tree = ttk.Treeview(listing,columns=("label","accept","font","size","color","confidence"),show="headings",height=7)
+        for k,label,width in (("label","识别 / 校对文字",160),("accept","回填",45),("font","字体",80),("size","字号",55),("color","颜色",75),("confidence","置信度",70)):
+            self.tree.heading(k,text=label);self.tree.column(k,width=width,minwidth=40,stretch=False)
+        scroll=ttk.Scrollbar(listing,command=self.tree.yview)
+        horizontal=ttk.Scrollbar(listing,orient="horizontal",command=self.tree.xview)
+        self.tree.configure(yscrollcommand=scroll.set,xscrollcommand=horizontal.set)
+        scroll.pack(side="right",fill="y");horizontal.pack(side="bottom",fill="x")
         self.tree.pack(side="left",fill="both",expand=True)
         self.tree.bind("<<TreeviewSelect>>", self.selection)
         self.edit = tk.StringVar(root)
@@ -139,6 +139,16 @@ class OCRDialog:
         self.update_button.pack(anchor="w",pady=3)
         self.next_button=ttk.Button(right,text="应用此条并切换下一条",command=self.update_next)
         self.next_button.pack(anchor="w",pady=2)
+        formats=ttk.Frame(right);formats.pack(fill="x",pady=3)
+        self.format_button=ttk.Button(formats,text="此条格式…",command=lambda:self.change_format(False))
+        self.format_button.pack(side="left")
+        self.bulk_format_button=ttk.Button(formats,text="已批准文字统一格式…",command=lambda:self.change_format(True))
+        self.bulk_format_button.pack(side="left",padx=4)
+        self.low_button=ttk.Button(formats,text="下一低置信度",command=self.next_low)
+        self.low_button.pack(side="left")
+        self.color_swatch=tk.Label(right,text="颜色：自动",anchor="w");self.color_swatch.pack(fill="x")
+        ttk.Label(right,text="未指定字体及颜色为自动；约字号来自文字框高度，非原字体测量。",wraplength=360).pack(anchor="w")
+        self.tree.bind("<Double-1>",lambda _event:self.entry.focus_set())
         self.entry.bind("<Return>",lambda _event:self.update_row())
         ttk.Label(root,textvariable=self.status,wraplength=900,padding=(12,6)).grid(row=3,column=0,sticky="w")
         self.refresh()
@@ -165,7 +175,9 @@ class OCRDialog:
         self.pptx_button.configure(state="normal" if self.result and not busy else "disabled")
         self.editor_button.configure(state="normal" if self.result and not busy else "disabled")
         self.quality_button.configure(state="normal" if self.result and not busy else "disabled")
-        for w in (self.entry,self.tick,self.update_button,self.next_button):
+        self.bulk_format_button.configure(state="normal" if ready and not busy else "disabled")
+        self.low_button.configure(state="normal" if self.review is not None and not busy else "disabled")
+        for w in (self.entry,self.tick,self.update_button,self.next_button,self.format_button):
             w.configure(state="normal" if selected and not busy else "disabled")
 
     def runtime_options(self):
@@ -424,7 +436,7 @@ class OCRDialog:
     def show_review(self, document):
         self.review=document
         for i,row in enumerate(document["text_elements"]):
-            self.tree.insert("", "end", iid=str(i), values=(row["content"],"是" if row["approved"] else "否"))
+            self.tree.insert("", "end", iid=str(i), values=ocr_values(row))
         ids=self.tree.get_children()
         if ids:
             self.tree.selection_set(ids[0])
@@ -448,10 +460,52 @@ class OCRDialog:
             text, approved = self.drafts.get(key, (row["content"],row["approved"])) if row else ("",False)
             self.edit.set(text)
             self.approved.set(approved)
+        self.update_swatch(row)
         self.alternative_text.set("其他识别结果（仅供核对）："+ " / ".join(row.get("alternatives",[])) if row and row.get("alternatives") else "")
         if not self.view.get().startswith("detail"):self.view.set("source")
         self.draw()
         self.refresh()
+
+    def update_swatch(self,row):
+        color=(row or {}).get("vs_text_style",{}).get("fill")
+        if color:
+            rgb=[int(color[i:i+2],16) for i in (1,3,5)]
+            self.color_swatch.configure(bg=color,fg="#000000" if sum(a*b for a,b in zip(rgb,(299,587,114)))>140000 else "#ffffff",text=color)
+        else:self.color_swatch.configure(bg=self.window.cget("background"),fg="#444444",text="颜色：自动（回填时确定）")
+
+    def next_low(self):
+        if self.future is not None or self.review is None:return
+        keys=list(self.tree.get_children())
+        if not keys:return
+        current=self.tree.selection()
+        start=keys.index(current[0])+1 if current and current[0] in keys else 0
+        for key in keys[start:]+keys[:start]:
+            score=confidence(self.review["text_elements"][int(key)])
+            if score is not None and score<95:
+                self.tree.selection_set(key);self.tree.see(key);self.selection();return
+        self.status.set("没有已知置信度低于95%的候选；未知或人工录入仍需核对。")
+
+    def change_format(self,bulk):
+        if self.future is not None or self.review is None:return
+        from .text_table_ui import format_dialog
+        key,row=self.current()
+        if bulk:
+            keys=[str(i) for i,r in enumerate(self.review["text_elements"]) if r["approved"]]
+            if not keys:return
+            initial={}
+        else:
+            if row is None:return
+            keys=[key];initial=row.get("vs_text_style",{})
+        value=format_dialog(self.window,initial,title=f"文字格式 · {len(keys)} 项")
+        if value is None:return
+        for k in keys:
+            r=self.review["text_elements"][int(k)]
+            # Single label: empty fields revert to automatic; bulk: merge
+            # only explicitly chosen properties, retaining other attributes.
+            r["vs_text_style"]={**r.get("vs_text_style",{}),**value} if bulk else value
+            self.tree.item(k,values=ocr_values(r))
+        self.update_swatch(self.current()[1]);self.invalidate();self.refresh()
+        self.status.set("已记录用户格式；重新预览回填才会生成实际 SVG。")
 
     def capture_draft(self):
         key=self.selected_key
@@ -477,7 +531,7 @@ class OCRDialog:
         changed=row["content"]!=content or row["approved"]!=self.approved.get()
         row.update(content=content,approved=self.approved.get())
         self.drafts.pop(key,None)
-        self.tree.item(key,values=(content,"是" if row["approved"] else "否"))
+        self.tree.item(key,values=ocr_values(row))
         if changed:
             self.invalidate()
         self.status.set("已更新此条校对。预览或保存前请核对箭头与标签位置。")
@@ -507,7 +561,7 @@ class OCRDialog:
             self.status.set(f"无法添加：{exc}")
             return
         index = str(len(self.review["text_elements"])-1)
-        self.tree.insert("", "end", iid=index, values=(row["content"],"否"))
+        self.tree.insert("", "end", iid=index, values=ocr_values(row))
         self.tree.selection_set(index)
         self.selection()
         self.invalidate()
