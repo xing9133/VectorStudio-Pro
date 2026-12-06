@@ -248,3 +248,7 @@ Implemented local OAuth authorization with PKCE/state/nonce, stable host and iss
 ## V2.9c optional protected Windows credential renewal
 
 Source implementation of DPAPI vault, opt-in resume, issued-client refresh rotation and cross-process lock; synthetic credential tests. No login or refresh called in development. Latest prior CI failed before steps/logs available, cause unconfirmed. Full account switching, revocation UI, real DPAPI tests and packaged SIWC still open.
+
+## V2.9d reviewed candidate fusion
+
+Added conservative source-identity/overlap-based AI candidate merge for all three review paths, with existing geometry/approval preservation and unapproved new labels. Added three focused regression tests. Previous CI 47587202098 failed before executable steps, no verified cause. No commercial inference or private source upload. Latest full CI pending/unavailable.

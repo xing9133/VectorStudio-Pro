@@ -117,7 +117,7 @@ def _approved(doc, identity):
                 any(type(x) not in (int,float) or not math.isfinite(x) for pair in box for x in pair)):
             raise ValueError("invalid OCR polygon")
         seen.add(key)
-        curated = {k:v for k,v in row.items() if k not in {"approved","refit","manual","alternatives"}}
+        curated = {k:v for k,v in row.items() if k not in {"approved","refit","manual","alternatives","suggestion_sources"}}
         # Manual boxes lack stored text geometry; the upstream OCR tool fits
         # the baseline/font from the actual original ink, never invented pixels.
         if row.get("manual") is True:

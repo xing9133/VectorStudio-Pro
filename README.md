@@ -317,3 +317,7 @@ Install the optional `.[siwc]` extra in the source Python environment. The OCR d
 ### V2.9c Windows optional persistent sign-in (experimental)
 
 Windows opt-in DPAPI encrypted credential record and exclusive refresh lock; uses saved issued client ID, preserves grant, rotates access/refresh together. Unknown token/earliest-refresh formats fail closed; no plaintext fallback, no background refresh, no remote API fallback. Sign-in and refresh are still unverified against a real account. Single registration limitation remains. `forget_local` only removes local encrypted credentials; remote revocation and full account picker are not implemented. Actual Windows DPAPI and OAuth flow require independent verification before release.
+
+## V2.9d reviewed multi-provider candidate fusion
+
+AI API, ChatGPT subscription and manual browser suggestions merge into the existing source-bound local OCR review rather than replacing it. Preserve local geometry, manual corrections and explicit prior approvals. New nonoverlapping labels are unapproved and refitted against original ink; conflicting labels become alternatives; ambiguous overlapping detections are skipped and counted. Unapplied drafts block AI recognition. This is label-level fusion, not automated geometry recovery or verified scientific transcription.

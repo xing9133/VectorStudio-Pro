@@ -309,8 +309,27 @@ class OCRDialog:
         self.status.set("正在验证指定模型；只发送合成测试图。")
         self.work_on(lambda:probe(profile,mode,key,consent=True),ready)
 
+    def accept_ai_candidates(self,document,provider):
+        from .review_merge import merge_reviews
+        self.capture_draft()
+        if self.drafts:
+            raise ValueError("请先应用当前校对修改；未覆盖旧清单。")
+        result,stats=merge_reviews(self.review,document,ocr._identity(self.source),provider)
+        self.review=None;self.drafts.clear();self.selected_key=None
+        self.tree.delete(*self.tree.get_children());self.invalidate()
+        self.show_review(result);self.refresh()
+        self.status.set(f"合并 {provider}：匹配 {stats['matched']}，新备选 {stats['alternatives']}，补录 {stats['added']}，"
+                        f"跳过歧义 {stats['ambiguous']}，保留已批准 {stats['approved_preserved']}。新增均需审核。")
+
+    def ai_review_ready(self):
+        self.capture_draft()
+        if self.drafts:
+            self.status.set("请先应用尚未保存的文字校对，再进行 AI 识别。")
+            return False
+        return True
+
     def siwc_assist(self):
-        if self.future is not None:return
+        if self.future is not None or not self.ai_review_ready():return
         from . import siwc
         if not messagebox.askyesno("Continue with ChatGPT（实验）",
                 "此为官方账户授权实验入口，仅个人本机使用。登录使用订阅额度，不读取网页 Cookie，不回退到付费 API。"
@@ -333,17 +352,15 @@ class OCRDialog:
             if i is None:return
             model=shown[i-1][0]
             if not messagebox.askyesno("授权本图识别","向 OpenAI 正式 Responses API 发送当前图像，使用 ChatGPT 计划额度。"
-               "仅限有权限的非敏感示意图。识别成功后替换当前校对列表。是否授权？",parent=self.window):return
+               "仅限有权限的非敏感示意图。识别成功后合并到当前校对清单，不自动批准新增候选。是否授权？",parent=self.window):return
             def ready(document):
-                self.review=None;self.drafts.clear();self.selected_key=None
-                self.tree.delete(*self.tree.get_children());self.invalidate();self.show_review(document)
-                self.status.set("订阅模型候选已返回；全部未批准。请核对。")
+                self.accept_ai_candidates(document,"ChatGPT subscription")
             self.work_on(lambda:siwc.recognize(self.source,self.siwc_session,model,consent=True),ready)
         self.status.set("正在连接官方账户并读取模型列表。")
         self.work_on(connect,connected)
 
     def browser_assist(self):
-        if self.future is not None:return
+        if self.future is not None or not self.ai_review_ready():return
         from .browser_assist import create_task,prompt,import_reply
         import webbrowser
         try:task=create_task(self.source)
@@ -371,16 +388,14 @@ class OCRDialog:
         def apply():
             try:document=import_reply(self.source,task,reply.get("1.0","end-1c"))
             except Exception as exc:notice.set("导入失败："+str(exc));return
-            if self.review is not None and not messagebox.askyesno("替换清单","替换当前校对清单？未保存校对将丢失。",parent=dialog):return
+            try:self.accept_ai_candidates(document,"ChatGPT browser")
+            except Exception as exc:notice.set("合并失败："+str(exc));return
             close()
-            self.review=None;self.drafts.clear();self.selected_key=None
-            self.tree.delete(*self.tree.get_children())
-            self.invalidate();self.show_review(document);self.refresh()
         ttk.Button(pane,text="导入待审核文字",command=apply).pack(pady=6)
         dialog.protocol("WM_DELETE_WINDOW",close);dialog.grab_set()
 
     def detect_ai(self):
-        if self.future is not None:
+        if self.future is not None or not self.ai_review_ready():
             return
         from .ai_vision import suggest
         config=self.ai_config("vision")
@@ -390,7 +405,7 @@ class OCRDialog:
         if not messagebox.askyesno("确认发送图片",
                 "将向 "+base+" 发送当前示意图，可能产生费用。\n"
                 "仅限有权限的非敏感图片；不可上传患者信息或未授权科研图。\n"
-                "成功后将替换当前识别清单。是否明确授权本次发送？",parent=self.window):
+                "成功后将合并至当前识别清单，不自动批准新增候选。是否明确授权本次发送？",parent=self.window):
             return
         key=self.request_key(config)
         if not key:
@@ -402,26 +417,20 @@ class OCRDialog:
                 suggest(source,path,config,key,consent=True)
                 return ocr._json(path)
         def ready(document):
-            self.review=None
-            self.drafts.clear()
-            self.selected_key=None
-            self.tree.delete(*self.tree.get_children())
-            self.invalidate()
-            self.show_review(document)
-            self.status.set("AI 候选已返回（未批准）。必须核对每条文字及范围后才可去字回填。")
+            self.accept_ai_candidates(document,"Compatible API")
         self.status.set("正在发送已授权示意图，等待 AI 文字候选。")
         self.work_on(run,ready)
 
     def show_review(self, document):
         self.review=document
         for i,row in enumerate(document["text_elements"]):
-            self.tree.insert("", "end", iid=str(i), values=(row["content"],"否"))
+            self.tree.insert("", "end", iid=str(i), values=(row["content"],"是" if row["approved"] else "否"))
         ids=self.tree.get_children()
         if ids:
             self.tree.selection_set(ids[0])
             self.selection()
         skipped=len(document.get("skipped_detections",[]))
-        self.status.set(f"候选 {len(ids)} 条，未定位或跳过 {skipped} 条。请留意漏识别的标签；默认全部不回填。")
+        self.status.set(f"候选 {len(ids)} 条，未定位或跳过 {skipped} 条。请留意漏识别的标签；新增候选默认不回填。")
 
     def current(self):
         ids=self.tree.selection()
