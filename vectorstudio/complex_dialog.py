@@ -16,7 +16,7 @@ class ComplexDialog:
         w.protocol("WM_DELETE_WINDOW",self.close)
         p=ttk.Frame(w,padding=10);p.pack(fill="both",expand=True)
         self.controls=[];bar=ttk.Frame(p);bar.pack(fill="x")
-        for name,fn in (("复杂示例",lambda:self.display(example())),("加载 JSON",self.load),("另存 JSON",self.save),("ChatGPT 多区室构图",self.propose),("成图质量诊断",self.diagnose),("ChatGPT 反馈优化",self.optimize),("生成 SVG 并编辑",self.render)):
+        for name,fn in (("复杂示例",lambda:self.display(example())),("加载 JSON",self.load),("另存 JSON",self.save),("ChatGPT 多区室构图",self.propose),("参考图引导",self.reference_propose),("成图质量诊断",self.diagnose),("ChatGPT 反馈优化",self.optimize),("生成 SVG 并编辑",self.render)):
             b=ttk.Button(bar,text=name,command=fn);b.pack(side="left",padx=3);self.controls.append(b)
         self.asset_first=tk.BooleanVar(w,True)
         ttk.Checkbutton(p,text="优先复用本地已验证 SVG（不自动下载或生图）",variable=self.asset_first).pack(anchor="w")
@@ -50,13 +50,18 @@ class ComplexDialog:
             if path:
                 with Path(path).open("x",encoding="utf-8") as f:f.write(dumps(spec))
         except Exception as e:self.error(e)
-    def propose(self):
+    def reference_propose(self):
+        path=filedialog.askopenfilename(parent=self.window,filetypes=[("Reference images","*.png *.jpg *.jpeg *.webp")])
+        if path:self.propose(reference=path)
+    def propose(self,reference=None):
         try:
             if self.session is None or not self.scene_getter:raise ValueError("请在 AI 工作台先登录并准备科研场景")
             scene=self.scene_getter()
-            if not messagebox.askyesno("订阅构图","发送当前科研场景文字及关系至官方推理接口？不上传本地素材或文件。",parent=self.window):return
+            message="发送当前科研场景文字及关系至官方推理接口？不上传本地素材库。"
+            if reference:message="发送所选参考图及当前科研场景至官方推理接口？参考图仅用于视觉构图，不嵌入 SVG。"
+            if not messagebox.askyesno("订阅构图",message,parent=self.window):return
             from .siwc_complex import propose
-            self.start(lambda:propose(scene,self.session,self.model,consent=True),self.display)
+            self.start(lambda:propose(scene,self.session,self.model,consent=True,reference=reference),self.display)
         except Exception as e:self.error(e)
     def show_quality(self,report):
         import json
