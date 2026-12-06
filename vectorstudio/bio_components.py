@@ -3,6 +3,7 @@ import hashlib,json,math,re
 from xml.etree import ElementTree as ET
 from .svg_document import NS,xml,tag
 from . import bio_cell_geometry as cell_geometry
+from . import bio_pro_geometry as pro_geometry
 
 T=lambda name:"{"+NS+"}"+name
 KEY="data-vs-bio-component"
@@ -31,6 +32,8 @@ DEFAULTS.update(cell_geometry.DEFAULTS)
 LABELS.update(cell_geometry.LABELS)
 RANGES.update(cell_geometry.RANGES)
 COUNTS.update(cell_geometry.COUNTS)
+DEFAULTS.update(pro_geometry.DEFAULTS)
+LABELS.update(pro_geometry.LABELS)
 def validate(kind,params):
     if kind not in DEFAULTS or not isinstance(params,dict) or set(params)-set(DEFAULTS[kind]):raise ValueError("Unknown component or parameter")
     data={**DEFAULTS[kind],**params}
@@ -46,10 +49,10 @@ def validate(kind,params):
         elif k=="label":
             if not isinstance(v,str) or not 1<=len(v)<=32 or not re.fullmatch(r"[\w .,+()\-α-ωΑ-Ω]+",v) or not v.strip():raise ValueError("Invalid node label")
         elif not isinstance(v,str) or not re.fullmatch(r"#[0-9a-fA-F]{6}",v):raise ValueError("Invalid color "+k)
-    if kind=="bilayer" and (data["spacing"]<2*data["head_radius"]+1 or data["length"]/data["spacing"]>150 or abs(data["curvature"])>data["length"]/3):
+    if kind in {"bilayer","bilayer_pro"} and (data["spacing"]<2*data["head_radius"]+1 or data["length"]/data["spacing"]>150 or abs(data["curvature"])>data["length"]/3):
         raise ValueError("Incompatible bilayer spacing, head radius or curvature")
     if kind=="channel" and data["pore"]>data["width"]*.65:raise ValueError("Pore too wide")
-    if kind=="mitochondrion" and (data["width"]<50 or data["height"]<40 or data["width"]/data["cristae"]<8):
+    if kind in {"mitochondrion","mitochondrion_pro"} and (data["width"]<50 or data["height"]<40 or data["width"]/data["cristae"]<8):
         raise ValueError("Mitochondrial dimensions too small for cristae count")
     if kind=="nucleus" and min(data["width"],data["height"])<45:
         raise ValueError("Nucleus dimensions too small")
@@ -216,6 +219,8 @@ def native(kind,params):
                 add("line",x1=x if i==0 else x+((i-1)%2)*r*.8,y1=y if i==0 else y-r-(i-1)*r*1.55,x2=X,y2=Y,stroke=p["outline"],stroke_width=1.4)
                 add("ellipse",cx=X,cy=Y,rx=r,ry=r*.76,fill=p["mod_color"],stroke=p["outline"],stroke_width=1.1)
                 label("Ub",X,Y+r*.22,r*.8)
+    elif kind in pro_geometry.DEFAULTS:
+        pro_geometry.build(kind,p,g,add,f,native)
     elif kind in cell_geometry.DEFAULTS:
         cell_geometry.build(kind,p,g,add,f,native)
     return p,g
