@@ -101,6 +101,28 @@ def cached_svg(library,key):
     write_atomic(dest,raw)
     return raw
 
+def preview_png(path,library,asset_id,*,consent=False):
+    """Opt-in catalog preview; never insert a raster as an editable vector."""
+    import io
+    from PIL import Image
+    if not consent:raise ValueError("Explicit preview consent required")
+    with closing(open_catalog(path)) as c:
+        row=c.execute("SELECT png_key FROM assets WHERE id=?",(asset_id,)).fetchone()
+    key=row["png_key"] if row else None
+    if not isinstance(key,str) or len(key)>1000 or "\\" in key or any(p in ("",".","..") for p in key.split("/")) or not key.lower().endswith(".png"):
+        raise ValueError("No supported catalog preview")
+    token=hashlib.sha256(key.encode("utf-8")).hexdigest()
+    dest=library.root/"thumb"/"catalog"/(token+".png")
+    if dest.is_file():
+        with Image.open(dest) as im:
+            if im.width<=256 and im.height<=256:return im.convert("RGBA")
+    raw=fetch("https://"+HOST+"/"+quote(key,safe="/"),8*1024*1024)
+    with Image.open(io.BytesIO(raw)) as im:
+        if im.format!="PNG" or im.width*im.height>16_000_000:raise ValueError("Unsupported or oversized preview")
+        im=im.convert("RGBA");im.thumbnail((256,256))
+        buffer=io.BytesIO();im.save(buffer,format="PNG");write_atomic(dest,buffer.getvalue())
+        return im
+
 def import_asset(path,library,asset_id,*,consent=False):
     if not consent:raise ValueError("Explicit download consent required")
     with closing(open_catalog(path)) as c:
