@@ -240,7 +240,7 @@ class SVGDocument:
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/"blank.svg";path.write_bytes(xml(root));return cls(path)
 
-    def add_asset(self,data,box,*,sources=None):
+    def add_asset(self,data,box,*,sources=None,visible_fit=False):
         from .asset_svg import build_group
         vx,vy,w,h=self.viewbox
         x,y,X,Y=box
@@ -248,7 +248,7 @@ class SVGDocument:
             raise ValueError("Asset placement must be inside canvas")
         if self.root.get("data-vs-locked")=="1" or any(self.root.get(k) is not None for k in ("transform","style","filter","mask","clip-path")):
             raise ValueError("Unsupported or locked canvas root")
-        group=build_group(data,self.root,box)
+        group=build_group(data,self.root,box,visible_fit=visible_fit)
         from .asset_attribution import attach
         attach(group,sources)
         key=group.get("id")
