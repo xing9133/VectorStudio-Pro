@@ -14,7 +14,7 @@ PAINT={"fill","stroke","fill-opacity","stroke-opacity","stroke-width","stroke-li
 GEOM={"d","x","y","x1","y1","x2","y2","width","height","rx","ry","cx","cy","r","fx","fy","fr","points","dx","dy","rotate","textLength","lengthAdjust","gradientUnits","gradientTransform","spreadMethod","offset","clipPathUnits","transform"}
 SHAPES=OBJECTS-{"use"}
 DEFS={"defs","linearGradient","radialGradient","clipPath","stop"}
-ALLOWED=SHAPES|DEFS|{"svg","tspan"}
+ALLOWED=SHAPES|DEFS|{"svg","tspan","use"}
 SPACE="{http://www.w3.org/XML/1998/namespace}space"
 ROOT_ATTR=PAINT|{"viewBox","width","height","version","preserveAspectRatio","id",SPACE,"x","y"}
 # Only these exact legacy SVG DTD names/locations may be removed. Never
@@ -28,6 +28,81 @@ def scalar(raw):
     val=float(m[1])*{None:1,"px":1,"pt":96/72,"pc":16,"mm":96/25.4,"cm":96/2.54,"in":96}[m[2]]
     if not math.isfinite(val) or not 0<val<=32000:raise ValueError("Invalid viewport")
     return val
+
+HREFS={"href","{http://www.w3.org/1999/xlink}href"}
+GRADIENTS={"linearGradient","radialGradient"}
+
+def local_links(root):
+    """Materialize a bounded subset of local references as editable geometry."""
+    nodes=list(root.iter())
+    by_id={n.get("id"):n for n in nodes if n.get("id")}
+    parents={child:parent for parent in nodes for child in parent}
+    links={}
+    for node in nodes:
+        keys=HREFS.intersection(node.attrib)
+        if not keys:
+            if tag(node)=="use":raise ValueError("Missing use target")
+            continue
+        if len(keys)!=1:raise ValueError("Ambiguous local reference")
+        key=next(iter(keys));value=node.get(key)
+        if not value.startswith("#") or not ID.fullmatch(value[1:]):raise ValueError("Unsafe local reference")
+        target=by_id.get(value[1:])
+        if target is None:raise ValueError("Missing local target")
+        if tag(node) in GRADIENTS:
+            if tag(target)!=tag(node) or tag(parents.get(target,root))!="defs" or tag(parents.get(node,root))!="defs":
+                raise ValueError("Unsupported gradient reference")
+        elif tag(node)=="use":
+            # Only simple leaf geometry directly under defs, never symbols,
+            # nested uses, text, groups, or targets outside the asset.
+            if tag(target) not in {"path","rect","circle","ellipse","line","polygon","polyline"} or len(target) or tag(parents.get(target,root))!="defs":
+                raise ValueError("Unsupported use target")
+            ancestor=parents.get(node)
+            while ancestor is not None:
+                if tag(ancestor) in DEFS:raise ValueError("Use inside definitions unsupported")
+                ancestor=parents.get(ancestor)
+            if len(node):raise ValueError("Use children unsupported")
+            if set(node.attrib)-PAINT-{"id","x","y","transform",key}:raise ValueError("Unsupported use geometry")
+            for axis in ("x","y"):
+                if not re.fullmatch(NUM,node.get(axis,"0")) or not math.isfinite(float(node.get(axis,"0"))):
+                    raise ValueError("Unsupported use offset")
+        else:raise ValueError("Unsupported local reference type")
+        links[node]=(key,target)
+    if not links:return None
+    if len(links)>128:raise ValueError("Too many local references")
+    # Bound expansion before cloning and reject loops before any render.
+    for node in links:
+        seen={node};target=links[node][1]
+        while target in links:
+            if target in seen or len(seen)>=16:raise ValueError("Cyclic or excessive local reference chain")
+            seen.add(target);target=links[target][1]
+    if len(nodes)+len(links)*2>5000:raise ValueError("Local reference expansion exceeds limit")
+    original=deepcopy(root)
+    done=set()
+    def gradient(node):
+        if node in done:return
+        key,target=links[node]
+        if target in links:gradient(target)
+        for k,v in target.attrib.items():
+            if k!="id" and k not in HREFS and k not in node.attrib:node.set(k,v)
+        if not len(node):
+            if len(target)>128:raise ValueError("Too many inherited gradient stops")
+            for stop in target:
+                if tag(stop)!="stop" or len(stop):raise ValueError("Unsupported linked gradient children")
+                clone=deepcopy(stop);clone.attrib.pop("id",None);node.append(clone)
+        node.attrib.pop(key);done.add(node)
+    for node in links:
+        if tag(node) in GRADIENTS:gradient(node)
+    for node,(key,target) in links.items():
+        if tag(node)!="use":continue
+        x,y=(float(node.get(axis,"0")) for axis in ("x","y"))
+        if max(abs(x),abs(y))>32000:raise ValueError("Use offset exceeds limit")
+        transform=node.get("transform","")
+        node.attrib.pop(key);node.attrib.pop("x",None);node.attrib.pop("y",None)
+        if x or y:node.set("transform",(transform+f" translate({x:.12g} {y:.12g})").strip())
+        node.tag=T("g")
+        clone=deepcopy(target);clone.attrib.pop("id",None);node.append(clone)
+    if sum(1 for _ in root.iter())>5000:raise ValueError("Local reference expansion exceeds limit")
+    return original
 
 def normalize(data):
     if not isinstance(data,bytes) or not 0<len(data)<=MAX_ASSET:raise ValueError("SVG asset exceeds 2 MiB")
@@ -54,6 +129,7 @@ def normalize(data):
     for original in root.iter():
         for k,v in original.attrib.items():
             if k.startswith(("{http://www.inkscape.org/namespaces/inkscape}","{http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd}")) or k=="style":continue
+            if k in HREFS and tag(original) in GRADIENTS|{"use"} and v.startswith("#") and ID.fullmatch(v[1:]):continue
             if k.rsplit("}",1)[-1] in {"href","src"} or (re.search(r"(?i)(?:url\s*\(|https?:|data:|javascript:)",v) and not (k in {"fill","stroke","clip-path"} and REF.fullmatch(v))):
                 raise ValueError("Unsafe original reference")
     reference=flatten(root,PAINT)
@@ -66,7 +142,7 @@ def normalize(data):
         for k in list(node.attrib):
             if k.startswith(("{http://www.inkscape.org/namespaces/inkscape}","{http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd}")):node.attrib.pop(k)
         for k,v in node.attrib.items():
-            if k not in ((ROOT_ATTR if node is root else PAINT|GEOM|{"id","{http://www.w3.org/XML/1998/namespace}space"})):
+            if k not in ((ROOT_ATTR if node is root else PAINT|GEOM|HREFS|{"id","{http://www.w3.org/XML/1998/namespace}space"})):
                 raise ValueError("Unsupported SVG attribute: "+k)
             if any(c in v for c in ("\\","@","/*")) or re.search(r"(?i)(?:url\s*\(|https?:|data:|javascript:)",v) and not REF.fullmatch(v):
                 raise ValueError("External or unsupported SVG paint/reference")
@@ -77,6 +153,9 @@ def normalize(data):
             used.add(k)
         if node.get("transform"):matrix(node.get("transform"))
         if node.get("gradientTransform"):matrix(node.get("gradientTransform"))
+    # Validate and materialize all links before any rendering.
+    linked_reference=local_links(root)
+    nodes=list(root.iter())
     # References are only to local gradients/clips; no recursive clip references.
     by_id={n.get("id"):n for n in nodes if n.get("id")}
     parents={child:parent for parent in nodes for child in parent}
@@ -117,6 +196,10 @@ def normalize(data):
             node.set("id",f"vs-asset-node-{serial}");used.add(node.get("id"))
     if not any(tag(n) in SHAPES-{"g"} for n in nodes):raise ValueError("No editable shapes")
     im=render(root)
+    if linked_reference is not None:
+        for key in ("width","height","viewBox"):linked_reference.set(key,root.get(key))
+        before=render(linked_reference)
+        if before.size!=im.size or before.tobytes()!=im.tobytes():raise ValueError("Local reference expansion changed rendered pixels")
     if reference is not None:
         # The pre-flattened tree has only the already-validated static CSS subset.
         # Require identical rendering at the normalized viewport, no tolerance.
