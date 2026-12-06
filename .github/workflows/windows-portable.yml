@@ -1,14 +1,6 @@
 name: Windows portable candidate
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'packaging/**'
-      - 'vectorstudio/**'
-      - 'pyproject.toml'
-      - 'requirements-stage1.lock'
-      - '.github/workflows/windows-portable.yml'
 permissions:
   contents: read
 jobs:
