@@ -68,7 +68,7 @@ class AssetPanel:
             ox,oy,sx,sy=self.editor.mapping;vx,vy,_,_=self.editor.doc.viewbox
             self.insert(key,(vx+(x-ox)/sx,vy+(y-oy)/sy))
     def insert(self,key,center=None):
-        try:self.editor.insert_asset(self.library.get(key),center=center)
+        try:self.editor.insert_asset(self.library.get(key),center=center,sources=self.library.sources(key))
         except Exception as exc:self.notice.set("未插入："+str(exc))
     def insert_center(self):
         key=self.selected()
@@ -76,7 +76,7 @@ class AssetPanel:
     def replace_selected(self):
         key=self.selected()
         if not key:return
-        try:self.editor.replace_asset(self.library.get(key))
+        try:self.editor.replace_asset(self.library.get(key),sources=self.library.sources(key))
         except Exception as exc:self.notice.set("未替换："+str(exc))
 
     def metadata(self):

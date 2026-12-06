@@ -365,3 +365,7 @@ Align selected root-level objects/groups by isolated actual rendered alpha bound
 ### V3.1 compatibility pass 2
 
 Verified first CSS pass on same Bioicons archive SHA256: 555 new + 2 duplicates / 940, 383 rejected (47593349898). Add bounded presentation properties, drop known nonvisual Illustrator `data-name`, strip only exact W3C SVG 1.1 legacy public DTD without resolution, retain strict rejection of all entity declarations/other DTDs, and allow inert isolation only when blend/effect features are absent. Actual render gate still required for CSS. Next pinned corpus acceptance pending.
+
+## V3.2 portable asset provenance and credit review
+
+AssetHub insertions/replacements now snapshot bounded provenance/license records on the editable group; preserved by SVG and .vsproj without the original library. Editor 素材署名清单 exports a TXT review list, counts potentially visible instances, excludes display=none originals, deduplicates sources, identifies unresolved legacy IDs, and warns that uncatalogued geometry or traced source rights are not certified. Attribution is a recorded claim, not verification or automated permission. No private paths or user assets sent externally by this feature. Existing professional export formats may not retain the metadata; export the separate TXT.

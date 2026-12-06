@@ -91,6 +91,7 @@ class EditorDialog:
         self.region_info=tk.StringVar(w,"在左侧原图拖动框选区域")
         ttk.Label(tools,textvariable=self.region_info).pack(side="left",padx=6)
         ttk.Button(nav,text="专业导出…",command=self.export_pptx).pack(side="right",padx=3)
+        ttk.Button(nav,text="素材署名清单…",command=self.export_attribution).pack(side="right",padx=3)
         ttk.Button(sets,text="素材库…",command=self.toggle_assets).pack(side="left",padx=3)
         ttk.Button(sets,text="对齐/等距…",command=self.layout_dialog).pack(side="left",padx=3)
         ttk.Button(bar,text="添加文字…",command=self.new_text).pack(side="left",padx=2)
@@ -130,22 +131,22 @@ class EditorDialog:
             self.panes.insert(0,self.asset_panel.frame,weight=1)
         except Exception as exc:self.status.set("素材库未打开："+str(exc))
 
-    def insert_asset(self,data,center=None):
+    def insert_asset(self,data,center=None,*,sources=None):
         vx,vy,w,h=self.doc.viewbox
         cx,cy=center or (vx+w/2,vy+h/2)
         if not(vx<=cx<=vx+w and vy<=cy<=vy+h):raise ValueError("Drop inside the canvas")
         size=min(w,h)*.24
         x=max(vx,min(cx-size/2,vx+w-size));y=max(vy,min(cy-size/2,vy+h-size))
-        key=self.doc.add_asset(data,(x,y,x+size,y+size))
+        key=self.doc.add_asset(data,(x,y,x+size,y+size),sources=sources)
         self.preview=self.doc.preview();self.refresh_tree()
         self.tree.selection_set(key);self.tree.see(key);self.select();self.selection_box()
         self.status.set("已插入原生矢量组合，可移动、缩放、展开子对象及撤销。")
         return key
 
-    def replace_asset(self,data):
+    def replace_asset(self,data,*,sources=None):
         keys=self.tree.selection()
         if len(keys)!=1:raise ValueError("请先选择一个独立对象或已组合的根级对象。")
-        proposal=self.doc.preview_asset_replacement(keys[0],data)
+        proposal=self.doc.preview_asset_replacement(keys[0],data,sources=sources)
         dlg=tk.Toplevel(self.window);dlg.title("局部素材替换预览");dlg.transient(self.window)
         prior=self.window.grab_current()
         pane=ttk.Frame(dlg,padding=10);pane.pack(fill="both",expand=True)
@@ -748,6 +749,17 @@ class EditorDialog:
                 self.quality_dialog=QualityDialog(self.window,self.original,self.doc.preview(),stage="编辑后整图",stem=self.stem)
             else:self.quality_dialog.window.lift()
         except Exception as exc:self.status.set(f"质量分析失败：{exc}")
+
+    def export_attribution(self):
+        from .asset_attribution import export_report
+        path=filedialog.asksaveasfilename(parent=self.window,defaultextension=".txt",
+                 initialfile=self.stem+"-asset-credits.txt",filetypes=[("TXT","*.txt")],confirmoverwrite=False)
+        if not path:return
+        try:
+            library=self.asset_panel.library if self.asset_panel is not None else self.asset_library
+            export_report(path,self.doc,library)
+            self.status.set("已保存素材来源与许可核对清单；发表前请人工确认。")
+        except Exception as exc:self.status.set("未导出署名："+str(exc))
 
     def save_session(self):
         name=filedialog.asksaveasfilename(parent=self.window,defaultextension=".vsproj",

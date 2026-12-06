@@ -6,7 +6,7 @@ from .asset_svg import build_group
 from .svg_document import render,tag,xml
 
 URL=re.compile(r"url\(\s*['\"]?#([^)'\"\s]+)['\"]?\s*\)")
-def plan(document,key,data):
+def plan(document,key,data,*,sources=None):
     document.require_editable(key)
     node=document.nodes[key];root=document.root
     if document.parents.get(node) is not root or node.get("display")=="none":
@@ -27,6 +27,8 @@ def plan(document,key,data):
     x,y,X,Y=box
     if (X-x)*(Y-y)>w*h*.60:raise ValueError("Selection covers too much of canvas; isolate a smaller object")
     group=build_group(data,root,box)
+    from .asset_attribution import attach
+    attach(group,sources)
     index=list(root).index(node)
     # Work on a copy, retain the original hidden immediately below replacement.
     copy=deepcopy(root);old=copy[index]

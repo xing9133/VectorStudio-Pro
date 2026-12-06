@@ -300,3 +300,7 @@ Added root-level isolated render-based alignment/equal-gap distribution with ato
 ## V3.1 compatibility pass 2
 
 Actual first CSS pass 557/940 compatible, 555 unique (+34 vs baseline), 383 rejected; same archive SHA256 ebee303b160c900ab713acf884a98bb8613771fb36857df8e27f5928303857c0. Full rejection histogram informed this targeted pass: Illustrator metadata, strict known standard DTD removal, preserved paint/text properties. No entity expansion, external DTD resolution, arbitrary CSS, image support or relaxed reference gates. New CI pending. Alignment exact head ebc4d13 CI pending.
+
+## V3.2 portable asset credit review
+
+Snapshot local library source/permit records at SVG asset insertion and replacement; persist in editable SVG and project. Separate credit TXT for review, hidden original excluded and unresolved older assets marked. Fixture tests for replacement, portable reopen and validation. No new third-party code imported. Exact head CI pending.
