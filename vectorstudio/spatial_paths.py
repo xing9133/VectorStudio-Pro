@@ -66,10 +66,27 @@ def split(root,tile=48,region=None,max_new=4000):
     for n in root.iter():
         for k,v in n.attrib.items():
             if k!='id':refs.update(re.findall(r'#([\w.-]+)',v))
-    report={'split_paths':0,'new_paths':0,'region_ids':[],'skipped':0};serial=0
-    for node in list(root):
-        if not node.tag.endswith('}path'):continue
+    report={'split_paths':0,'new_paths':0,'region_ids':[],'skipped':0,'native_primitives':0,'crossing_primitives':0};serial=0
+    # The plain graphics wrapper produced by manual_label_layers is purely
+    # structural. Never descend into arbitrary biological or transformed groups.
+    parents=[root]+[n for n in root if n.tag.endswith('}g') and n.get('data-name')=='Graphics' and n.get('id','').startswith('vs-graphics-layer') and not(set(n.attrib)-{'id','data-name','data-structure-kind'}) and n.get('id') not in refs]
+    for parent,node in [(p,n) for p in parents for n in list(p)]:
+        kind=node.tag.rsplit('}',1)[-1]
         key=node.get('id')
+        if kind!='path':
+            if region is None or kind not in ('rect','line','circle','ellipse'):continue
+            # Keep whole simple primitives, never split a crossing native line.
+            if not key or key in refs or node.get('data-vs-locked')=='1' or node.get('data-vs-object-set') or len(node) or node.get('opacity','1') not in ('1','1.0'):
+                report['skipped']+=1;continue
+            from .region_candidates import bounds as primitive_bounds
+            b=primitive_bounds(node)
+            if b is None or node.get('marker') or node.get('display') or node.get('visibility'):
+                report['skipped']+=1;continue
+            x,y,X,Y=b;a,t,A,B=region
+            if a<=x and t<=y and A>=X and B>=Y:
+                report['region_ids'].append(key);report['native_primitives']+=1
+            elif x<=A and X>=a and y<=B and Y>=t:report['crossing_primitives']+=1
+            continue
         if (not key or key in refs or set(node.attrib)-ALLOWED or len(node) or node.get('data-vs-locked')=='1' or node.get('stroke','none')!='none' or not re.fullmatch(r'#[0-9a-fA-F]{6}',node.get('fill','')) or node.get('fill-opacity','1') not in ('1','1.0') or node.get('opacity','1') not in ('1','1.0')):
             report['skipped']+=1;continue
         parts=polygons(node.get('d',''))
@@ -89,14 +106,14 @@ def split(root,tile=48,region=None,max_new=4000):
             if 'inside' in buckets:report['region_ids'].append(key)
             continue
         if report['new_paths']+len(buckets)>max_new:report['skipped']+=1;continue
-        pos=list(root).index(node);root.remove(node)
+        pos=list(parent).index(node);parent.remove(node)
         for offset,(bucket,indices) in enumerate(buckets.items()):
             child=deepcopy(node)
             while True:
                 serial+=1;new=f'vs-spatial-{serial}'
                 if new not in used:used.add(new);break
             child.set('id',new);child.set('d',' '.join(parts[i][0] for i in sorted(indices)))
-            root.insert(pos+offset,child)
+            parent.insert(pos+offset,child)
             if bucket=='inside':report['region_ids'].append(new)
         report['split_paths']+=1;report['new_paths']+=len(buckets)
     return report
