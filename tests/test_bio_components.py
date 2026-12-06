@@ -137,4 +137,35 @@ class BioComponentTests(unittest.TestCase):
             self.assertEqual(describe(reopened.nodes[detailed])[1]["cristae"],8)
             self.assertEqual(describe(reopened.nodes[membrane])[1]["curvature"],30)
             self.assertEqual(reopened.preview().tobytes(),doc.preview().tobytes())
+    def test_professional_cells_gradient_copy_and_palette(self):
+        from vectorstudio.svg_document import tag
+        from vectorstudio.bio_palette import preset
+        doc=SVGDocument.blank(1000,700)
+        a=insert(doc,"microglia_pro",{},(160,160))
+        b=insert(doc,"astrocyte_pro",{},(450,160))
+        c=insert(doc,"macrophage_pro",{},(780,160))
+        def check():
+            ids=[n.get("id") for n in doc.root.iter() if n.get("id")]
+            self.assertEqual(len(ids),len(set(ids)))
+            for n in doc.root.iter():
+                fill=n.get("fill","")
+                if fill.startswith("url(#"):self.assertIn(fill[5:-1],ids)
+        check()
+        duplicate=doc.duplicate_objects([a],dx=0,dy=320)[0]
+        self.assertEqual(describe(doc.nodes[a]),describe(doc.nodes[duplicate]))
+        check()
+        before=doc.preview().tobytes()
+        edit(doc,duplicate,preset("microglia_pro","cool"))
+        self.assertNotEqual(doc.preview().tobytes(),before)
+        self.assertNotEqual(describe(doc.nodes[a])[1]["color"],describe(doc.nodes[duplicate])[1]["color"])
+        check()
+        for key in (a,b,c,duplicate):
+            self.assertEqual(sum(tag(n)=="linearGradient" for n in doc.nodes[key].iter()),2)
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"professional-cells.svg";doc.export(path);reopened=SVGDocument(path)
+            self.assertEqual(reopened.preview().tobytes(),doc.preview().tobytes())
+            for key in (a,b,c,duplicate):self.assertEqual(describe(reopened.nodes[key]),describe(doc.nodes[key]))
+        node=next(n for n in doc.nodes[a].iter() if n.get("fill","").startswith("url(#"))
+        doc.edit_gradient_stop(node.get("id"),0,color="#FFFFFF")
+        with self.assertRaisesRegex(ValueError,"children were edited"):edit(doc,a,{"branches":8})
 if __name__=="__main__":unittest.main()
