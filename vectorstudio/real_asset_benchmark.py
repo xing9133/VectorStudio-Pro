@@ -8,7 +8,7 @@ import argparse,json,base64,io
 from pathlib import Path
 from PIL import Image,ImageDraw
 from .asset_library import Library
-from .asset_biocartoon import refresh,search,import_asset
+from .asset_biocartoon import refresh,search,import_asset,exact_candidates
 from .ai_asset_first import exact
 from .complex_scene import validate
 from .complex_draw import render
@@ -31,9 +31,9 @@ def acquire(lib):
     imported={};records=[]
     for q in QUERIES:
         rows=search(path,q,limit=200,svg_only=True)
-        matches=sorted((r for r in rows if exact(r["title"],q)),key=lambda r:(SOURCE_ORDER.get(r["source"],9),r["id"]))
+        matches=exact_candidates(path,q)
         row={"query":q,"candidates":len(rows),"exact":len(matches),"attempts":[]}
-        for item in diversified(matches):
+        for item in matches[:24]:
             try:
                 key,_=import_asset(path,lib,item["id"],consent=True);lib.get(key)
                 imported[q]=key
