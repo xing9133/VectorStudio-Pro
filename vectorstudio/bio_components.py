@@ -20,12 +20,13 @@ DEFAULTS={
     "protein_complex":{"diameter":100,"subunits":4,"color":"#7DBE9B","secondary_color":"#ADC5E3","outline":"#48645E","detail":1},
     "dna":{"length":180,"width":38,"turns":3,"base_pairs":18,"color":"#739BC6","secondary_color":"#E5A66D","outline":"#526476","detail":1},
     "rna":{"length":150,"width":36,"bases":16,"color":"#9E83B9","secondary_color":"#D4B9E8","outline":"#665179","detail":1},
+    "concept":{"width":160,"height":54,"label":"Concept","color":"#E1E8EE","outline":"#62778B","text_color":"#334155"},
     "metabolite":{"width":120,"height":42,"label":"Glucose","color":"#F5E3BC","outline":"#B88C51","text_color":"#3C4654"},
     "enzyme":{"width":130,"height":58,"label":"HK2","color":"#D1E5DD","outline":"#507F6D","text_color":"#3C4654"},
     "phosphoprotein":{"width":110,"height":56,"label":"Protein","mod_count":1,"color":"#D5E3F5","outline":"#55769C","text_color":"#334155","mod_color":"#F4D58D"},
     "ubiquitin_chain":{"width":100,"height":48,"label":"Protein","mod_count":3,"color":"#D7E7DD","outline":"#58816A","text_color":"#334155","mod_color":"#DFC6E7"},
 }
-LABELS={"bilayer":"磷脂双分子层","receptor":"跨膜受体（示意）","channel":"离子通道（示意）","mitochondrion":"线粒体","lysosome":"溶酶体","nucleus":"细胞核","er":"内质网","antibody":"抗体（IgG示意）","protein_complex":"蛋白质复合物（示意）","dna":"DNA双螺旋（示意）","rna":"RNA单链（示意）","metabolite":"代谢物节点","enzyme":"酶节点","phosphoprotein":"磷酸化蛋白（示意）","ubiquitin_chain":"泛素链（示意）"}
+LABELS={"concept":"通用概念/步骤节点","bilayer":"磷脂双分子层","receptor":"跨膜受体（示意）","channel":"离子通道（示意）","mitochondrion":"线粒体","lysosome":"溶酶体","nucleus":"细胞核","er":"内质网","antibody":"抗体（IgG示意）","protein_complex":"蛋白质复合物（示意）","dna":"DNA双螺旋（示意）","rna":"RNA单链（示意）","metabolite":"代谢物节点","enzyme":"酶节点","phosphoprotein":"磷酸化蛋白（示意）","ubiquitin_chain":"泛素链（示意）"}
 RANGES={"length":(40,1000),"spacing":(6,40),"head_radius":(2,12),"tail_length":(5,40),"curvature":(-120,120),"width":(20,200),"height":(30,300),"pore":(5,80),"diameter":(25,200),"nucleolus_ratio":(.12,.38)}
 COUNTS={"cristae":(2,12),"cargo_count":(0,16),"pore_count":(0,24),"layers":(2,8),"ribosomes":(0,40),"detail":(0,1),"subunits":(2,8),"turns":(1,6),"base_pairs":(6,48),"bases":(6,32),"mod_count":(1,4)}
 DEFAULTS.update(cell_geometry.DEFAULTS)
@@ -191,7 +192,7 @@ def native(kind,params):
             sign=1 if i%2==0 else -1;end=y+sign*min(a*.5,10)
             add("line",x1=x,y1=y,x2=x,y2=end,stroke=p["outline"],stroke_width=1.3)
             add("circle",cx=x,cy=end,r=2.6,fill=p["secondary_color"],stroke=p["outline"],stroke_width=.65)
-    elif kind in {"metabolite","enzyme","phosphoprotein","ubiquitin_chain"}:
+    elif kind in {"concept","metabolite","enzyme","phosphoprotein","ubiquitin_chain"}:
         w,h=p["width"],p["height"];a,b=w/2,h/2
         if kind=="metabolite":
             add("rect",x=-a,y=-b,width=w,height=h,rx=min(b,12),fill=p["color"],stroke=p["outline"],stroke_width=1.5)
