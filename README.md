@@ -34,6 +34,14 @@
 
 新增“运行环境与 AI 设置”：集中保存 Cell、Free-Svg OCR 和原生 Codex 的本地路径（不保存密钥），配置 OCR 不再依赖 Codex 安装。路径存在仅表示已配置，不代表通过版本、依赖或账户验收。新增快速入门及 Ctrl+O 导入入口；窗口初始尺寸按屏幕范围调整。当前小屏幕与设置回归：[源码专项测试](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47671090271)，本次文档更新时尚未确认结果。文件拖拽、真实高 DPI Windows 适配、正式品牌资源、DPI 位图导出仍待完善。
 
+### Cell Precision 编辑修复（源码验收阶段）
+
+- 普通 Cell Precision 描摹的文字仍是轮廓路径；新增原生文字数量提示、直接 OCR 恢复入口，并支持 JPG 参考图的本地 PNG 工作副本。
+- 密集路径命中改为局部原生渲染、按需缓存和首个命中即停止；可选择组内路径。已有复合路径不代表独立生物对象，框选空间拆分仍要求像素一致。
+- 新增保留底稿文字回填：仅尝试已核对的平坦背景文字框；复杂背景、重叠区域或不支持的 SVG 结构拒绝或跳过。需要核对框内是否误删结构。不安装 OCR 时也可手动录入并校对。原始 SVG 不被覆盖。
+- [密集 SVG 实际 Tk 点击、编辑与撤销双平台专项](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47672494442) 已通过；[保留底稿文字回填专项](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47673006936) 与 [最新手动录入整合回归](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47673089380) 仍需核实。真实科研图独立细胞提取和实际 OCR 推理仍待进一步验收。
+- 暂停 EXE 打包；旧 EXE 不会自动包含源码修复。
+
 ### Windows 快速开始
 
 安装 Python 3.12（含 Tk）及 Git。首次克隆：
