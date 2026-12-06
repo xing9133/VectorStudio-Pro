@@ -41,7 +41,13 @@ def install(root):
     style.configure("Card.TCheckbutton",background=WHITE,foreground=INK,padding=(0,4))
     style.map("Card.TCheckbutton",background=[("active",WHITE)])
     style.configure("TCombobox",fieldbackground=WHITE,background=WHITE,bordercolor=BORDER,padding=5)
+    style.map("TCombobox",fieldbackground=[("readonly",WHITE),("disabled","#edf1f5")],foreground=[("disabled","#94a2b4"),("readonly",INK)])
+    style.configure("TMenubutton",background=WHITE,foreground=INK,bordercolor=BORDER,padding=(10,6),relief="flat")
+    style.map("TMenubutton",background=[("active","#e5edfb")])
     style.configure("TEntry",fieldbackground=WHITE,bordercolor=BORDER,padding=4)
+    for orientation in ("Horizontal","Vertical"):
+        style.configure(orientation+".TScrollbar",background="#c5d1df",troughcolor="#edf2f7",bordercolor=BG,arrowsize=12)
+    style.configure("TPanedwindow",background=BG)
     style.configure("Treeview",background=WHITE,fieldbackground=WHITE,foreground=INK,rowheight=28,bordercolor=BORDER)
     style.configure("Treeview.Heading",background="#e8eef6",foreground=INK,font=(family,10,"bold"),padding=5)
     style.map("Treeview",background=[("selected","#dce9fd")],foreground=[("selected","#163a77")])
