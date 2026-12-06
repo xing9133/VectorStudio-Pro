@@ -185,21 +185,32 @@ def inspect_result(path,task):
     return doc,{"audit":audit,"scene_groups_verified":True,"visible_group_and_label_check":True,"scientific_identity_verified":False,
                 "reference_fidelity_verified":False,"publication_ready":False,"human_review_required":True}
 
-def execute(scene,output,*,library,binary=None,mode="original",canvas=(1600,1100),brief="",reference=None,draft=None,trace_first=False,consent=False):
-    if consent is not True:raise ValueError("Authorize sending staged scientific inputs to the local Codex account")
+def execute(scene,output,*,library,binary=None,mode="original",canvas=(1600,1100),brief="",reference=None,draft=None,trace_first=False,consent=False,provider="codex",model="deepseek-flash",max_tokens=16384):
+    if consent is not True:raise ValueError("Authorize sending staged scientific inputs to the selected provider")
+    if provider not in ("codex","deepseek"):raise ValueError("Unknown vector authoring provider")
+    if provider=="deepseek" and binary is not None:raise ValueError("Codex executable applies only to Codex")
     output=Path(output).absolute()
     if output.exists() or output.is_symlink() or not output.parent.is_dir():raise ValueError("Choose a new output directory")
-    binary=bridge.executable(binary);cap=bridge.doctor(binary)
+    if provider=="codex":binary=bridge.executable(binary);cap=bridge.doctor(binary)
+    else:
+        from .deepseek_vector import MODELS
+        if model not in MODELS:raise ValueError("Unknown DeepSeek model")
+        if reference is not None and model!="deepseek-flash":raise ValueError("Reference requires deepseek-flash")
     with tempfile.TemporaryDirectory(prefix=".vs-science-",dir=output.parent) as tmp:
         work=Path(tmp);task=stage(work,scene,library,mode=mode,canvas=canvas,brief=brief,reference=reference,draft=draft,trace_first=trace_first)
         before=hashes(work)
-        bridge.run_codex(binary,work,work,sys.executable,prompt=PROMPT,reference=reference is not None,allow_api_keys=False)
+        if provider=="codex":
+            bridge.run_codex(binary,work,work,sys.executable,prompt=PROMPT,reference=reference is not None,allow_api_keys=False)
+            transport={"provider":"codex","codex_version":cap["version"],"live_agent_requested":True}
+        else:
+            from .deepseek_vector import generate
+            transport=generate(work,task,model=model,consent=consent,max_tokens=max_tokens)
         for relative,digest in before.items():
             p=work/relative
             if p.is_symlink() or not p.is_file() or bridge.digest(p)!=digest:raise ValueError("Task input changed; refuse candidate")
         path=work/"result.svg";doc,report=inspect_result(path,task)
         report.update(comparisons(task,work,doc))
-        report.update({"mode":mode,"codex_version":cap["version"],"live_agent_requested":True,"asset_candidates":len(task["assets"])})
+        report.update({"mode":mode,"asset_candidates":len(task["assets"]),**transport})
         output.mkdir(exist_ok=False)
         doc.export(output/"drawing.svg");doc.preview().save(output/"preview.png")
         if task["draft"]:(output/"baseline.svg").write_bytes((work/"draft.svg").read_bytes())
@@ -225,11 +236,12 @@ def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("scene",type=Path);p.add_argument("--output",required=True,type=Path)
     p.add_argument("--library",type=Path);p.add_argument("--codex",type=Path)
+    p.add_argument("--provider",choices=["codex","deepseek"],default="codex");p.add_argument("--model",default="deepseek-flash");p.add_argument("--max-tokens",type=int,default=16384)
     p.add_argument("--mode",choices=["original","reconstruct"],default="original")
     p.add_argument("--reference",type=Path);p.add_argument("--draft",type=Path,help="Existing validated SVG from local reconstruction or drawing");p.add_argument("--brief",type=Path)
     p.add_argument("--trace-first",action="store_true",help="Use existing offline fidelity tracer before Codex reconstruction")
     p.add_argument("--canvas",nargs=2,type=int,default=[1600,1100]);p.add_argument("--consent",action="store_true",required=True)
     a=p.parse_args(argv);scene=loads(read(a.scene,128*1024))
-    report=execute(scene,a.output,library=Library(a.library),binary=a.codex,mode=a.mode,reference=a.reference,draft=a.draft,trace_first=a.trace_first,canvas=a.canvas,brief=read(a.brief,64000).decode("utf-8") if a.brief else "",consent=a.consent)
+    report=execute(scene,a.output,library=Library(a.library),binary=a.codex,mode=a.mode,reference=a.reference,draft=a.draft,trace_first=a.trace_first,provider=a.provider,model=a.model,max_tokens=a.max_tokens,canvas=a.canvas,brief=read(a.brief,64000).decode("utf-8") if a.brief else "",consent=a.consent)
     print(json.dumps(report,ensure_ascii=True));return 0
 if __name__=="__main__":raise SystemExit(main())
