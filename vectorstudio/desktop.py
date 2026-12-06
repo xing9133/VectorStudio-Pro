@@ -44,7 +44,7 @@ class Desktop:
         root.geometry("1080x680")
         root.minsize(800, 480)
         root.columnconfigure(0, weight=1)
-        root.rowconfigure(3, weight=1)
+        root.rowconfigure(4, weight=1)
         root.protocol("WM_DELETE_WINDOW", self.close)
 
         toolbar = ttk.Frame(root, padding=(16, 14, 16, 6))
@@ -52,7 +52,8 @@ class Desktop:
         self.open_button = ttk.Button(toolbar, text="导入 PNG/JPG", command=self.choose_source)
         self.open_button.pack(side="left")
         self.batch_button = ttk.Button(toolbar, text="批量转换（Free-Svg）", command=self.open_batch)
-        self.batch_button.pack(side="left", padx=(4, 0))
+        # Keep batch conversion in the secondary tools menu; existing job state handling remains.
+        self.batch_button.pack_forget()
         ttk.Label(toolbar, text="  描摹预设：").pack(side="left")
         self.preset = ttk.Combobox(toolbar, textvariable=self.quality, values=PRESETS,
                                    state="readonly", width=10)
@@ -64,16 +65,28 @@ class Desktop:
         self.save_button = ttk.Button(toolbar, text="保存 SVG", command=self.choose_destination,
                                       state="disabled")
         self.save_button.pack(side="left", padx=2)
-        self.editor_button = ttk.Button(toolbar,text="矢量编辑…",command=self.open_editor,state="disabled")
+        actions=ttk.Frame(root,padding=(16,0,16,4))
+        actions.grid(row=3,column=0,sticky="ew")
+        self.editor_button = ttk.Button(actions,text="编辑当前复刻图…",command=self.open_editor,state="disabled")
         self.editor_button.pack(side="left",padx=2)
-        self.project_button = ttk.Button(toolbar,text="打开项目…",command=self.open_project)
+        self.project_button = ttk.Button(actions,text="打开项目…",command=self.open_project)
         self.project_button.pack(side="left",padx=2)
-        self.new_button=ttk.Button(toolbar,text="新建绘图…",command=self.new_drawing)
-        self.new_button.pack(side="left",padx=2)
-        self.ai_button=ttk.Button(toolbar,text="AI 绘图…",command=self.open_ai_drawing)
+        self.new_button=ttk.Button(actions,text="新建绘图…",command=self.new_drawing)
+        self.new_button.pack_forget()
+        self.ai_button=ttk.Button(actions,text="AI 语义重建…",command=self.open_ai_drawing)
         self.ai_button.pack(side="left",padx=2)
-        self.quality_button=ttk.Button(toolbar,text="质量分析…",command=self.open_quality,state="disabled")
+        self.quality_button=ttk.Button(actions,text="质量分析…",command=self.open_quality,state="disabled")
         self.quality_button.pack(side="left",padx=2)
+        ttk.Button(actions,text="打开已有 SVG…",command=self.open_existing_svg).pack(side="left",padx=2)
+        ttk.Button(actions,text="导出已有 SVG…",command=self.export_existing_svg).pack(side="left",padx=2)
+        tools=ttk.Menubutton(toolbar,text="更多工具")
+        menu=tk.Menu(tools,tearoff=False)
+        menu.add_command(label="批量转换（Free-Svg）",command=self.open_batch)
+        menu.add_command(label="新建空白矢量画布",command=self.new_drawing)
+        menu.add_command(label="Codex 本地环境检查",command=self.check_codex)
+        menu.add_separator()
+        menu.add_command(label="高级实验功能（原创绘图）",command=lambda:self.open_ai_drawing(experimental=True))
+        tools.configure(menu=menu);tools.pack(side="left",padx=6)
         self.confirm = ttk.Checkbutton(root, text="我确认这是示意图或流程图，不是原始实验或临床影像",
                                        variable=self.diagram_confirmed, command=self.enable_start)
         self.confirm.grid(row=1, column=0, sticky="w", padx=16, pady=(2, 4))
@@ -96,7 +109,7 @@ class Desktop:
         self.engine_config.pack(side="left", padx=3)
 
         body = ttk.Frame(root, padding=(16, 6))
-        body.grid(row=3, column=0, sticky="nsew")
+        body.grid(row=4, column=0, sticky="nsew")
         body.rowconfigure(0, weight=1)
         self.canvases = []
         for i, title in enumerate(("导入原图", "SVG 渲染预览")):
@@ -107,7 +120,7 @@ class Desktop:
             canvas.pack(fill="both", expand=True)
             canvas.bind("<Configure>", lambda _event, slot=i: self.draw(slot))
             self.canvases.append(canvas)
-        ttk.Label(root, textvariable=self.status, padding=(16, 8)).grid(row=4, column=0, sticky="w")
+        ttk.Label(root, textvariable=self.status, padding=(16, 8)).grid(row=5, column=0, sticky="w")
 
     def enable_start(self):
         if self.source and self.diagram_confirmed.get() and self.timer is None:
@@ -210,6 +223,7 @@ class Desktop:
         canvas.create_image(width // 2, height // 2, image=photo)
 
     def open_batch(self):
+        if self.timer is not None:return
         if self.batch_dialog is None or not self.batch_dialog.window.winfo_exists():
             self.batch_dialog = BatchDialog(self.root, self.quality.get())
         self.batch_dialog.window.lift()
@@ -346,10 +360,12 @@ class Desktop:
             else:self.quality_dialog.window.lift()
         except Exception as exc:messagebox.showerror("质量分析失败",str(exc),parent=self.root)
 
-    def open_ai_drawing(self):
+    def open_ai_drawing(self,*,experimental=False):
         if self.timer is not None:return
         if self.ai_draw_dialog is not None and self.ai_draw_dialog.window.winfo_exists():
-            self.ai_draw_dialog.window.lift();return
+            self.ai_draw_dialog.window.lift()
+            if self.ai_draw_dialog.future is None:self.ai_draw_dialog.set_experimental(experimental)
+            return
         if self.editor_dialog is not None and self.editor_dialog.window.winfo_exists():
             self.editor_dialog.window.lift();return
         from .ai_draw_dialog import AIDrawDialog
@@ -358,7 +374,49 @@ class Desktop:
                 raise ValueError("请先关闭已有编辑器，保留其手工修改")
             from .editor_dialog import EditorDialog
             self.editor_dialog=EditorDialog(self.root,Image.new("RGBA",doc.preview().size,"white"),None,"AI-Scene",document=doc,blank=True)
-        self.ai_draw_dialog=AIDrawDialog(self.root,open_result)
+        self.ai_draw_dialog=AIDrawDialog(self.root,open_result,experimental=experimental)
+
+    def check_codex(self):
+        if self.timer is not None:return
+        from .codex_skill import doctor
+        filename=filedialog.askopenfilename(parent=self.root,title="选择本机 Codex 原生程序（Windows: codex.exe）")
+        if not filename:return
+        try:
+            facts=doctor(filename)
+            messagebox.showinfo("Codex 兼容性检查",facts["version"]+"\n所需命令参数已通过检查。\n这不代表账户已登录或实际模型推理已通过。",parent=self.root)
+        except Exception as exc:messagebox.showerror("Codex 检查失败",str(exc)[:400],parent=self.root)
+
+    def open_existing_svg(self):
+        if self.timer is not None:return
+        if self.editor_dialog is not None and self.editor_dialog.window.winfo_exists():
+            self.editor_dialog.window.lift();return
+        filename=filedialog.askopenfilename(parent=self.root,filetypes=[("Editable SVG","*.svg")])
+        if not filename:return
+        try:
+            from .svg_document import SVGDocument
+            from .editor_dialog import EditorDialog
+            doc=SVGDocument(filename);size=doc.preview().size
+            original=None
+            if messagebox.askyesno("参考图","是否同时打开原始参考图进行对照？",parent=self.root):
+                path=filedialog.askopenfilename(parent=self.root,filetypes=[("Reference","*.png *.jpg *.jpeg *.webp")])
+                if not path:return
+                original=read_diagram(path)
+                if original.size!=size:raise ValueError("参考图与 SVG 渲染尺寸不同，不能直接对照")
+            self.editor_dialog=EditorDialog(self.root,original if original is not None else Image.new("RGBA",size,"white"),None,Path(filename).stem,document=doc,blank=original is None)
+        except Exception as exc:messagebox.showerror("无法打开 SVG",str(exc)[:400],parent=self.root)
+
+    def export_existing_svg(self):
+        if self.timer is not None:return
+        if self.pptx_dialog is not None and self.pptx_dialog.window.winfo_exists():
+            self.pptx_dialog.window.lift();return
+        filename=filedialog.askopenfilename(parent=self.root,filetypes=[("Editable SVG","*.svg")])
+        if not filename:return
+        try:
+            from .svg_document import SVGDocument
+            from .pptx_dialog import PPTXDialog
+            doc=SVGDocument(filename)
+            self.pptx_dialog=PPTXDialog(self.root,doc.export,Path(filename).stem)
+        except Exception as exc:messagebox.showerror("无法准备导出",str(exc)[:400],parent=self.root)
 
     def new_drawing(self):
         if self.timer is not None:return
