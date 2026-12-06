@@ -170,7 +170,7 @@ class AIDrawDialog:
         self.status.set("已生成待审阅构图；布局提示 "+str(len(report["warnings"]))+" 项。科学关系未修改。")
     def complex_workbench(self):
         from .complex_dialog import ComplexDialog
-        ComplexDialog(self.window,self.on_open,self.chatgpt_session,self.subscription_model.get())
+        ComplexDialog(self.window,self.on_open,self.chatgpt_session,self.subscription_model.get(),self.current)
     def visual_asset_review(self):
         from tkinter import simpledialog
         from .ai_asset_first import QUERIES
