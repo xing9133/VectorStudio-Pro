@@ -2,6 +2,7 @@
 import hashlib,json,math,re
 from xml.etree import ElementTree as ET
 from .svg_document import NS,xml,tag
+from . import bio_cell_geometry as cell_geometry
 
 T=lambda name:"{"+NS+"}"+name
 KEY="data-vs-bio-component"
@@ -22,6 +23,10 @@ DEFAULTS={
 LABELS={"bilayer":"磷脂双分子层","receptor":"跨膜受体（示意）","channel":"离子通道（示意）","mitochondrion":"线粒体","lysosome":"溶酶体","nucleus":"细胞核","er":"内质网","antibody":"抗体（IgG示意）","protein_complex":"蛋白质复合物（示意）","dna":"DNA双螺旋（示意）","rna":"RNA单链（示意）"}
 RANGES={"length":(40,1000),"spacing":(6,40),"head_radius":(2,12),"tail_length":(5,40),"curvature":(-120,120),"width":(20,200),"height":(30,300),"pore":(5,80),"diameter":(25,200),"nucleolus_ratio":(.12,.38)}
 COUNTS={"cristae":(2,12),"cargo_count":(0,16),"pore_count":(0,24),"layers":(2,8),"ribosomes":(0,40),"detail":(0,1),"subunits":(2,8),"turns":(1,6),"base_pairs":(6,48),"bases":(6,32)}
+DEFAULTS.update(cell_geometry.DEFAULTS)
+LABELS.update(cell_geometry.LABELS)
+RANGES.update(cell_geometry.RANGES)
+COUNTS.update(cell_geometry.COUNTS)
 def validate(kind,params):
     if kind not in DEFAULTS or not isinstance(params,dict) or set(params)-set(DEFAULTS[kind]):raise ValueError("Unknown component or parameter")
     data={**DEFAULTS[kind],**params}
@@ -177,6 +182,8 @@ def native(kind,params):
             sign=1 if i%2==0 else -1;end=y+sign*min(a*.5,10)
             add("line",x1=x,y1=y,x2=x,y2=end,stroke=p["outline"],stroke_width=1.3)
             add("circle",cx=x,cy=end,r=2.6,fill=p["secondary_color"],stroke=p["outline"],stroke_width=.65)
+    elif kind in cell_geometry.DEFAULTS:
+        cell_geometry.build(kind,p,g,add,f,native)
     return p,g
 
 def fingerprint(group):
@@ -205,10 +212,12 @@ def populate(group,kind,params,occupied):
     for child in list(group):group.remove(child)
     used=set(occupied);serial=0
     for node in generated:
-        while True:
-            serial+=1;key=group.get("id")+"-part-"+str(serial)
-            if key not in used:break
-        used.add(key);node.set("id",key);group.append(node)
+        for part in node.iter():
+            while True:
+                serial+=1;key=group.get("id")+"-part-"+str(serial)
+                if key not in used:break
+            used.add(key);part.set("id",key)
+        group.append(node)
     group.set(KEY,json.dumps({"version":VERSION,"kind":kind,"params":p,"fingerprint":fingerprint(group)},ensure_ascii=True,sort_keys=True,separators=(",",":")))
 
 def insert(doc,kind,params,center):
