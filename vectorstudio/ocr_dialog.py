@@ -97,7 +97,7 @@ class OCRDialog:
         self.save_button = ttk.Button(actions,text="3. 保存 SVG",command=self.save)
         self.editor_button = ttk.Button(actions,text="矢量编辑…",command=self.open_editor)
         self.pptx_button = ttk.Button(actions,text="专业导出…",command=self.open_pptx)
-        self.manual_button = ttk.Button(actions,text="补录漏识文字…",command=self.add_manual)
+        self.manual_button = ttk.Button(actions,text="手动录入文字…",command=self.add_manual)
         self.quality_button = ttk.Button(actions,text="质量分析…",command=self.open_quality)
         self.fit_button = ttk.Button(actions,text="字体定位拟合预览",command=lambda:self.preview(fit_typography=True))
         self.flat_button = ttk.Button(actions,text="纯色背景修复预览",command=lambda:self.preview(fit_typography=True,flat_repair=True))
@@ -194,7 +194,7 @@ class OCRDialog:
         selected = self.review is not None and bool(self.tree.selection())
         for w in (self.detect_button,self.tiled_button,self.ai_button,self.browser_button,self.siwc_button,self.settings_button,self.probe_button,*self.options):
             w.configure(state="disabled" if busy else "normal")
-        self.manual_button.configure(state="normal" if self.review is not None and not busy else "disabled")
+        self.manual_button.configure(state="normal" if not busy else "disabled")
         self.preview_button.configure(state="normal" if ready and not busy else "disabled")
         self.local_restore_button.configure(state="normal" if ready and not busy and self.trace_base is not None else "disabled")
         self.fit_button.configure(state="normal" if ready and not busy else "disabled")
@@ -592,7 +592,7 @@ class OCRDialog:
         else:self.status.set("已到最后一条。可继续核对或生成预览。")
 
     def add_manual(self):
-        if self.review is None or self.future is not None:
+        if self.future is not None:
             return
         text = simpledialog.askstring("补录漏识文字", "输入原图文字（单行）：", parent=self.window)
         if text is None:
@@ -601,7 +601,9 @@ class OCRDialog:
         if box is None:
             return
         try:
-            row = ocr.add_manual_label(self.review,text,tuple(float(v) for v in box.split(",")))
+            review=self.review if self.review is not None else {"review_schema":ocr.SCHEMA,**ocr._identity(self.source),"text_elements":[]}
+            row = ocr.add_manual_label(review,text,tuple(float(v) for v in box.split(",")))
+            self.review=review
         except (ValueError, TypeError, KeyError) as exc:
             self.status.set(f"无法添加：{exc}")
             return
