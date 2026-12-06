@@ -329,3 +329,7 @@ AI API, ChatGPT subscription and manual browser suggestions merge into the exist
 ## Repository maintenance
 
 The canonical development/default branch is `main` as of 2026-12-06. Historical development branches are no longer required after migration. See [branch migration](docs/BRANCH_MIGRATION.md). The local-runtime archive workflow is available for manual runs only. This is a private V2.9 development baseline, not a fully validated V3.0 release.
+
+## V3.0a AssetHub local vector foundation
+
+Managed user-local SVG and thumbnail files plus SQLite index, exact normalized-content deduplication, recursive bounded scans, search/category/tags/favorites, original source untouched. Initial conservative native SVG subset (paths/shapes/text, inline presentation styles, local gradients and clipping), no active/external/raster content, CSS stylesheets, use/symbol, or filter chains. Per-instance reference and ID rewriting, viewport clipping, editable geometry. Unsupported items reported, not silently rasterized. No user assets or third-party icon packs committed. UI, PPTX ingestion and replacement follow.

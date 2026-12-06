@@ -1,0 +1,134 @@
+"""Conservative self-contained vector asset subset, no external resources."""
+import hashlib,math,re
+from copy import deepcopy
+from xml.etree import ElementTree as ET
+from .svg_document import NS,OBJECTS,xml,tag,render,matrix
+
+MAX_ASSET=2*1024*1024
+T=lambda s:"{"+NS+"}"+s
+ID=re.compile(r"[A-Za-z_][A-Za-z0-9_.:-]{0,127}\Z")
+NUM=r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
+REF=re.compile(r"url\(\s*#([A-Za-z_][A-Za-z0-9_.:-]{0,127})\s*\)\Z")
+PAINT={"fill","stroke","fill-opacity","stroke-opacity","stroke-width","stroke-linecap","stroke-linejoin","stroke-miterlimit","stroke-dasharray","stroke-dashoffset","fill-rule","clip-rule","opacity","display","visibility","color","font-family","font-size","font-weight","font-style","text-anchor","dominant-baseline","letter-spacing","word-spacing","stop-color","stop-opacity","clip-path"}
+GEOM={"d","x","y","x1","y1","x2","y2","width","height","rx","ry","cx","cy","r","fx","fy","fr","points","dx","dy","rotate","textLength","lengthAdjust","gradientUnits","gradientTransform","spreadMethod","offset","clipPathUnits","transform"}
+SHAPES=OBJECTS-{"use"}
+DEFS={"defs","linearGradient","radialGradient","clipPath","stop"}
+ALLOWED=SHAPES|DEFS|{"svg","tspan"}
+ROOT_ATTR=PAINT|{"viewBox","width","height","version","preserveAspectRatio","id"}
+def digest(data):return hashlib.sha256(data).hexdigest()
+def scalar(raw):
+    if raw is None:return None
+    m=re.fullmatch(r"("+NUM+r")(px|pt|pc|mm|cm|in)?",raw.strip())
+    if not m:raise ValueError("Unsupported absolute SVG length")
+    val=float(m[1])*{None:1,"px":1,"pt":96/72,"pc":16,"mm":96/25.4,"cm":96/2.54,"in":96}[m[2]]
+    if not math.isfinite(val) or not 0<val<=32000:raise ValueError("Invalid viewport")
+    return val
+
+def normalize(data):
+    if not isinstance(data,bytes) or not 0<len(data)<=MAX_ASSET:raise ValueError("SVG asset exceeds 2 MiB")
+    try:raw=data.decode("utf-8-sig")
+    except UnicodeError as exc:raise ValueError("SVG must be UTF-8") from exc
+    if re.search(r"<!DOCTYPE|<!ENTITY|<\?xml-stylesheet",raw,re.I):raise ValueError("Unsupported XML declarations")
+    root=ET.fromstring(raw)
+    if root.tag!=T("svg"):raise ValueError("Expected an SVG root")
+    # Drop nonvisual editor metadata only; reject unsupported visual structures.
+    def clean(node,depth=0):
+        if depth>40:raise ValueError("SVG nesting exceeds limit")
+        for child in list(node):
+            if tag(child) in {"metadata","title","desc"} or child.tag=="{http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd}namedview":node.remove(child)
+            else:clean(child,depth+1)
+    clean(root)
+    nodes=list(root.iter())
+    if len(nodes)>5000:raise ValueError("SVG asset exceeds element limit")
+    used=set()
+    for node in nodes:
+        kind=tag(node)
+        if node.tag!=T(kind) or kind not in ALLOWED or (node is not root and kind=="svg"):raise ValueError("Unsupported vector element: "+kind)
+        for k in list(node.attrib):
+            if k.startswith(("{http://www.inkscape.org/namespaces/inkscape}","{http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd}")):node.attrib.pop(k)
+        style=node.attrib.pop("style","")
+        for field in style.split(";"):
+            if not field.strip():continue
+            k,sep,v=field.partition(":");k=k.strip();v=v.strip()
+            if not sep or k not in PAINT or not v or "!" in v:raise ValueError("Unsupported inline CSS property")
+            node.set(k,v)
+        for k,v in node.attrib.items():
+            if k not in ((ROOT_ATTR if node is root else PAINT|GEOM|{"id","{http://www.w3.org/XML/1998/namespace}space"})):
+                raise ValueError("Unsupported SVG attribute: "+k)
+            if any(c in v for c in ("\\","@","/*")) or re.search(r"(?i)(?:url\s*\(|https?:|data:|javascript:)",v) and not REF.fullmatch(v):
+                raise ValueError("External or unsupported SVG paint/reference")
+            if REF.fullmatch(v) and k not in {"fill","stroke","clip-path"}:raise ValueError("Unsupported reference type")
+        k=node.get("id")
+        if k:
+            if not ID.fullmatch(k) or k in used:raise ValueError("Invalid/duplicate asset ID")
+            used.add(k)
+        if node.get("transform"):matrix(node.get("transform"))
+        if node.get("gradientTransform"):matrix(node.get("gradientTransform"))
+    # References are only to local gradients/clips; no recursive clip references.
+    by_id={n.get("id"):n for n in nodes if n.get("id")}
+    parents={child:parent for parent in nodes for child in parent}
+    for node in nodes:
+        for key,v in node.attrib.items():
+            m=REF.fullmatch(v)
+            if not m:continue
+            target=by_id.get(m[1]);kinds={"clipPath"} if key=="clip-path" else {"linearGradient","radialGradient"}
+            if target is None or tag(target) not in kinds or tag(parents.get(target,root))!="defs":raise ValueError("Missing or misplaced paint definition")
+            ancestor=node
+            while ancestor is not None:
+                if tag(ancestor) in DEFS:raise ValueError("Referenced definitions cannot themselves reference definitions")
+                ancestor=parents.get(ancestor)
+    w,h=scalar(root.get("width")),scalar(root.get("height"))
+    raw=root.get("viewBox")
+    if raw:
+        parts=re.split(r"[\s,]+",raw.strip())
+        if len(parts)!=4 or any(not re.fullmatch(NUM,v) for v in parts):raise ValueError("Invalid viewBox")
+        vx,vy,vw,vh=map(float,parts)
+    elif w and h:vx,vy,vw,vh=0.,0.,w,h
+    else:raise ValueError("Provide viewBox or absolute dimensions")
+    if not all(math.isfinite(v) and abs(v)<=32000 for v in (vx,vy,vw,vh)) or min(vw,vh)<=0:raise ValueError("Invalid asset viewBox")
+    if w and h and abs(w/h/(vw/vh)-1)>.005:raise ValueError("Viewport/viewBox aspect differs; normalize first")
+    if root.get("preserveAspectRatio","xMidYMid meet") not in {"xMidYMid","xMidYMid meet","none"}:raise ValueError("Unsupported viewport alignment")
+    if max(vw,vh)/min(vw,vh)>100:raise ValueError("Extreme asset aspect ratio")
+    root.attrib.pop("version",None);root.attrib.pop("preserveAspectRatio",None)
+    root.set("viewBox"," ".join(format(v,".12g") for v in (vx,vy,vw,vh)))
+    factor=512/max(vw,vh)
+    root.set("width",str(max(1,round(vw*factor))));root.set("height",str(max(1,round(vh*factor))))
+    serial=0
+    for node in nodes:
+        if tag(node) in SHAPES and not node.get("id"):
+            serial+=1
+            while f"vs-asset-node-{serial}" in used:serial+=1
+            node.set("id",f"vs-asset-node-{serial}");used.add(node.get("id"))
+    if not any(tag(n) in SHAPES-{"g"} for n in nodes):raise ValueError("No editable shapes")
+    im=render(root)
+    if not im.getchannel("A").getbbox():raise ValueError("Asset has no visible pixels")
+    return xml(root),im
+
+def build_group(data,document,box):
+    """Clone all source geometry and remap IDs and local paint refs per insertion."""
+    normalized,_=normalize(data);root=ET.fromstring(normalized)
+    x,y,X,Y=map(float,box)
+    if not all(math.isfinite(v) for v in (x,y,X,Y)) or min(X-x,Y-y)<=0:raise ValueError("Invalid placement")
+    vx,vy,vw,vh=map(float,root.get("viewBox").split())
+    s=min((X-x)/vw,(Y-y)/vh);tx=(x+X-vw*s)/2-vx*s;ty=(y+Y-vh*s)/2-vy*s
+    occupied={n.get("id") for n in document.iter() if n.get("id")}
+    serial=1
+    while any(k.startswith(f"vs-ins-{serial}-") for k in occupied):serial+=1
+    prefix=f"vs-ins-{serial}-";ids={}
+    for i,node in enumerate(root.iter(),1):
+        if node.get("id"):
+            old=node.get("id");ids[old]=prefix+str(i);node.set("id",ids[old])
+    for node in root.iter():
+        for k,v in list(node.attrib.items()):
+            m=REF.fullmatch(v)
+            if m:node.set(k,"url(#"+ids[m[1]]+")")
+    # Keep the asset's own clipping viewport, including its inherited paints.
+    wrapper=ET.Element(T("g"),{"id":prefix+"group","transform":f"matrix({s:.12g} 0 0 {s:.12g} {tx:.12g} {ty:.12g})","data-vs-asset":digest(normalized)})
+    defs=ET.SubElement(wrapper,T("defs"))
+    clip=ET.SubElement(defs,T("clipPath"),{"id":prefix+"viewport","clipPathUnits":"userSpaceOnUse"})
+    ET.SubElement(clip,T("rect"),{"id":prefix+"viewport-rect","x":str(vx),"y":str(vy),"width":str(vw),"height":str(vh)})
+    content=ET.SubElement(wrapper,T("g"),{"id":prefix+"content","clip-path":"url(#"+prefix+"viewport)"})
+    inherited={k:v for k,v in root.attrib.items() if k in PAINT}
+    inner=ET.SubElement(content,T("g"),{"id":prefix+"paint",**inherited})
+    for child in list(root):inner.append(child)
+    return wrapper

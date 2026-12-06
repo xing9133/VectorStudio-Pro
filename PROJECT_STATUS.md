@@ -260,3 +260,7 @@ Added same-source native-resolution comparison CLI. Local 3 merge tests and 1 ac
 ## Single-main migration (2026-12-06)
 
 Canonical development moves to main; all integration commits preserved by fast-forward, Windows and real-SCI workflow targeting updated, independent local-runtime recipe preserved as manual-only. V2.9 experimental account authorization and newest complete CI remain unverified. No public release or change of repository visibility.
+
+## V3.0a AssetHub local vector foundation
+
+Latest pre-AssetHub main dc0599b complete regression, real SCI and packaged Windows smoke succeeded after repo public (47588208506/519/553). Added local managed SVG library, conservative import, thumbnail/search, deduplication, and collision-safe native insertion builder. Regression fixtures only; user assets never read or uploaded. New CI pending. Third-party asset pack redistribution still requires license audit; no new icon corpus bundled.
