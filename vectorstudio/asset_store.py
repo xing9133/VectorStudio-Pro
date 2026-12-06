@@ -47,7 +47,7 @@ def import_archive(path,library,*,core=True):
     stats={"source":"Bioicons","pin":PIN,"archive_sha256":digest,"archive_bytes":path.stat().st_size,
            "scanned":0,"added":0,"duplicates":0,"rejected":0,"errors":[],"truncated":False,
            "excluded_license":0,"excluded_category":0,"categories":{}}
-    accepted=Counter()
+    accepted=Counter();reasons=Counter()
     with ZipFile(path) as z:
         infos=z.infolist()
         if len(infos)>20000 or len({x.filename for x in infos})!=len(infos) or sum(x.file_size for x in infos)>MAX_EXPANDED:
@@ -81,9 +81,11 @@ def import_archive(path,library,*,core=True):
                 stats["added" if new else "duplicates"]+=1;accepted[category]+=1
             except Exception as exc:
                 stats["rejected"]+=1
+                reasons[str(exc).splitlines()[0][:100]]+=1
                 if len(stats["errors"])<40:stats["errors"].append({"name":"/".join(parts)[:200],"reason":str(exc)[:160]})
     if filehash(path)!=digest:raise ValueError("Archive changed during import")
     stats["categories"]=dict(accepted)
+    stats["rejection_reasons"]=dict(reasons.most_common())
     write_atomic(library.root/"packs"/("bioicons-"+PIN+("-core" if core else "-all")+".json"),
                  json.dumps(stats,ensure_ascii=False,indent=2).encode("utf-8"))
     return stats

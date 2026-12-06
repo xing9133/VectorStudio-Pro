@@ -353,3 +353,7 @@ AssetHub supports trusted legacy `.ppt` through locally installed LibreOffice (o
 ## V3.1.4 Bioicons Asset Store
 
 Opt-in fixed-version public ZIP download/cache or local ZIP import, restricted initial CC0/CC BY science core selection. Candidate count 940 at pin, accepted count requires actual run. Browse and reuse locally; duplicate assets preserve each recorded source/author/license. See [Asset Store](docs/ASSET_STORE.md). No bundled external icon pack; source dialog records provenance. Actual import acceptance uses public upstream only.
+
+### V3.1 SVG compatibility pass
+
+Static local simple CSS selectors (tag/class/id, combined/comma selectors), inline cascade and inert Inkscape path-effect metadata now supported. CSS conversion is accepted only when actual normalized-viewport RGBA rendering is exactly unchanged. No external references, arbitrary CSS, filters, bitmap content or unvalidated selector syntax. Asset Store reports full rejection reason histogram; same pinned 940-icon core acceptance reruns. Baseline was 521 new + 1 duplicate / 940 scanned (run 47592747354); new results pending.

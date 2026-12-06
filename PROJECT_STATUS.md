@@ -288,3 +288,7 @@ Preceding exact head 45d9974 all regression, real figure and portable smoke pass
 ## V3.1.4 pinned Bioicons local Asset Store
 
 Verified upstream tree at 30f1dd7: 2,830 SVG candidates, core permissive-license selection 940 (before format validation). Added explicit one-time download/cache, ZIP import, individual source/license metadata, dedup provenance table and GUI. Generated fixtures and actual upstream import CI. No private assets uploaded and no new third-party icon corpus committed. Actual pack count and latest package/CI pending; unsupported SVG features still require review.
+
+## V3.1 SVG compatibility pass
+
+Previous Bioicons actual import passed 521 new, 1 duplicate, 418 rejected / 940 candidates; archive 231509374 bytes; exact head 6dccd74 standard and EXE CI passed. Added bounded CSS cascade flattening, exact rendered-pixel guard, Inkscape inert metadata, root XML whitespace/zero offsets, full rejection histogram and fixture tests. Same pinned corpus rerun pending. No additional external library bundled; no claims of improved coverage before measurement.

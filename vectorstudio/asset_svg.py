@@ -3,6 +3,7 @@ import hashlib,math,re
 from copy import deepcopy
 from xml.etree import ElementTree as ET
 from .svg_document import NS,OBJECTS,xml,tag,render,matrix
+from .asset_css import flatten
 
 MAX_ASSET=2*1024*1024
 T=lambda s:"{"+NS+"}"+s
@@ -14,7 +15,8 @@ GEOM={"d","x","y","x1","y1","x2","y2","width","height","rx","ry","cx","cy","r","
 SHAPES=OBJECTS-{"use"}
 DEFS={"defs","linearGradient","radialGradient","clipPath","stop"}
 ALLOWED=SHAPES|DEFS|{"svg","tspan"}
-ROOT_ATTR=PAINT|{"viewBox","width","height","version","preserveAspectRatio","id"}
+SPACE="{http://www.w3.org/XML/1998/namespace}space"
+ROOT_ATTR=PAINT|{"viewBox","width","height","version","preserveAspectRatio","id",SPACE,"x","y"}
 def digest(data):return hashlib.sha256(data).hexdigest()
 def scalar(raw):
     if raw is None:return None
@@ -36,8 +38,11 @@ def normalize(data):
         if depth>40:raise ValueError("SVG nesting exceeds limit")
         for child in list(node):
             if tag(child) in {"metadata","title","desc"} or child.tag=="{http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd}namedview":node.remove(child)
+            elif node.tag==T("defs") and child.tag=="{http://www.inkscape.org/namespaces/inkscape}path-effect":node.remove(child)
             else:clean(child,depth+1)
     clean(root)
+    # Only inert, already materialized Inkscape path-effect metadata is removed.
+    reference=flatten(root,PAINT)
     nodes=list(root.iter())
     if len(nodes)>5000:raise ValueError("SVG asset exceeds element limit")
     used=set()
@@ -46,12 +51,6 @@ def normalize(data):
         if node.tag!=T(kind) or kind not in ALLOWED or (node is not root and kind=="svg"):raise ValueError("Unsupported vector element: "+kind)
         for k in list(node.attrib):
             if k.startswith(("{http://www.inkscape.org/namespaces/inkscape}","{http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd}")):node.attrib.pop(k)
-        style=node.attrib.pop("style","")
-        for field in style.split(";"):
-            if not field.strip():continue
-            k,sep,v=field.partition(":");k=k.strip();v=v.strip()
-            if not sep or k not in PAINT or not v or "!" in v:raise ValueError("Unsupported inline CSS property")
-            node.set(k,v)
         for k,v in node.attrib.items():
             if k not in ((ROOT_ATTR if node is root else PAINT|GEOM|{"id","{http://www.w3.org/XML/1998/namespace}space"})):
                 raise ValueError("Unsupported SVG attribute: "+k)
@@ -77,6 +76,9 @@ def normalize(data):
             while ancestor is not None:
                 if tag(ancestor) in DEFS:raise ValueError("Referenced definitions cannot themselves reference definitions")
                 ancestor=parents.get(ancestor)
+    for axis in ("x","y"):
+        if axis in root.attrib and not re.fullmatch(r"[+-]?0+(?:\.0+)?(?:px)?",root.get(axis).strip()):raise ValueError("Nonzero root offset unsupported")
+        root.attrib.pop(axis,None)
     w,h=scalar(root.get("width")),scalar(root.get("height"))
     raw=root.get("viewBox")
     if raw:
@@ -101,6 +103,12 @@ def normalize(data):
             node.set("id",f"vs-asset-node-{serial}");used.add(node.get("id"))
     if not any(tag(n) in SHAPES-{"g"} for n in nodes):raise ValueError("No editable shapes")
     im=render(root)
+    if reference is not None:
+        # The pre-flattened tree has only the already-validated static CSS subset.
+        # Require identical rendering at the normalized viewport, no tolerance.
+        for key in ("width","height","viewBox"):reference.set(key,root.get(key))
+        original=render(reference)
+        if original.size!=im.size or original.tobytes()!=im.tobytes():raise ValueError("CSS normalization changed rendered pixels")
     if not im.getchannel("A").getbbox():raise ValueError("Asset has no visible pixels")
     return xml(root),im
 
@@ -128,7 +136,7 @@ def build_group(data,document,box):
     clip=ET.SubElement(defs,T("clipPath"),{"id":prefix+"viewport","clipPathUnits":"userSpaceOnUse"})
     ET.SubElement(clip,T("rect"),{"id":prefix+"viewport-rect","x":str(vx),"y":str(vy),"width":str(vw),"height":str(vh)})
     content=ET.SubElement(wrapper,T("g"),{"id":prefix+"content","clip-path":"url(#"+prefix+"viewport)"})
-    inherited={k:v for k,v in root.attrib.items() if k in PAINT}
+    inherited={k:v for k,v in root.attrib.items() if k in PAINT or k==SPACE}
     inner=ET.SubElement(content,T("g"),{"id":prefix+"paint",**inherited})
     for child in list(root):inner.append(child)
     return wrapper
