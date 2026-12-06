@@ -61,4 +61,24 @@ class BioComponentTests(unittest.TestCase):
         for kind,params in (("mitochondrion",{"cristae":2.5}),("lysosome",{"cargo_count":17}),("nucleus",{"nucleolus_ratio":.9}),("er",{"height":30,"layers":8})):
             with self.assertRaises(ValueError):insert(doc,kind,params,(400,300))
             self.assertEqual(xml(doc.root),before)
+    def test_molecular_components_detail_and_roundtrip(self):
+        doc=SVGDocument.blank(800,600)
+        cases=[("antibody",(150,150),{"width":120}),("protein_complex",(400,150),{"subunits":6}),("dna",(200,400),{"turns":4,"base_pairs":24}),("rna",(600,400),{"bases":24})]
+        keys=[]
+        for kind,center,params in cases:
+            key=insert(doc,kind,{},center);keys.append(key)
+            edit(doc,key,params);self.assertEqual(describe(doc.nodes[key])[0],kind)
+            before=doc.preview().tobytes();n=len(doc.nodes[key])
+            edit(doc,key,{"detail":0})
+            self.assertLess(len(doc.nodes[key]),n)
+            self.assertNotEqual(doc.preview().tobytes(),before)
+            self.assertTrue(doc.undo());self.assertEqual(doc.preview().tobytes(),before)
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"molecules.svg";path.write_bytes(xml(doc.root))
+            self.assertNotIn(b"<image",path.read_bytes())
+            opened=SVGDocument(path)
+            for key,(kind,_,params) in zip(keys,cases):
+                self.assertEqual(describe(opened.nodes[key])[0],kind)
+                for name,val in params.items():self.assertEqual(describe(opened.nodes[key])[1][name],val)
+        with self.assertRaises(ValueError):edit(doc,keys[2],{"turns":6,"base_pairs":6})
 if __name__=="__main__":unittest.main()
