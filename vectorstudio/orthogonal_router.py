@@ -16,21 +16,27 @@ def clear(a,b,obstacles):
     # Only interior is forbidden; travel along expanded borders is permitted.
     return not any(intersects_segment(a,b,(x+.001,y+.001,X-.001,Y-.001)) for x,y,X,Y in obstacles)
 
-def ports(box,sides):
-    x,y,X,Y=box;cx=(x+X)/2;cy=(y+Y)/2
-    pts={"left":(x,cy),"right":(X,cy),"top":(cx,y),"bottom":(cx,Y)}
-    return [pts[s] for s in sides]
+def ports(box,sides,offsets=(.5,),padding=0):
+    x,y,X,Y=box
+    # Tangential offset is based on the original box, not its inflated frame.
+    # This guarantees orthogonal approach segments to the original side.
+    pts=[]
+    for s in sides:
+        for f in offsets:
+            cx=x+f*(X-x);cy=y+f*(Y-y)
+            pts.append({"left":(x-padding,cy),"right":(X+padding,cy),"top":(cx,y-padding),"bottom":(cx,Y+padding)}[s])
+    return pts
 
-def route(source,target,boxes,canvas,*,gap=8,source_sides=("left","right","top","bottom"),target_sides=("left","right","top","bottom")):
+def route(source,target,boxes,canvas,*,gap=8,source_sides=("left","right","top","bottom"),target_sides=("left","right","top","bottom"),offsets=(.5,)):
     if source==target or source not in boxes or target not in boxes:raise ValueError("Invalid endpoints")
     W,H=canvas;lim=(10,65,W-10,H-45)
     obs=[expand(b,gap) for b in boxes.values()]
-    starts=ports(expand(boxes[source],gap),source_sides)
-    ends=ports(expand(boxes[target],gap),target_sides)
+    starts=ports(boxes[source],source_sides,offsets,gap)
+    ends=ports(boxes[target],target_sides,offsets,gap)
     # Reserve a straight approach from each padded port to its actual boundary.
     # Discard ports whose approach hits another object.
-    start_map=dict(zip(starts,ports(boxes[source],source_sides)))
-    end_map=dict(zip(ends,ports(boxes[target],target_sides)))
+    start_map=dict(zip(starts,ports(boxes[source],source_sides,offsets)))
+    end_map=dict(zip(ends,ports(boxes[target],target_sides,offsets)))
     starts=[p for p in starts if clear(p,start_map[p],[expand(b,1) for k,b in boxes.items() if k!=source])]
     ends=[p for p in ends if clear(p,end_map[p],[expand(b,1) for k,b in boxes.items() if k!=target])]
     # Visibility grid from obstacle boundaries, endpoints and canvas margins.
@@ -82,11 +88,12 @@ def adaptive_route(source,target,boxes,canvas,*,source_sides=("left","right","to
     """Prefer generous clearance; try smaller clearance in crowded scenes.
     Always test actual footprints. Report the clearance used.
     """
-    for gap in (8,5,3,1):
-        try:
-            points=route(source,target,boxes,canvas,gap=gap,source_sides=source_sides,target_sides=target_sides)
-            if math.dist(*points[-2:])<4:continue
-            if any(not clear(a,b,[box for k,box in boxes.items() if k not in (source,target)]) for a,b in zip(points,points[1:])):continue
-            return points,gap
-        except ValueError:continue
+    for offsets in ((.5,),(.25,.5,.75)):
+        for gap in (8,5,3,1):
+            try:
+                points=route(source,target,boxes,canvas,gap=gap,source_sides=source_sides,target_sides=target_sides,offsets=offsets)
+                if math.dist(*points[-2:])<4:continue
+                if any(not clear(a,b,[box for k,box in boxes.items() if k not in (source,target)]) for a,b in zip(points,points[1:])):continue
+                return points,gap
+            except ValueError:continue
     raise ValueError("No obstacle-free route with adequate arrowhead clearance")
