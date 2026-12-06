@@ -1,5 +1,6 @@
 """Real Tk smoke for the focused desktop, without model or network requests."""
 import tkinter as tk
+import os
 import tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -17,7 +18,10 @@ def buttons(widget):
 
 class FocusedDesktopTests(unittest.TestCase):
     def setUp(self):
-        self.root=tk.Tk()
+        try:self.root=tk.Tk()
+        except tk.TclError:
+            if os.environ.get('VECTORSTUDIO_REQUIRE_GUI')=='1':raise
+            self.skipTest('Tk display unavailable; run dedicated GUI acceptance')
     def tearDown(self):
         try:self.root.destroy()
         except tk.TclError:pass
