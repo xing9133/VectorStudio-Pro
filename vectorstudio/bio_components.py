@@ -19,10 +19,14 @@ DEFAULTS={
     "protein_complex":{"diameter":100,"subunits":4,"color":"#7DBE9B","secondary_color":"#ADC5E3","outline":"#48645E","detail":1},
     "dna":{"length":180,"width":38,"turns":3,"base_pairs":18,"color":"#739BC6","secondary_color":"#E5A66D","outline":"#526476","detail":1},
     "rna":{"length":150,"width":36,"bases":16,"color":"#9E83B9","secondary_color":"#D4B9E8","outline":"#665179","detail":1},
+    "metabolite":{"width":120,"height":42,"label":"Glucose","color":"#F5E3BC","outline":"#B88C51","text_color":"#3C4654"},
+    "enzyme":{"width":130,"height":58,"label":"HK2","color":"#D1E5DD","outline":"#507F6D","text_color":"#3C4654"},
+    "phosphoprotein":{"width":110,"height":56,"label":"Protein","mod_count":1,"color":"#D5E3F5","outline":"#55769C","text_color":"#334155","mod_color":"#F4D58D"},
+    "ubiquitin_chain":{"width":100,"height":48,"label":"Protein","mod_count":3,"color":"#D7E7DD","outline":"#58816A","text_color":"#334155","mod_color":"#DFC6E7"},
 }
-LABELS={"bilayer":"磷脂双分子层","receptor":"跨膜受体（示意）","channel":"离子通道（示意）","mitochondrion":"线粒体","lysosome":"溶酶体","nucleus":"细胞核","er":"内质网","antibody":"抗体（IgG示意）","protein_complex":"蛋白质复合物（示意）","dna":"DNA双螺旋（示意）","rna":"RNA单链（示意）"}
+LABELS={"bilayer":"磷脂双分子层","receptor":"跨膜受体（示意）","channel":"离子通道（示意）","mitochondrion":"线粒体","lysosome":"溶酶体","nucleus":"细胞核","er":"内质网","antibody":"抗体（IgG示意）","protein_complex":"蛋白质复合物（示意）","dna":"DNA双螺旋（示意）","rna":"RNA单链（示意）","metabolite":"代谢物节点","enzyme":"酶节点","phosphoprotein":"磷酸化蛋白（示意）","ubiquitin_chain":"泛素链（示意）"}
 RANGES={"length":(40,1000),"spacing":(6,40),"head_radius":(2,12),"tail_length":(5,40),"curvature":(-120,120),"width":(20,200),"height":(30,300),"pore":(5,80),"diameter":(25,200),"nucleolus_ratio":(.12,.38)}
-COUNTS={"cristae":(2,12),"cargo_count":(0,16),"pore_count":(0,24),"layers":(2,8),"ribosomes":(0,40),"detail":(0,1),"subunits":(2,8),"turns":(1,6),"base_pairs":(6,48),"bases":(6,32)}
+COUNTS={"cristae":(2,12),"cargo_count":(0,16),"pore_count":(0,24),"layers":(2,8),"ribosomes":(0,40),"detail":(0,1),"subunits":(2,8),"turns":(1,6),"base_pairs":(6,48),"bases":(6,32),"mod_count":(1,4)}
 DEFAULTS.update(cell_geometry.DEFAULTS)
 LABELS.update(cell_geometry.LABELS)
 RANGES.update(cell_geometry.RANGES)
@@ -39,6 +43,8 @@ def validate(kind,params):
             lo,hi=RANGES[k]
             if type(v) not in (int,float) or not math.isfinite(v) or not lo<=v<=hi:raise ValueError("Invalid "+k)
             data[k]=float(v)
+        elif k=="label":
+            if not isinstance(v,str) or not 1<=len(v)<=32 or not re.fullmatch(r"[\w .,+()\-α-ωΑ-Ω]+",v) or not v.strip():raise ValueError("Invalid node label")
         elif not isinstance(v,str) or not re.fullmatch(r"#[0-9a-fA-F]{6}",v):raise ValueError("Invalid color "+k)
     if kind=="bilayer" and (data["spacing"]<2*data["head_radius"]+1 or data["length"]/data["spacing"]>150 or abs(data["curvature"])>data["length"]/3):
         raise ValueError("Incompatible bilayer spacing, head radius or curvature")
@@ -182,6 +188,34 @@ def native(kind,params):
             sign=1 if i%2==0 else -1;end=y+sign*min(a*.5,10)
             add("line",x1=x,y1=y,x2=x,y2=end,stroke=p["outline"],stroke_width=1.3)
             add("circle",cx=x,cy=end,r=2.6,fill=p["secondary_color"],stroke=p["outline"],stroke_width=.65)
+    elif kind in {"metabolite","enzyme","phosphoprotein","ubiquitin_chain"}:
+        w,h=p["width"],p["height"];a,b=w/2,h/2
+        if kind=="metabolite":
+            add("rect",x=-a,y=-b,width=w,height=h,rx=min(b,12),fill=p["color"],stroke=p["outline"],stroke_width=1.5)
+        else:
+            add("rect",x=-a,y=-b,width=w,height=h,rx=min(b*.55,16),fill=p["color"],stroke=p["outline"],stroke_width=1.7)
+        def label(text,x,y,size):
+            node=add("text",x=x,y=y,font_size=size,font_family="sans-serif",text_anchor="middle",fill=p["text_color"])
+            node.text=text
+        # Text remains a native SVG text object; bounded label length and
+        # conservative fitting, subject to publication-size review.
+        size=min(16,h*.42,w*.83/(max(1,len(p["label"]))*1.02))
+        if size<5:raise ValueError("Label too long for node width")
+        label(p["label"],0,size*.34,size)
+        if kind=="phosphoprotein":
+            count=p["mod_count"];r=min(10,w/(count*3))
+            for i in range(count):
+                x=w*((i+.5)/count-.5)*.84
+                add("line",x1=x,y1=-b,x2=x,y2=-b-r,stroke=p["outline"],stroke_width=1.5)
+                add("circle",cx=x,cy=-b-r,r=r,fill=p["mod_color"],stroke=p["outline"],stroke_width=1.2)
+                label("P",x,-b-r+r*.34,r*1.1)
+        elif kind=="ubiquitin_chain":
+            r=min(12,w*.18);x=a*.38;y=-b
+            for i in range(p["mod_count"]):
+                X=x+(i%2)*r*.8;Y=y-r-i*r*1.55
+                add("line",x1=x if i==0 else x+((i-1)%2)*r*.8,y1=y if i==0 else y-r-(i-1)*r*1.55,x2=X,y2=Y,stroke=p["outline"],stroke_width=1.4)
+                add("ellipse",cx=X,cy=Y,rx=r,ry=r*.76,fill=p["mod_color"],stroke=p["outline"],stroke_width=1.1)
+                label("Ub",X,Y+r*.22,r*.8)
     elif kind in cell_geometry.DEFAULTS:
         cell_geometry.build(kind,p,g,add,f,native)
     return p,g
