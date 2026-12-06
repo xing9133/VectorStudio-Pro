@@ -109,20 +109,39 @@ class Client:
             if time.monotonic()>=end:raise TimeoutError("Task "+task_id+" may still be running; resume status query, do not resubmit")
             time.sleep(5)
 
+def submit_cached(client,vault,query,brief,*,style="scientific",size="1536x1024",quality="high",references=(),consent=False,retry=False):
+    """Reserve before a potentially billable request; uncertain submissions block repeat charges."""
+    if consent is not True:raise ValueError("Explicit paid generation consent required")
+    prompt=raster_prompt(brief,"asset");check_size(size)
+    if quality not in QUALITIES or len(references)>10:raise ValueError("Invalid generation parameters")
+    # Validate references before recording an uncertain submission.
+    if sum(len(_reference(p)) for p in references)>24*1024*1024:raise ValueError("Reference payload too large")
+    job=vault.reserve(query,prompt,"tt_image_2",style,retry=retry)
+    if not job["created"]:return {**job,"request_sent":False}
+    vault.mark_submission(job["id"],uncertain=True)
+    task=client.submit(brief,purpose="asset",size=size,quality=quality,references=references,consent=True)
+    vault.mark_submission(job["id"],task_id=task)
+    return {"id":job["id"],"task_id":task,"state":"submitted","created":True,"request_sent":True}
+
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--base",required=True);p.add_argument("--key-env",default="LK666_API_KEY")
     p.add_argument("--consent",action="store_true",required=True)
     sub=p.add_subparsers(dest="command",required=True)
     sub.add_parser("models")
-    a=sub.add_parser("submit");a.add_argument("brief",type=Path);a.add_argument("--purpose",choices=["asset","figure"],default="figure");a.add_argument("--size",default="1536x1024");a.add_argument("--quality",choices=QUALITIES,default="high");a.add_argument("--reference",type=Path,action="append",default=[])
+    a=sub.add_parser("submit");a.add_argument("brief",type=Path);a.add_argument("--purpose",choices=["asset","figure"],default="figure");a.add_argument("--size",default="1536x1024");a.add_argument("--quality",choices=QUALITIES,default="high");a.add_argument("--reference",type=Path,action="append",default=[]);a.add_argument("--query");a.add_argument("--library",type=Path);a.add_argument("--style",default="scientific");a.add_argument("--retry-reviewed",action="store_true")
     a=sub.add_parser("status");a.add_argument("task_id");a.add_argument("--wait",action="store_true")
     a=p.parse_args(argv);client=Client(a.base,a.key_env)
     if a.command=="models":result=client.models(consent=a.consent)
     elif a.command=="submit":
         with a.brief.open("rb") as f:brief=f.read(48001)
         if len(brief)>48000:raise ValueError("Brief too large")
-        result={"task_id":client.submit(brief.decode("utf-8"),purpose=a.purpose,size=a.size,quality=a.quality,references=a.reference,consent=a.consent)}
+        if a.purpose=="asset":
+            if not a.query:p.error("Asset generation requires --query for persistent duplicate protection")
+            from .asset_library import Library
+            from .generated_vault import Vault
+            result=submit_cached(client,Vault(Library(a.library)),a.query,brief.decode("utf-8"),style=a.style,size=a.size,quality=a.quality,references=a.reference,consent=a.consent,retry=a.retry_reviewed)
+        else:result={"task_id":client.submit(brief.decode("utf-8"),purpose=a.purpose,size=a.size,quality=a.quality,references=a.reference,consent=a.consent)}
     else:result=(client.wait if a.wait else client.status)(a.task_id,consent=a.consent)
     # Result URLs can be signed; display locally, never save in project metadata.
     print(json.dumps(result,ensure_ascii=False));return 0
