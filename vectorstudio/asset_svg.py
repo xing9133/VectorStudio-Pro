@@ -20,6 +20,13 @@ ROOT_ATTR=PAINT|{"viewBox","width","height","version","preserveAspectRatio","id"
 # Only these exact legacy SVG DTD names/locations may be removed. Never
 # resolve an external DTD, allow internal subsets, or expand entities.
 STANDARD_DTD=re.compile(r"""<!DOCTYPE\s+svg\s+PUBLIC\s+(?:"-//W3C//DTD SVG 1\.1//EN"|'-//W3C//DTD SVG 1\.1//EN')\s+(?:"https?://www\.w3\.org/Graphics/SVG/1\.1/DTD/svg11\.dtd"|'https?://www\.w3\.org/Graphics/SVG/1\.1/DTD/svg11\.dtd')\s*>""")
+# Other standard SVG 1.0/1.1 DTD declarations; remove only exact W3C
+# pairs, with no internal subset or external resource resolution.
+LEGACY_DTD=re.compile(r"""<!DOCTYPE\s+svg\s+PUBLIC\s+(['"])-//W3C//DTD SVG (?P<v>1\.0|1\.1 Basic|1\.1 Tiny)//EN\1\s+(['"])https?://www\.w3\.org/Graphics/SVG/(?P<path>1\.0/DTD/svg10\.dtd|1\.1/DTD/svg11-basic\.dtd|1\.1/DTD/svg11-tiny\.dtd)\3\s*>""")
+def remove_legacy_dtd(raw):
+    pairs={"1.0":"1.0/DTD/svg10.dtd","1.1 Basic":"1.1/DTD/svg11-basic.dtd","1.1 Tiny":"1.1/DTD/svg11-tiny.dtd"}
+    return LEGACY_DTD.sub(lambda m:"" if pairs[m["v"]]==m["path"] else m[0],raw,count=1)
+
 def digest(data):return hashlib.sha256(data).hexdigest()
 def scalar(raw):
     if raw is None:return None
@@ -108,7 +115,7 @@ def normalize(data):
     if not isinstance(data,bytes) or not 0<len(data)<=MAX_ASSET:raise ValueError("SVG asset exceeds 2 MiB")
     try:raw=data.decode("utf-8-sig")
     except UnicodeError as exc:raise ValueError("SVG must be UTF-8") from exc
-    raw=STANDARD_DTD.sub("",raw,count=1)
+    raw=remove_legacy_dtd(STANDARD_DTD.sub("",raw,count=1))
     if re.search(r"<!DOCTYPE|<!ENTITY|<\?xml-stylesheet",raw,re.I):raise ValueError("Unsupported XML declarations")
     root=ET.fromstring(raw)
     if root.tag!=T("svg"):raise ValueError("Expected an SVG root")
@@ -123,6 +130,8 @@ def normalize(data):
     # Remove only known nonvisual labels, not arbitrary data-* attributes.
     for n in root.iter():
         n.attrib.pop("data-name",None)
+        # Accessibility labels do not paint; avoid carrying arbitrary metadata into editable groups.
+        for label in ("role","aria-label","aria-labelledby","aria-describedby"):n.attrib.pop(label,None)
         if n.get("enable-background") in {"new","accumulate"}:n.attrib.pop("enable-background")
     # Only inert, already materialized Inkscape path-effect metadata is removed.
     # Do not allow a stylesheet to mask an unsafe original presentation value.
