@@ -7,6 +7,10 @@ on:
       - "vectorstudio/scientific_codex.py"
       - "vectorstudio/codex_skill.py"
       - "tests/test_scientific_codex.py"
+      - "vectorstudio/deepseek_vector.py"
+      - "vectorstudio/tt_svg_import.py"
+      - "vectorstudio/generated_vault.py"
+      - "tests/test_vector_providers.py"
 permissions:
   contents: read
 jobs:
@@ -24,3 +28,5 @@ jobs:
       - run: python -m pip install .
       - run: python -m unittest discover -s tests -p test_codex_skill.py -v
       - run: python -m unittest discover -s tests -p test_scientific_codex.py -v
+
+      - run: python -m unittest discover -s tests -p test_vector_providers.py -v
