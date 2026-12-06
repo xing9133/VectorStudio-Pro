@@ -22,6 +22,7 @@ dependencies = [
 ]
 [project.optional-dependencies]
 siwc = ["PyJWT[crypto]>=2.10,<3"]
+chemistry = ["rdkit==2025.9.4"]
 
 [project.scripts]
 vectorstudio = "vectorstudio.cli:main"
