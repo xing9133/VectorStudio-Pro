@@ -1,0 +1,5 @@
+# Single-main branch migration (2026-12-06)
+
+The default branch is main. All 69 commits after the old main were preserved by fast-forwarding to a child of the exact integration head 76ea831acd52e0467365cf762fb1876336ba69d8. The independent runtime packaging recipe from 2cdda10a40d45f2092ed95d7ecb72b09855432a5 is retained as .github/workflows/local-runtime.yml with manual dispatch only. Real SCI acceptance and automatic Windows packaging now target main. Standard regression remains enabled.
+
+Development baseline is V2.9, not a validated V3.0 release. The prior Windows portable smoke passed on fda0589 (run 47582535988); subsequent V2.9 experimental SIWC/renewal features have not been fully verified with real accounts or latest full CI. Recent Actions runs failed before steps, cause unconfirmed. No public release, user-image upload, paid provider request, or visibility change is authorized by this migration. Continue all development on main. Do not remove the old branches until verifying this migration commit and its preserved sources.

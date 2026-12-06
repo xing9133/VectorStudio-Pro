@@ -256,3 +256,7 @@ Added conservative source-identity/overlap-based AI candidate merge for all thre
 ## V2.9e local acceptance utility
 
 Added same-source native-resolution comparison CLI. Local 3 merge tests and 1 actual render/mismatched viewport/pending comparison test passed on a restored pinned runtime with the shipped native-resolution metric. Review merge module and test Git blob hashes matched local files. Full latest desktop/Windows/SIWC not tested; Actions runs 47587202098, 47587381630 failed before executable steps, cause unconfirmed. No private source uploaded or commercial request made.
+
+## Single-main migration (2026-12-06)
+
+Canonical development moves to main; all integration commits preserved by fast-forward, Windows and real-SCI workflow targeting updated, independent local-runtime recipe preserved as manual-only. V2.9 experimental account authorization and newest complete CI remain unverified. No public release or change of repository visibility.

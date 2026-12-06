@@ -1,0 +1,30 @@
+name: Package offline benchmark runtime
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Package exact source and missing local wheels
+        run: |
+          mkdir -p /tmp/vs-runtime/project /tmp/vs-runtime/wheels
+          git archive HEAD vectorstudio pyproject.toml requirements-stage1.lock LICENSE-Free-Svg THIRD_PARTY_NOTICES.md | tar -xf - -C /tmp/vs-runtime/project
+          git clone --quiet https://github.com/aka-num/cell-su7free.git /tmp/vs-runtime/cell
+          git -C /tmp/vs-runtime/cell checkout --quiet 79244920f94b127e87fb958ab1b7418b25e70500
+          git -C /tmp/vs-runtime/cell rev-parse HEAD
+          git rev-parse HEAD
+          python -m pip download --only-binary=:all: --no-deps -d /tmp/vs-runtime/wheels resvg-py==0.5.0 skia-pathops==0.9.2
+          tar -czf offline-runtime.tar.gz -C /tmp/vs-runtime .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-runtime
+          path: offline-runtime.tar.gz

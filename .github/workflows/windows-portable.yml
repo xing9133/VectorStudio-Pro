@@ -2,7 +2,7 @@ name: Windows portable candidate
 on:
   workflow_dispatch:
   push:
-    branches: [integration/v2.1]
+    branches: [main]
     paths:
       - 'packaging/**'
       - 'vectorstudio/portable_entry.py'
