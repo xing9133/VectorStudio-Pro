@@ -21,7 +21,7 @@ def fast_bounds(node):
         and not any(node.get(k) is not None for k in ("transform","style","clip-path","mask","filter","marker","marker-start","marker-mid","marker-end","display","visibility","vector-effect"))
         and not re.search(r"[^MLZ0-9.eE+\-,\s]",d)):
         import numpy as np
-        numbers=np.fromstring(re.sub(r"[MLZ,]"," ",d),sep=" ")
+        numbers=np.fromstring(" ".join(re.findall(NUM,d)),sep=" ")
         if numbers.size>=2 and numbers.size%2==0 and np.isfinite(numbers).all():
             pts=numbers.reshape(-1,2);lo=pts.min(axis=0);hi=pts.max(axis=0)
             return float(lo[0]),float(lo[1]),float(hi[0]),float(hi[1])
