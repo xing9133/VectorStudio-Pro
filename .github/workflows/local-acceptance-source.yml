@@ -1,0 +1,25 @@
+name: Local acceptance source bundle
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/local-acceptance-source.yml"
+permissions:
+  contents: read
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Export exact tracked source for offline local evaluation
+        run: |
+          git rev-parse HEAD > source-commit.txt
+          git archive --format=zip --output=vectorstudio-source.zip HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vectorstudio-source-local
+          path: |
+            vectorstudio-source.zip
+            source-commit.txt
+          retention-days: 1
