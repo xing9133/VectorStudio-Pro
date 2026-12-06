@@ -6,13 +6,13 @@ from .bio_components import DEFAULTS,insert,describe
 
 def build(output):
     output=Path(output);output.mkdir(parents=True,exist_ok=True)
-    doc=SVGDocument.blank(1200,960)
     order=list(DEFAULTS)
+    doc=SVGDocument.blank(1200,((len(order)+2)//3)*250)
     keys=[]
     for i,kind in enumerate(order):
-        x=200+(i%3)*400;y=100+(i//3)*235
+        x=200+(i%3)*400;y=115+(i//3)*250
         key=insert(doc,kind,{},(x,y));keys.append(key)
-        doc.add_text(kind,x-90,y+82,size=20,color="#334155")
+        doc.add_text(kind,x-90,y+112,size=20,color="#334155")
     data=xml(doc.root);(output/"native-components.svg").write_bytes(data)
     doc.preview().save(output/"native-components.png")
     reopened=SVGDocument(output/"native-components.svg")
