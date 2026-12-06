@@ -1,0 +1,29 @@
+name: Biological mechanism vector export acceptance
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/bio-export-acceptance.yml"
+      - "vectorstudio/bio_export_acceptance.py"
+      - "vectorstudio/bio_pro_geometry.py"
+permissions:
+  contents: read
+jobs:
+  vectors:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install .
+      - run: sudo apt-get update && sudo apt-get install -y inkscape
+      - run: python -m unittest discover -s tests -p test_bio_components.py -v
+      - run: python -m vectorstudio.bio_export_acceptance --output mechanism --inkscape /usr/bin/inkscape
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: editable-mechanism-export
+          path: mechanism/
+          if-no-files-found: warn
