@@ -30,11 +30,11 @@ The optional universal pack format uses a ZIP containing `manifest.json` and dec
 }
 ```
 
-Only CC0-1.0, CC-BY-3.0 and CC-BY-4.0 are accepted by this initial contract. HTTPS links are recorded, not fetched. The user must verify each source and license before import; the manifest itself is not proof of rights. ZIP size, expanded size, item count, member names, missing members, encryption, symlinks and metadata are checked before import. Files are never extracted. Each asset goes through the existing SVG validation/rendering, normalized-content deduplication, thumbnails and portable provenance. Unsupported individual SVGs are counted, not rasterized. A local report records archive hash, added/duplicate/rejected counts, categories and reasons. This is not an all-or-nothing transaction for valid individual assets.
+The manifest and its per-item metadata are optional. The inclusive importer also scans unlisted SVG members. Missing authors, source links and licenses are recorded as unregistered; other declared licenses are preserved as review-required. Explicit --reviewed attestation applies only to complete supported CC0/CC BY records. HTTPS links are recorded, not fetched. The manifest itself is not proof of rights. ZIP size, expanded size, item count, member names, missing members, encryption, symlinks and metadata are checked before import. Files are never extracted. Each asset goes through the existing SVG validation/rendering, normalized-content deduplication, thumbnails and portable provenance. Unsupported individual SVGs are counted, not rasterized. A local report records archive hash, added/duplicate/rejected counts, categories and reasons. This is not an all-or-nothing transaction for valid individual assets.
 
-GUI: AssetHub → 导入通用科研素材包. CLI:
+GUI: AssetHub → 导入任意科研 SVG ZIP. Unknown or review-required records are marked in the browser and warned about on insertion or replacement; local draft use is distinct from publication permission. CLI:
 ```sh
 python -m vectorstudio.asset_manifest_pack --library ./AssetHub --archive ./pack.zip --reviewed
 ```
 
-The existing Bioicons pinned adapter is unchanged. This provides the common target for future audited Servier, NIH, Reactome and other source-specific adapters, not actual ingestion of those collections yet. No new third-party art or upstream application code is bundled.
+Bioicons desktop download/import now uses all categories and includes nonstandard or missing license records as review-required; the CLI retains the original conservative default, with --all-candidates for full intake. Actual unique compatible count still requires a real corpus run. This provides the common target for future audited Servier, NIH, Reactome and other source-specific adapters, not actual ingestion of those collections yet. No new third-party art or upstream application code is bundled.
