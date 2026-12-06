@@ -159,9 +159,11 @@ def main(argv=None):
     if args.action=="refine":
         with args.manifest.open("rb") as f:m=parse(f.read(65537))
         review_manifest(args.reference,args.svg,m)
+        checkpoint_digest=sha(args.checkpoint)
         predictor=load_predictor(args.checkpoint,args.config,args.device)
         binding,entries,im=refine(args.reference,args.svg,m,predictor,confirmed=args.confirmed)
-        result=save_masks(args.output,binding,entries,im,provenance={"provider":"local_sam2","config":args.config,"checkpoint_sha256":sha(args.checkpoint),"device":args.device})
+        if sha(args.checkpoint)!=checkpoint_digest:raise ValueError("Checkpoint changed during inference")
+        result=save_masks(args.output,binding,entries,im,provenance={"provider":"local_sam2","config":args.config,"checkpoint_sha256":checkpoint_digest,"device":args.device})
     elif args.action=="review":
         rows=review_masks(args.reference,args.svg,args.manifest);args.output.mkdir()
         for i,(label,im) in enumerate(rows):im.save(args.output/f"review-{i+1:02d}.png")
