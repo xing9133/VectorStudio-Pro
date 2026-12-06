@@ -1,0 +1,32 @@
+name: Chemical depiction and metabolic pathway acceptance
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/chemistry-acceptance.yml"
+      - "vectorstudio/chem_depict.py"
+      - "tests/test_chem_depict.py"
+permissions:
+  contents: read
+jobs:
+  chemistry:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ".[chemistry]"
+      - run: python -m unittest discover -s tests -p test_chem_depict.py -v
+      - run: python -m vectorstudio.chem_depict "C[C@H](O)C(=O)O" --output lactate-neutral.svg
+      - run: python -m vectorstudio.bio_gallery --output gallery
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chemistry-native-vectors-${{ matrix.os }}
+          path: |
+            lactate-neutral.svg
+            gallery/
