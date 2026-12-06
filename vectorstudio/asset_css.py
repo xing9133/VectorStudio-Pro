@@ -27,6 +27,17 @@ def declarations(raw,paint):
             continue # no filter/effect permitted; render gate checks
         if k=="vector-effect" and v=="none":continue
         if k=="isolation" and v in {"auto","isolate"}:continue # no blend modes or filters permitted
+        # These editor hints/defaults are not needed by native geometry.
+        # Non-default blending remains unsupported; the caller's exact
+        # pre/post render gate must pass for every removed declaration.
+        if k=="mix-blend-mode" and v=="normal":continue
+        if k=="-inkscape-font-specification" and len(v)<=256 and re.fullmatch(r"[\w .,'\"+\-]+",v):continue
+        if k=="-inkscape-stroke" and v=="none":continue
+        if k=="text-align" and v in {"start","end","left","right","center","justify"}:continue
+        if k=="font-variation-settings" and v=="normal":continue
+        if k=="font-variant-ligatures" and v=="normal":continue
+        if k=="white-space" and v=="normal":continue
+        if k=="color-interpolation-filters" and v in {"auto","sRGB","linearRGB"}:continue
         if k not in paint:raise ValueError("Unsupported inline CSS property: "+k[:60])
         if re.search(r"(?i)(?:url\s*\(|https?:|data:|javascript:)",v):
             if k not in {"fill","stroke","clip-path"} or not LOCAL.fullmatch(v):
