@@ -1,5 +1,59 @@
 # VectorStudio Pro
 
+## 当前开发阶段：V3.5.35（2026-12-06，源码测试版）
+
+**AI 驱动的高保真科研图形矢量重建与专业编辑工作站。** 默认分支 `main` 已包含 V3.5.34–V3.5.35 的主要源码；这不是正式 EXE 或 GitHub Release。Python 包元数据目前仍为 `0.1.0.dev1`，与开发阶段编号不同，待正式打包前统一。
+
+### 当前功能与验收状态
+
+| 功能 | 当前状态 |
+|---|---|
+| Cell Precision 64、多引擎矢量复刻 | 已实现；实际引擎需另行准备 |
+| 图形与原生文字层分离、固定文字遮罩保真度 | 已实现，需核对残留与遮罩 |
+| OCR 文字属性表、原生文字批量编辑 | 已实现；统一文字表专项 Windows/Linux 测试通过 |
+| Codex / DeepSeek 开放类别识别 | 接口与审阅流程已实现；真实账户推理待实机验证 |
+| SAM 2.1 精细分割 | 可选本地适配器；模拟掩膜回归通过，实际模型权重与分割质量待验收 |
+| 语义分组及局部精修 | 支持候选分组；尚不能保证完整独立对象提取 |
+| 矢量编辑、素材库、SVG/PDF/PPTX 导出 | 已有实现；复杂图及 Office/Illustrator 实机兼容仍待验证 |
+| TIFF/PNG/JPEG 自定义 DPI 专业导出 | 待开发 |
+| AI 自由绘图 | 默认隐藏于高级实验功能，不再作为重点 |
+
+### Windows 快速开始
+
+安装 Python 3.12（含 Tk）及 Git。首次克隆：
+
+```powershell
+git clone https://github.com/xing9133/VectorStudio-Pro.git
+cd VectorStudio-Pro
+.\scripts\install_local_windows.ps1 -Launch
+```
+
+已有源码：先确认本地修改已妥善保存，在干净的仓库执行 `git pull --ff-only`，再运行安装脚本。脚本只准备 Python 项目，不自动安装外部 Cell/OCR/SAM 模型，也不调用付费 AI。
+
+若 PowerShell 策略不允许执行脚本，参阅 [本地安装与真实 Codex 验收](docs/LOCAL_ACCEPTANCE_V3535.md) 的手工安装步骤。第一轮可直接导入已有 SVG 和对齐原图，使用已登录的原生 Codex CLI，暂不安装 SAM。
+
+### 最新模块与文档
+
+- [图形与文字层分离](vectorstudio/manual_label_layers.py)、[非文字区域保真度](vectorstudio/graphic_metrics.py)
+- [开放类别 AI 识别](docs/SEMANTIC_AI.md)、[语义区域分组](docs/SEMANTIC_REGIONS.md)
+- [SAM 2.1 掩膜分割](docs/SEMANTIC_MASKS.md)
+- [文字属性表](vectorstudio/text_table_ui.py)、[OCR 校对界面](vectorstudio/ocr_dialog.py)
+- [当前验收状态](PROJECT_STATUS.md)
+
+### 最新已核实回归（源码快照 b40df349）
+
+- [统一文字表专项](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47645395675)：Windows、Linux 均成功。
+- [完整离线引擎回归](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47645395688)：Windows、PPTX visual、vector PDF 成功；Linux 外部 Cell 引擎准备阶段失败。
+- [真实科研图回归](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47645395673)：外部引擎准备失败。两项失败日志均报告 GitHub HTTPS 用户名认证错误（exit 128），并非已确认的绘图算法失败；仍需要排除外部依赖访问问题后重新运行。
+
+以上是指定快照的工程证据，不代表全部功能已正式验收，也不代表真实 Codex/SAM 已经运行。下一步优先完成 DPI 导出及本地实机验收，不扩大原创绘图功能。
+
+---
+
+## 历史开发记录（V3.2 及以前）
+
+以下保留此前各阶段的安装、接口、功能和授权说明，属于历史记录。与上方当前状态冲突的旧版限制或界面描述不再作为当前版本说明。
+
 Private development package for offline, editable diagram tracing. Not a finished app or published release.
 
 Requires Python 3.12. First installation normally gets dependencies from the package index; once installed the CLI does not install or download anything.
