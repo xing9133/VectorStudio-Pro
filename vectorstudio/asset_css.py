@@ -40,6 +40,8 @@ def declarations(raw,paint):
         if k=="color-interpolation-filters" and v in {"auto","sRGB","linearRGB"}:continue
         if k not in paint:raise ValueError("Unsupported inline CSS property: "+k[:60])
         if re.search(r"(?i)(?:url\s*\(|https?:|data:|javascript:)",v):
+            quoted=re.fullmatch(r"""url\(\s*(['"])#([A-Za-z_][A-Za-z0-9_.:-]{0,127})\1\s*\)""",v)
+            if quoted:v="url(#"+quoted[2]+")"
             if k not in {"fill","stroke","clip-path"} or not LOCAL.fullmatch(v):
                 raise ValueError("External or unsupported CSS reference")
         result[k]=v
