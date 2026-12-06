@@ -94,6 +94,7 @@ class EditorDialog:
         ttk.Button(nav,text="素材署名清单…",command=self.export_attribution).pack(side="right",padx=3)
         ttk.Button(sets,text="素材库…",command=self.toggle_assets).pack(side="left",padx=3)
         ttk.Button(sets,text="对齐/等距…",command=self.layout_dialog).pack(side="left",padx=3)
+        ttk.Button(sets,text="复制对象",command=self.duplicate_selected).pack(side="left",padx=3)
         ttk.Button(bar,text="添加文字…",command=self.new_text).pack(side="left",padx=2)
         self.panes=panes=ttk.Panedwindow(w,orient="horizontal");panes.pack(fill="both",expand=True,padx=6)
         self.views=[]
@@ -295,6 +296,20 @@ class EditorDialog:
             x,y,sx,sy,keys=self.drag;self.drag=None
             if abs(event.x-x)+abs(event.y-y)>2:
                 self.execute(lambda:self.doc.move_many(keys,dx=(event.x-x)/sx,dy=(event.y-y)/sy))
+
+    def duplicate_selected(self):
+        keys=self.tree.selection()
+        if not keys:
+            self.status.set("请先选择要复制的根级对象或组合。");return
+        try:
+            vx,vy,w,h=self.doc.viewbox
+            step=max(1,min(w,h)*.025)
+            copied=self.doc.duplicate_objects(keys,step,step)
+            self.preview=self.doc.preview();self.refresh_tree()
+            self.tree.selection_set(copied);self.tree.see(copied[0])
+            self.select();self.selection_box()
+            self.status.set("已复制原生矢量对象，保留素材来源及内部引用，可撤销。")
+        except Exception as exc:self.status.set("复制未完成："+str(exc))
 
     def layout_dialog(self):
         from .object_layout import MODES,LABELS
