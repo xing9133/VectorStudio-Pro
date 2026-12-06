@@ -1,0 +1,37 @@
+name: High resolution public reference multi-engine comparison
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/highres-reference.yml"
+      - "benchmarks/highres_public_reference.py"
+permissions:
+  contents: read
+jobs:
+  highres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -c requirements-stage1.lock .
+      - run: python benchmarks/highres_public_reference.py
+      - name: Set up pinned Cell runtime
+        run: |
+          git clone --quiet https://github.com/aka-num/cell-su7free.git "$RUNNER_TEMP/cell-su7free"
+          git -C "$RUNNER_TEMP/cell-su7free" checkout --quiet 79244920f94b127e87fb958ab1b7418b25e70500
+          python -m venv "$RUNNER_TEMP/cell-runtime"
+          "$RUNNER_TEMP/cell-runtime/bin/python" -m pip install -r "$RUNNER_TEMP/cell-su7free/requirements.txt"
+      - name: Measure five native offline candidates
+        run: |
+          python -m vectorstudio.reference_acceptance highres-reference.png --input-kind diagram --offline --cell-checkout "$RUNNER_TEMP/cell-su7free" --cell-python "$RUNNER_TEMP/cell-runtime/bin/python" --pending Codex-direct --pending Codex-hybrid --output highres-results --credit "Moraes et al., Pharmaceuticals 14(5), 416 (2021), Fig. 2; doi:10.3390/ph14050416; CC BY 4.0; derived reconstructions."
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: highres-public-reference
+          path: |
+            highres-results/
+            highres-source.json
+          if-no-files-found: warn
