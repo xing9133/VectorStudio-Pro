@@ -8,6 +8,9 @@ on:
       - "vectorstudio/chatgpt_artwork_batch.py"
       - "vectorstudio/tt_image_provider.py"
       - "tests/test_generated_vault.py"
+      - "tests/test_visual_asset_reuse.py"
+      - "vectorstudio/siwc_asset_review.py"
+      - "vectorstudio/ai_asset_first.py"
 permissions:
   contents: read
 jobs:
@@ -27,3 +30,5 @@ jobs:
       - run: python -m unittest discover -s tests -p test_siwc_layout.py -v
       - run: python -m unittest discover -s tests -p test_ai_asset_first.py -v
       - run: python -m unittest discover -s tests -p test_tt_image_provider.py -v
+
+      - run: python -m unittest discover -s tests -p test_visual_asset_reuse.py -v
