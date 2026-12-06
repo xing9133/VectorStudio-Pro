@@ -249,6 +249,16 @@ class SVGDocument:
         self.change(lambda:self.root.append(group))
         return key
 
+    def preview_asset_replacement(self,key,data):
+        from .asset_replace import plan
+        return plan(self,key,data)
+
+    def apply_asset_replacement(self,proposal):
+        if xml(self.root)!=proposal["source_state"]:raise ValueError("Document changed; preview replacement again")
+        # The proposal is constructed internally from validated SVG and a copy.
+        self.change(lambda:setattr(self,"root",deepcopy(proposal["root"])))
+        return proposal["key"]
+
     def add_text(self,text,x,y,*,size=24.,color="#333333"):
         if not isinstance(text,str) or not text.strip() or len(text)>512 or any(ord(c)<32 for c in text):
             raise ValueError("Enter one nonempty text line")

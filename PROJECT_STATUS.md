@@ -268,3 +268,7 @@ Latest pre-AssetHub main dc0599b complete regression, real SCI and packaged Wind
 ## V3.0b manual drawing and local asset pane
 
 Added blank native canvas, new text objects, ten original geometric seed symbols, actual paged thumbnail pane, folder scan worker, click/drag insertion and metadata editing, saved project roundtrip and Tk widget regression. No third-party assets imported. New CI pending; actual user library compatibility and PPTX import remain unverified.
+
+## V3.0c reviewed native replacement and Windows DB fix
+
+V3.0a Windows regression (47589941740) found SQLite handle cleanup error; explicitly close every connection after transaction. Added conservative single-root-object replacement, before/after preview, hidden retained original, outside-region RGBA guard and stale-plan/undo tests. Real user assets not available; region reconstruction and PPTX extraction remain open. Exact new head CI pending.

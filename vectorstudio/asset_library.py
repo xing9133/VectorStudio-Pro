@@ -1,5 +1,6 @@
 """Local-only managed SVG library, exact content deduplication and thumbnails."""
 import os,sqlite3,tempfile
+from contextlib import contextmanager
 from pathlib import Path
 from .ai_profiles import config_path
 from .asset_svg import normalize,digest,MAX_ASSET
@@ -17,8 +18,12 @@ class Library:
         with self.connect() as c:c.execute("""CREATE TABLE IF NOT EXISTS assets(
             id TEXT PRIMARY KEY,name TEXT NOT NULL,category TEXT NOT NULL,tags TEXT NOT NULL,
             provenance TEXT NOT NULL,license TEXT NOT NULL, favorite INTEGER DEFAULT 0)""")
+    @contextmanager
     def connect(self):
-        c=sqlite3.connect(self.db,timeout=10);c.row_factory=sqlite3.Row;return c
+        c=sqlite3.connect(self.db,timeout=10);c.row_factory=sqlite3.Row
+        try:
+            with c:yield c
+        finally:c.close()
     def _path(self,key,suffix,folder):
         if len(key)!=64 or any(x not in "0123456789abcdef" for x in key):raise ValueError("Invalid asset ID")
         return folder/(key+suffix)

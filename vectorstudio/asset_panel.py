@@ -29,6 +29,7 @@ class AssetPanel:
         ttk.Button(nav,text="上页",command=lambda:self.page(-1)).pack(side="left")
         ttk.Button(nav,text="下页",command=lambda:self.page(1)).pack(side="left")
         ttk.Button(self.frame,text="插入选中素材",command=self.insert_center).pack(fill="x",pady=2)
+        ttk.Button(self.frame,text="替换画布选中对象…",command=self.replace_selected).pack(fill="x",pady=2)
         ttk.Button(self.frame,text="分类 / 标签 / 收藏…",command=self.metadata).pack(fill="x",pady=2)
         ttk.Label(self.frame,textvariable=self.notice,wraplength=190).pack(anchor="w")
         self.refresh()
@@ -68,6 +69,12 @@ class AssetPanel:
     def insert_center(self):
         key=self.selected()
         if key:self.insert(key)
+    def replace_selected(self):
+        key=self.selected()
+        if not key:return
+        try:self.editor.replace_asset(self.library.get(key))
+        except Exception as exc:self.notice.set("未替换："+str(exc))
+
     def metadata(self):
         key=self.selected()
         if not key:return

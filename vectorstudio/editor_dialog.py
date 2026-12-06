@@ -141,6 +141,38 @@ class EditorDialog:
         self.status.set("已插入原生矢量组合，可移动、缩放、展开子对象及撤销。")
         return key
 
+    def replace_asset(self,data):
+        keys=self.tree.selection()
+        if len(keys)!=1:raise ValueError("请先选择一个独立对象或已组合的根级对象。")
+        proposal=self.doc.preview_asset_replacement(keys[0],data)
+        dlg=tk.Toplevel(self.window);dlg.title("局部素材替换预览");dlg.transient(self.window)
+        prior=self.window.grab_current()
+        pane=ttk.Frame(dlg,padding=10);pane.pack(fill="both",expand=True)
+        photos=[]
+        vx,vy,w,h=self.doc.viewbox;x,y,X,Y=proposal["box"]
+        a=proposal["before"];sx,sy=a.width/w,a.height/h
+        pad=12
+        crop=(max(0,int((x-vx)*sx)-pad),max(0,int((y-vy)*sy)-pad),min(a.width,int((X-vx)*sx)+pad+1),min(a.height,int((Y-vy)*sy)+pad+1))
+        for col,(label,image) in enumerate((("替换前",proposal["before"]),("替换后",proposal["after"]))):
+            image=white(image.crop(crop));image.thumbnail((360,300),Image.Resampling.LANCZOS)
+            photo=ImageTk.PhotoImage(image,master=dlg);photos.append(photo)
+            ttk.Label(pane,text=label).grid(row=0,column=col)
+            ttk.Label(pane,image=photo).grid(row=1,column=col,padx=5,pady=5)
+        dlg.photos=photos
+        ttk.Label(pane,text="仅替换你选中的完整对象。原对象保留为隐藏对象，画布其他像素经过检查；不自动补全遮挡背景或判断生物学含义。",wraplength=620).grid(row=2,column=0,columnspan=2,pady=5)
+        def close():
+            dlg.destroy()
+            if prior is not None and prior.winfo_exists():prior.grab_set()
+        def apply():
+            try:key=self.doc.apply_asset_replacement(proposal)
+            except Exception as exc:messagebox.showerror("未替换",str(exc),parent=dlg);return
+            close();self.preview=self.doc.preview();self.refresh_tree()
+            self.tree.selection_set(key);self.tree.see(key);self.select();self.selection_box()
+            self.status.set("替换已应用，旧对象保留为隐藏对象，可撤销。请核对科学含义。")
+        ttk.Button(pane,text="取消",command=close).grid(row=3,column=0,pady=6)
+        ttk.Button(pane,text="确认替换",command=apply).grid(row=3,column=1,pady=6)
+        dlg.protocol("WM_DELETE_WINDOW",close);dlg.grab_set()
+
     def new_text(self):
         content=simpledialog.askstring("新建文字","输入科研标签（单行）",parent=self.window)
         if not content:return

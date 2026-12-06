@@ -337,3 +337,7 @@ Managed user-local SVG and thumbnail files plus SQLite index, exact normalized-c
 ## V3.0b manual drawing and AssetHub pane
 
 Desktop 新建绘图 creates an empty native canvas. Open 素材库 in either a blank drawing or a reconstructed document; local folder import runs in a thread, browse/search 30 thumbnails per page, edit metadata and favorite, double-click or drag onto the right preview to insert editable groups. Ten original simple schematic symbols are seeded locally; not a comprehensive or anatomically verified icon library. Add native scientific text and existing connectors. Inserted geometry and local definitions are embedded into SVG/.vsproj. No personal material committed. Complex SVG/PPTX imports and semantic replacement remain separate.
+
+## V3.0c reviewed isolated-object replacement
+
+Choose a single visible root-level object/group, select an AssetHub SVG, preview the actual local before/after render and explicitly confirm. Fits the source viewport into the old object's visible box, keeps old object hidden at its original paint order, inserts editable geometry beside it, verifies no RGBA difference outside its visible contribution (+2px antialiasing), refuses referenced/locked/large objects and stale plans. No automatic segmentation, hidden-background reconstruction, or semantic equivalence claim. Fixed Windows SQLite connection lifetime after actual CI detected a file handle leak.
