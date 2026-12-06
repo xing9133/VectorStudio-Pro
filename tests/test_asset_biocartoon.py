@@ -2,7 +2,7 @@ import tempfile,unittest,sqlite3
 from pathlib import Path
 from unittest.mock import patch
 from vectorstudio.asset_library import Library
-from vectorstudio.asset_biocartoon import FIELDS,counts,search,import_asset
+from vectorstudio.asset_biocartoon import FIELDS,counts,search,import_asset,import_batch
 SVG=b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 60"><ellipse cx="50" cy="30" rx="40" ry="20" fill="#9988bb"/></svg>'
 class CatalogTests(unittest.TestCase):
     def test_catalog_vs_native_counts_and_provenance(self):
@@ -28,4 +28,10 @@ class CatalogTests(unittest.TestCase):
                 self.assertTrue(new);self.assertIn("NIH",lib.sources(key)[0]["provenance"])
                 self.assertEqual(lib.sources(key)[0]["license"],"Review required: PD")
                 self.assertFalse(import_asset(db,lib,"a",consent=True)[1])
+                fetch.assert_called_once()
+                report=import_batch(db,lib,["a","a","b","c"],consent=True)
+                self.assertEqual((report["scanned"],report["added"],report["duplicates"],report["rejected"]),(3,0,1,2))
+                self.assertEqual(report["imported"],[{"catalog_id":"a","local_id":key}])
+                fetch.assert_called_once()
+                self.assertTrue((lib.root/"catalogs"/"biocartoon-last-batch.json").is_file())
 if __name__=="__main__":unittest.main()
