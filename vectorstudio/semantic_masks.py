@@ -118,6 +118,13 @@ def load_masks(source,svg,path):
     if not items:raise ValueError("No accepted masks")
     return doc,binding,items
 
+def review_masks(source,svg,path):
+    """Current hash-checked masks, not stale saved screenshots."""
+    doc,binding,items=load_masks(source,svg,path)
+    im=read_diagram(source)
+    if sha(source)!=binding["reference_sha256"]:raise ValueError("Reference changed")
+    return [(r["label"],mask_preview(im,mask)) for r,mask,_ in items]
+
 def apply_masks(source,svg,path,output,*,confirmed=False):
     if confirmed is not True:raise ValueError("Review each pixel mask and explicitly confirm")
     output=Path(output)
@@ -146,13 +153,20 @@ def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__);sub=p.add_subparsers(dest="action",required=True)
     r=sub.add_parser("refine");r.add_argument("reference",type=Path);r.add_argument("svg",type=Path);r.add_argument("manifest",type=Path);r.add_argument("--checkpoint",type=Path,required=True);r.add_argument("--config",choices=CONFIGS,default=CONFIGS[0]);r.add_argument("--device",choices=("cpu","cuda"),default="cpu");r.add_argument("--confirmed",action="store_true",required=True);r.add_argument("--output",type=Path,required=True)
     a=sub.add_parser("apply");a.add_argument("reference",type=Path);a.add_argument("svg",type=Path);a.add_argument("manifest",type=Path);a.add_argument("--confirmed",action="store_true",required=True);a.add_argument("--output",type=Path,required=True)
+    v=sub.add_parser("review");v.add_argument("reference",type=Path);v.add_argument("svg",type=Path);v.add_argument("manifest",type=Path);v.add_argument("--output",type=Path,required=True)
     args=p.parse_args(argv)
+    if args.output.exists() or args.output.is_symlink() or not args.output.parent.is_dir():raise ValueError("Choose new output directory")
     if args.action=="refine":
         with args.manifest.open("rb") as f:m=parse(f.read(65537))
         review_manifest(args.reference,args.svg,m)
         predictor=load_predictor(args.checkpoint,args.config,args.device)
         binding,entries,im=refine(args.reference,args.svg,m,predictor,confirmed=args.confirmed)
         result=save_masks(args.output,binding,entries,im,provenance={"provider":"local_sam2","config":args.config,"checkpoint_sha256":sha(args.checkpoint),"device":args.device})
+    elif args.action=="review":
+        rows=review_masks(args.reference,args.svg,args.manifest);args.output.mkdir()
+        for i,(label,im) in enumerate(rows):im.save(args.output/f"review-{i+1:02d}.png")
+        result={"review_only":True,"labels":[label for label,_ in rows]}
+        (args.output/"labels.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
     else:result=apply_masks(args.reference,args.svg,args.manifest,args.output,confirmed=args.confirmed)
     print(json.dumps(result,ensure_ascii=False));return 0
 if __name__=="__main__":raise SystemExit(main())
