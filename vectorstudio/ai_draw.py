@@ -34,6 +34,7 @@ def main(argv=None):
     a=sub.add_parser("patch");a.add_argument("scene",type=Path);a.add_argument("patch",type=Path);a.add_argument("--output",required=True,type=Path)
     a=sub.add_parser("propose-edit");a.add_argument("scene",type=Path);a.add_argument("instruction",type=Path);a.add_argument("--output",required=True,type=Path);provider_args(a)
     a=sub.add_parser("assets");a.add_argument("query");a.add_argument("--library",required=True,type=Path)
+    a=sub.add_parser("bind-artwork");a.add_argument("scene",type=Path);a.add_argument("--node",required=True);a.add_argument("--asset-id",required=True);a.add_argument("--library",required=True,type=Path);a.add_argument("--base-revision",required=True);a.add_argument("--output",required=True,type=Path)
     args=p.parse_args(argv)
     if args.command=="render":
         scene=loads(read(args.scene));lib=Library(args.library) if args.library else None
@@ -43,6 +44,10 @@ def main(argv=None):
         doc.export(folder/"drawing.svg");doc.preview().save(folder/"preview.png")
         write(folder/"scene.json",dumps(scene));write(folder/"report.json",json.dumps(report,ensure_ascii=False,indent=2))
         print(json.dumps(report,ensure_ascii=True));return 0
+    if args.command=="bind-artwork":
+        from .image_scene_bridge import bind
+        result=bind(loads(read(args.scene)),args.node,Library(args.library),args.asset_id,base_revision=args.base_revision)
+        write(args.output,dumps(result));return 0
     if args.command=="revision":print(revision(loads(read(args.scene))));return 0
     if args.command=="assets":print(json.dumps(candidates(Library(args.library),args.query),ensure_ascii=True));return 0
     if args.command=="propose-edit":
