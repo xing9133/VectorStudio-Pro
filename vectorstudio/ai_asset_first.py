@@ -8,7 +8,7 @@ import re
 from .ai_scene import validate
 from .asset_synonyms import groups,norm
 from .ai_assets import candidates
-from .asset_biocartoon import search,import_asset
+from .asset_biocartoon import search,import_asset,exact_candidates
 from .bio_components import DEFAULTS
 
 # Native labels, modification symbols, and geometry with explicit parameters
@@ -51,12 +51,12 @@ def plan(scene,library,*,download=False):
             local=candidates(library,query,limit=100)
             catalog=search(path,query,limit=200,svg_only=True) if catalog_ready else []
             local_exact=[r for r in local if exact(r["name"],query)]
-            catalog_exact=[r for r in catalog if exact(r["title"],query)]
+            catalog_exact=exact_candidates(path,query) if catalog_ready else []
             memo[query]=(local,local_exact,catalog,catalog_exact)
         local,local_exact,catalog,catalog_exact=memo[query]
         record={"node":key,"query":query,"local_candidates":len(local),"catalog_candidates":len(catalog),
           "local_shortlist":[{"id":r["asset_id"],"name":r["name"]} for r in local[:8]],
-          "catalog_shortlist":[{"id":r["id"],"name":r["title"],"source":r["source_name"],"license":r["license"]} for r in catalog[:8]],
+          "catalog_shortlist":[{"id":r["id"],"name":r["title"],"source":r["source_name"],"license":r["license"]} for r in (catalog_exact or catalog)[:8]],
           "catalog_available":catalog_ready}
         asset_id=None
         approved=[]
@@ -76,7 +76,7 @@ def plan(scene,library,*,download=False):
             else:
                 record["decision"]="catalog_import_failed"
                 # Bound attempts; never retry failed candidates indefinitely.
-                for candidate in catalog_exact[:3]:
+                for candidate in catalog_exact[:16]:
                     try:
                         asset_id,_=import_asset(path,library,candidate["id"],consent=True)
                     except (ValueError,OSError,RuntimeError):continue
