@@ -345,3 +345,7 @@ Choose a single visible root-level object/group, select an AssetHub SVG, preview
 ## V3.1a conservative PPTX asset extraction
 
 AssetHub can import a local .pptx (up to 256 MiB), extracting the original embedded SVG from a picture's SVG relationship, and explicit native rectangular/elliptic/diamond shapes with direct RGB/no-fill and simple lines. Original embedded asset does not include slide crop/rotation; no raster fallback. Reject native text, complex groups, theme-only color, custom geometry, SmartArt, EMF/WMF and legacy .ppt; report counts/reasons. This is not general PowerPoint-to-SVG conversion. Fixed normalized viewport precision for wide assets. No user PPTX available or uploaded.
+
+## V3.1.1–2 native medical PowerPoint import
+
+AssetHub supports trusted legacy `.ppt` through locally installed LibreOffice (or manual Save As PPTX), nested native groups, explicit freeform Béziers and simple RGB paint with rotation/flip. Reject entire unsupported group, no raster substitution. See [native importer limitations](docs/PPT_NATIVE_IMPORT.md). Personal source files remain local. The independent sample comparison is not proof of all PowerPoint rendering parity.

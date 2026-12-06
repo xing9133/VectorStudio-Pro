@@ -17,7 +17,7 @@ class AssetPanel:
         search.bind("<Return>",lambda _:self.refresh(reset=True))
         bar=ttk.Frame(self.frame);bar.pack(fill="x")
         self.import_button=ttk.Button(bar,text="导入目录…",command=self.import_folder);self.import_button.pack(side="left")
-        self.ppt_button=ttk.Button(self.frame,text="导入 PPTX 素材…",command=self.import_pptx);self.ppt_button.pack(fill="x",pady=2)
+        self.ppt_button=ttk.Button(self.frame,text="导入 PPT / PPTX 素材…",command=self.import_pptx);self.ppt_button.pack(fill="x",pady=2)
         ttk.Button(bar,text="搜索",command=lambda:self.refresh(reset=True)).pack(side="left")
         self.tree=ttk.Treeview(self.frame,show="tree",selectmode="browse",height=9)
         style=ttk.Style(self.frame);style.configure("AssetHub.Treeview",rowheight=64)
@@ -95,10 +95,13 @@ class AssetPanel:
         if folder:self.start(lambda:self.library.scan(folder))
     def import_pptx(self):
         if self.future is not None:return
-        path=filedialog.askopenfilename(parent=self.editor.window,filetypes=[("PowerPoint","*.pptx")])
+        path=filedialog.askopenfilename(parent=self.editor.window,filetypes=[("PowerPoint","*.ppt *.pptx")])
         if not path:return
-        from .asset_pptx import extract
-        self.start(lambda:extract(path,self.library))
+        from pathlib import Path
+        legacy=Path(path).suffix.lower()==".ppt"
+        if legacy and not messagebox.askyesno("旧版 PPT","仅导入可信来源。将调用本机 LibreOffice 将旧版 PPT 转为临时 PPTX，不修改原文件，不调用在线转换服务。继续？",parent=self.editor.window):return
+        from .asset_legacy_ppt import import_deck
+        self.start(lambda:import_deck(path,self.library,trusted=legacy))
 
     def start(self,fn):
         if self.future is not None:return

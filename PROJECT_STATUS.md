@@ -280,3 +280,7 @@ Added local bounded PPTX ZIP extraction for original embedded SVG and explicit s
 ## V3.1b packaged AssetHub acceptance
 
 Extend Windows build path filters to all application source/dependencies. Actual frozen smoke now creates local SQLite assets, seeds/deduplicates originals, extracts an explicitly colored PowerPoint native shape from a generated deck, inserts SVG, replaces a single asset, saves/reopens project, and exercises existing local web. Strict UTF-8 PPTX XML guard. New package and CI pending; no third-party assets or private user decks in repo.
+
+## V3.1 native groups and legacy PPT
+
+Preceding exact head 45d9974 all regression, real figure and portable smoke passed (47590469668/714/633). Native group adapter developed using real local medical decks: 151/152 rendered, eight independent comparisons seven >.99 and one .937. Integrated guarded library import and optional local legacy conversion, generated regression fixtures. Local actual native geometry test only; full integrated library import, packaging and Windows legacy conversion still need tests. No private source assets uploaded. Latest CI pending.

@@ -1,7 +1,7 @@
-"""Extract embedded original SVG assets and bounded simple native PPTX shapes.
+"""Extract original SVG, simple native shapes and supported DrawingML groups.
 
-The original PPTX is never modified. Unsupported groups/custom geometry are
-reported; raster fallbacks are never imported as vectors.
+The original deck is never modified. Unsupported objects are reported whole;
+raster fallbacks are never imported as vectors.
 """
 import io,math,posixpath,re
 from pathlib import Path
@@ -10,6 +10,7 @@ from xml.etree import ElementTree as ET
 from .asset_svg import MAX_ASSET,T,normalize
 from .svg_document import xml
 from .asset_library import Library
+from .ppt_native import group_svg
 
 A="{http://schemas.openxmlformats.org/drawingml/2006/main}"
 P="{http://schemas.openxmlformats.org/presentationml/2006/main}"
@@ -88,20 +89,23 @@ def native_shape(shape):
 def extract(path,library):
     path=Path(path)
     if path.suffix.lower()!=".pptx" or path.stat().st_size>MAX_ZIP:raise ValueError("Choose a PPTX up to 256 MiB (legacy PPT not supported)")
-    stats={"scanned":0,"added":0,"duplicates":0,"rejected":0,"embedded_svg":0,"native_shapes":0,"errors":[],"truncated":False}
+    stats={"scanned":0,"added":0,"duplicates":0,"rejected":0,"embedded_svg":0,"native_shapes":0,"native_groups":0,"native_freeforms":0,"errors":[],"truncated":False}
     with ZipFile(path) as z:
         infos=z.infolist()
         if len(infos)>20000 or len({i.filename for i in infos})!=len(infos):raise ValueError("Invalid PPTX archive entries")
-        slides=sorted(n for n in z.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml",n))
+        slides=sorted((n for n in z.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml",n)),key=lambda n:int(re.search(r"slide(\d+)\.xml$",n)[1]))
         for slide in slides:
             root=parse(z,slide);rels=relation(z,slide)
             tree=root.find(".//"+P+"spTree")
             if tree is None:continue
+            titles=[" ".join(t.text or "" for t in node.iter(A+"t")).strip() for node in tree if node.tag==P+"sp"]
+            title=next((v for v in titles if 1<=len(v)<=120 and "Servier Medical Art" not in v),"")
             for node in tree:
                 if node.tag not in {P+"pic",P+"sp",P+"grpSp",P+"graphicFrame",P+"cxnSp"}:continue
                 if stats["scanned"]>=5000:stats["truncated"]=True;return stats
                 stats["scanned"]+=1
                 name=next((v.get("name","") for v in node.iter(P+"cNvPr")),"")[:150] or f"Object {stats['scanned']}"
+                if title:name=(title+" · "+name)[:200]
                 try:
                     if node.tag==P+"pic":
                         blip=node.find(".//"+ASVG+"svgBlip")
@@ -110,9 +114,14 @@ def extract(path,library):
                         if not target:raise ValueError("External or missing SVG part")
                         data=read(z,target,MAX_ASSET);kind="embedded_svg"
                         # Import the original SVG rather than the cropped/rotated slide rendering.
+                    elif node.tag==P+"grpSp" or node.tag==P+"cxnSp" or (node.tag==P+"sp" and node.find(P+"spPr/"+A+"custGeom") is not None):
+                        data=group_svg(node);kind="native_groups" if node.tag==P+"grpSp" else "native_freeforms"
+                        data,im=normalize(data);bounds=im.getchannel("A").getbbox()
+                        if not bounds or bounds[0]==0 or bounds[1]==0 or bounds[2]==im.width or bounds[3]==im.height:
+                            raise ValueError("Potential clipping at asset viewport; original retained")
                     elif node.tag==P+"sp":data=native_shape(node);kind="native_shapes"
-                    else:raise ValueError("Group/connector/SmartArt/custom drawing requires later adapter")
-                    _,new=library.add(data,name,"PPTX素材",name,"User PPTX local extraction; "+kind,"Unknown; user must verify")
+                    else:raise ValueError("Unsupported SmartArt/graphic frame")
+                    _,new=library.add(data,name,"PPTX素材",name,"Local "+path.name[:100]+" / "+Path(slide).stem+" / "+kind,"Unknown; user must verify")
                     stats[kind]+=1;stats["added" if new else "duplicates"]+=1
                 except Exception as exc:
                     stats["rejected"]+=1

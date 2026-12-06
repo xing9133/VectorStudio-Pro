@@ -1,0 +1,7 @@
+# V3.1 native medical PowerPoint import
+
+Legacy .ppt conversion uses optional locally installed LibreOffice, only for a trusted local source explicitly confirmed by the user. An isolated temporary profile and output folder are used; conversion source hash checked. Windows can also use manual PowerPoint Save As PPTX. No PowerPoint COM conversion has been implemented.
+
+The native adapter retains nested groups, child coordinate spaces, rotation/flip, explicit RGB/no-fill, line widths/caps/joins, custom move/line/cubic/quadratic/close geometry and supported rectangle/ellipse/line/diamond members. Reject an entire group if any member is unsupported, including native text, images, gradients/themes, unsupported path guides/arcs/effects. New SVG uses padded native bounds and a rendered alpha edge gate. It does not promise exact Office fidelity, or arbitrary PPTX compatibility.
+
+Local medical deck prototype: 151 of 152 top-level groups converted and rendered; one native text group rejected. Eight isolated representative groups were compared against LibreOffice reference rendering; seven exceeded SSIM 0.99, one 0.937; RGB MAE 0.40–1.64. These are local reference comparisons, not validation of every group or Windows PowerPoint. Private/local source decks and extracted assets are not checked into this repository. The actual adapter module was developed against those local fixtures, and CI tests use generated synthetic shapes. License defaults remain unknown for arbitrary local input; source provenance does not grant redistribution rights.
