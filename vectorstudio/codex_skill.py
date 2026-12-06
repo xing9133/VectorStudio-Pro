@@ -82,19 +82,23 @@ def stage_skill(checkout,destination):
         raise ValueError("Pinned skill manifest missing")
 
 
-def run_codex(binary,work,home,python):
+def run_codex(binary,work,home,python,*,prompt=PROMPT,reference=True,allow_api_keys=True):
     # Preserve existing Codex authentication only, not arbitrary third-party keys.
     keep={"PATH","HOME","USERPROFILE","APPDATA","LOCALAPPDATA","SYSTEMROOT","WINDIR",
           "TMP","TEMP","LANG","LC_ALL","PATHEXT","COMSPEC","CODEX_HOME",
           "OPENAI_API_KEY","CODEX_API_KEY","CODEX_ACCESS_TOKEN"}
     env={k:v for k,v in os.environ.items() if k.upper() in keep}
+    if not allow_api_keys:
+        env={k:v for k,v in env.items() if k.upper() not in {"OPENAI_API_KEY","CODEX_API_KEY","CODEX_ACCESS_TOKEN"}}
     env.update(FREE_SVG_HOME=str(home),FREE_SVG_NO_SETUP="1",
                PATH=str(Path(python).parent)+os.pathsep+env.get("PATH",""),
                PYTHONUTF8="1",PYTHONDONTWRITEBYTECODE="1")
     cmd=[str(binary),"exec","--ignore-user-config","--ephemeral",
          "--sandbox","workspace-write","--skip-git-repo-check",
          "-c",'approval_policy="never"',"-c","sandbox_workspace_write.network_access=false",
-         "-c",'web_search="disabled"',"--image",str(work/"input.png"),PROMPT]
+         "-c",'web_search="disabled"']
+    if reference:cmd.extend(["--image",str(work/"input.png")])
+    cmd.append(prompt)
     try:
         result=subprocess.run(cmd,cwd=work,env=env,stdin=subprocess.DEVNULL,
                               stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=900,
