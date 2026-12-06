@@ -18,6 +18,16 @@
 | TIFF/PNG/JPEG 自定义 DPI 专业导出 | 待开发 |
 | AI 自由绘图 | 默认隐藏于高级实验功能，不再作为重点 |
 
+### 现代桌面 UI 预览（V3.5.35 收尾改造）
+
+界面采用统一蓝灰色设计系统、深色侧栏、双图预览卡片、分类编辑菜单和三栏编辑工作区。OCR 默认折叠高级设置。配置 AI 账号不会改变默认离线复刻引擎。已有命令保留，未修改矢量算法。
+
+- [第一版新版 UI 实际截图与双平台 GUI 回归](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47669737165)：通过，使用合成示意图。
+- [第一版 Windows x64 便携测试包](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47669646867/artifacts/15996286521)：打包和 EXE 自检通过。解压完整目录后运行 VectorStudioPro.exe；外部引擎与 AI 账户仍需单独配置。
+- [第二轮视觉微调的源码回归](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47670051808) 与 [便携包构建](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47670051829)：本次文档更新时尚未核实完成。
+
+以上是预览测试包，不是正式公开发行；不同 Windows 屏幕分辨率、125%/150% DPI 缩放及真实用户操作需要实机检查。自定义 DPI 位图导出仍待开发。
+
 ### Windows 快速开始
 
 安装 Python 3.12（含 Tk）及 Git。首次克隆：
