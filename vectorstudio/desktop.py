@@ -3,7 +3,7 @@
 import os
 from pathlib import Path
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, ttk, simpledialog
 
 from PIL import Image, ImageTk
 
@@ -67,6 +67,8 @@ class Desktop:
         self.editor_button.pack(side="left",padx=2)
         self.project_button = ttk.Button(toolbar,text="打开项目…",command=self.open_project)
         self.project_button.pack(side="left",padx=2)
+        self.new_button=ttk.Button(toolbar,text="新建绘图…",command=self.new_drawing)
+        self.new_button.pack(side="left",padx=2)
         self.quality_button=ttk.Button(toolbar,text="质量分析…",command=self.open_quality,state="disabled")
         self.quality_button.pack(side="left",padx=2)
         self.confirm = ttk.Checkbutton(root, text="我确认这是示意图或流程图，不是原始实验或临床影像",
@@ -340,6 +342,20 @@ class Desktop:
                 self.quality_dialog=QualityDialog(self.root,*self.images,fusion=self.job.result.get("fusion"),stem=self.source.stem)
             else:self.quality_dialog.window.lift()
         except Exception as exc:messagebox.showerror("质量分析失败",str(exc),parent=self.root)
+
+    def new_drawing(self):
+        if self.timer is not None:return
+        if self.editor_dialog is not None and self.editor_dialog.window.winfo_exists():
+            self.editor_dialog.window.lift();return
+        dimensions=simpledialog.askstring("新建科研绘图","画布宽、高（像素）",initialvalue="1200,800",parent=self.root)
+        if not dimensions:return
+        try:
+            from .svg_document import SVGDocument
+            from .editor_dialog import EditorDialog
+            w,h=map(int,dimensions.split(","))
+            doc=SVGDocument.blank(w,h)
+            self.editor_dialog=EditorDialog(self.root,Image.new("RGBA",(w,h),"white"),None,"Untitled",document=doc,blank=True)
+        except Exception as exc:messagebox.showerror("无法创建画布",str(exc),parent=self.root)
 
     def open_project(self):
         if self.timer is not None:return

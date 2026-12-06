@@ -228,6 +228,45 @@ class SVGDocument:
             else:node.attrib.pop("data-vs-locked",None)
         self.change(action)
 
+    @classmethod
+    def blank(cls,width=1200,height=800):
+        if type(width) is not int or type(height) is not int or not 64<=width<=8000 or not 64<=height<=8000 or width*height>16_000_000:
+            raise ValueError("Canvas must be 64–8000 pixels and at most 16 MP")
+        root=ET.Element("{"+NS+"}svg",{"width":str(width),"height":str(height),"viewBox":f"0 0 {width} {height}"})
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/"blank.svg";path.write_bytes(xml(root));return cls(path)
+
+    def add_asset(self,data,box):
+        from .asset_svg import build_group
+        vx,vy,w,h=self.viewbox
+        x,y,X,Y=box
+        if not(vx<=x<X<=vx+w and vy<=y<Y<=vy+h):
+            raise ValueError("Asset placement must be inside canvas")
+        if self.root.get("data-vs-locked")=="1" or any(self.root.get(k) is not None for k in ("transform","style","filter","mask","clip-path")):
+            raise ValueError("Unsupported or locked canvas root")
+        group=build_group(data,self.root,box)
+        key=group.get("id")
+        self.change(lambda:self.root.append(group))
+        return key
+
+    def add_text(self,text,x,y,*,size=24.,color="#333333"):
+        if not isinstance(text,str) or not text.strip() or len(text)>512 or any(ord(c)<32 for c in text):
+            raise ValueError("Enter one nonempty text line")
+        vx,vy,w,h=self.viewbox
+        if not all(math.isfinite(v) for v in (x,y,size)) or not(vx<=x<=vx+w and vy<=y<=vy+h and 4<=size<=512) or not re.fullmatch(r"#[0-9a-fA-F]{6}",color):
+            raise ValueError("Invalid text position or style")
+        if self.root.get("data-vs-locked")=="1" or any(self.root.get(k) is not None for k in ("transform","style","filter","mask","clip-path")):
+            raise ValueError("Unsupported or locked canvas root")
+        occupied={n.get("id") for n in self.root.iter()}
+        i=1
+        while f"vs-label-{i}" in occupied:i+=1
+        key=f"vs-label-{i}"
+        def action():
+            node=ET.SubElement(self.root,"{"+NS+"}text",{"id":key,"x":str(x),"y":str(y),"font-size":str(size),"font-family":"sans-serif","fill":color})
+            node.text=text
+        self.change(action)
+        return key
+
     def add_connector(self,start,end,*,kind="arrow",color="#333333",width=2.,head=10.):
         from .manual_connector import attributes
         if self.root.get("data-vs-locked")=="1" or any(self.root.get(k) is not None for k in ("transform","style","filter","mask","clip-path")):

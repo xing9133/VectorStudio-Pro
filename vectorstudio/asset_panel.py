@@ -1,0 +1,110 @@
+"""AssetHub side pane. Local imports run in a worker; drag inserts actual paths."""
+import tkinter as tk
+from tkinter import ttk,filedialog,simpledialog,messagebox
+from concurrent.futures import ThreadPoolExecutor
+from PIL import Image,ImageTk
+from .asset_library import Library
+from .asset_starter import seed
+
+class AssetPanel:
+    def __init__(self,parent,editor,library=None):
+        self.editor=editor;self.frame=ttk.Frame(parent,padding=4)
+        self.library=library or Library();self.pool=ThreadPoolExecutor(max_workers=1)
+        self.future=None;self.timer=None;self.closed=False;self.offset=0;self.drag_key=None;self.photos={}
+        self.query=tk.StringVar(self.frame);self.notice=tk.StringVar(self.frame,"本地素材 · 拖到右侧画布")
+        ttk.Label(self.frame,text="AssetHub 科研素材库").pack(anchor="w")
+        search=ttk.Entry(self.frame,textvariable=self.query,width=22);search.pack(fill="x",pady=3)
+        search.bind("<Return>",lambda _:self.refresh(reset=True))
+        bar=ttk.Frame(self.frame);bar.pack(fill="x")
+        self.import_button=ttk.Button(bar,text="导入目录…",command=self.import_folder);self.import_button.pack(side="left")
+        ttk.Button(bar,text="搜索",command=lambda:self.refresh(reset=True)).pack(side="left")
+        self.tree=ttk.Treeview(self.frame,show="tree",selectmode="browse",height=9)
+        style=ttk.Style(self.frame);style.configure("AssetHub.Treeview",rowheight=64)
+        self.tree.configure(style="AssetHub.Treeview")
+        self.tree.pack(fill="both",expand=True,pady=4)
+        self.tree.bind("<ButtonPress-1>",self.press)
+        self.tree.bind("<ButtonRelease-1>",self.release)
+        self.tree.bind("<Double-1>",lambda _:self.insert_center())
+        nav=ttk.Frame(self.frame);nav.pack(fill="x")
+        ttk.Button(nav,text="上页",command=lambda:self.page(-1)).pack(side="left")
+        ttk.Button(nav,text="下页",command=lambda:self.page(1)).pack(side="left")
+        ttk.Button(self.frame,text="插入选中素材",command=self.insert_center).pack(fill="x",pady=2)
+        ttk.Button(self.frame,text="分类 / 标签 / 收藏…",command=self.metadata).pack(fill="x",pady=2)
+        ttk.Label(self.frame,textvariable=self.notice,wraplength=190).pack(anchor="w")
+        self.refresh()
+        self.start(lambda:{"starter_added":seed(self.library)})
+    def refresh(self,reset=False):
+        if reset:self.offset=0
+        rows=self.library.search(self.query.get(),offset=self.offset,limit=30)
+        self.rows={r["id"]:r for r in rows}
+        self.tree.delete(*self.tree.get_children());self.photos.clear()
+        for row in rows:
+            key=row["id"]
+            try:
+                with Image.open(self.library.thumbnail(key)) as im:
+                    im=im.convert("RGBA");im.thumbnail((58,58))
+                    self.photos[key]=ImageTk.PhotoImage(im,master=self.frame)
+                self.tree.insert("","end",iid=key,text=("★ " if row["favorite"] else "")+row["name"],image=self.photos[key])
+            except OSError:self.tree.insert("","end",iid=key,text=row["name"]+" [缩略图缺失]")
+        self.notice.set(f"第 {self.offset//30+1} 页 · {len(rows)} 项；拖曳或双击插入。")
+    def page(self,direction):
+        old=self.offset;self.offset=max(0,self.offset+direction*30)
+        if self.offset!=old:self.refresh()
+        if not self.rows and self.offset>0:self.offset=old;self.refresh()
+    def selected(self):
+        keys=self.tree.selection();return keys[0] if keys else None
+    def press(self,event):self.drag_key=self.tree.identify_row(event.y) or None
+    def release(self,event):
+        key=self.drag_key;self.drag_key=None
+        if not key:return
+        canvas=self.editor.views[1]
+        x=event.x_root-canvas.winfo_rootx();y=event.y_root-canvas.winfo_rooty()
+        if 0<=x<canvas.winfo_width() and 0<=y<canvas.winfo_height() and self.editor.mapping:
+            ox,oy,sx,sy=self.editor.mapping;vx,vy,_,_=self.editor.doc.viewbox
+            self.insert(key,(vx+(x-ox)/sx,vy+(y-oy)/sy))
+    def insert(self,key,center=None):
+        try:self.editor.insert_asset(self.library.get(key),center=center)
+        except Exception as exc:self.notice.set("未插入："+str(exc))
+    def insert_center(self):
+        key=self.selected()
+        if key:self.insert(key)
+    def metadata(self):
+        key=self.selected()
+        if not key:return
+        row=self.rows[key]
+        name=simpledialog.askstring("素材名称","名称",initialvalue=row["name"],parent=self.editor.window)
+        if not name:return
+        category=simpledialog.askstring("分类","分类",initialvalue=row["category"],parent=self.editor.window)
+        if category is None:return
+        tags=simpledialog.askstring("关键词","中英文关键词（空格分隔）",initialvalue=row["tags"],parent=self.editor.window)
+        if tags is None:return
+        favorite=messagebox.askyesno("收藏","加入收藏？",parent=self.editor.window)
+        try:self.library.update(key,name=name,category=category,tags=tags,favorite=favorite);self.refresh()
+        except Exception as exc:self.notice.set(str(exc))
+    def import_folder(self):
+        if self.future is not None:return
+        folder=filedialog.askdirectory(parent=self.editor.window,title="选择本地 SVG 素材文件夹")
+        if folder:self.start(lambda:self.library.scan(folder))
+    def start(self,fn):
+        if self.future is not None:return
+        self.import_button.configure(state="disabled");self.notice.set("正在本地索引素材…")
+        self.future=self.pool.submit(fn);self.timer=self.frame.after(80,self.poll)
+    def poll(self):
+        self.timer=None
+        if self.closed:return
+        if not self.future.done():self.timer=self.frame.after(80,self.poll);return
+        future,self.future=self.future,None
+        try:
+            r=future.result();self.refresh(reset=True)
+            if "scanned" in r:
+                self.notice.set(f"扫描 {r['scanned']}，新增 {r['added']}，重复 {r['duplicates']}，拒绝 {r['rejected']}"+("（达到上限）" if r["truncated"] else ""))
+                if r["errors"]:messagebox.showinfo("导入报告",self.notice.get()+"\n"+"\n".join(f"{a['name']}: {a['reason']}" for a in r["errors"][:8]),parent=self.editor.window)
+        except Exception as exc:self.notice.set("索引未完成："+str(exc))
+        finally:self.import_button.configure(state="normal")
+    def close(self):
+        if self.future is not None and not self.future.done():
+            self.notice.set("本地导入尚未结束。");return False
+        self.closed=True
+        if self.timer is not None:self.frame.after_cancel(self.timer);self.timer=None
+        self.pool.shutdown(wait=False,cancel_futures=True)
+        self.photos.clear();return True

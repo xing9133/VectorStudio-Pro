@@ -10,8 +10,11 @@ from .project_file import save_project
 
 
 class EditorDialog:
-    def __init__(self,parent,original,snapshot,stem,*,document=None):
+    def __init__(self,parent,original,snapshot,stem,*,document=None,blank=False,asset_library=None):
         self.stem=stem
+        self.blank=blank
+        self.asset_panel=None
+        self.asset_library=asset_library
         if document is None:
             with TemporaryDirectory() as tmp:
                 path=Path(tmp)/"input.svg";snapshot(path)
@@ -41,7 +44,7 @@ class EditorDialog:
         self.anchor_mode=tk.BooleanVar(w,False)
         self.status=tk.StringVar(w,"在右侧对象列表选择，右图拖动已选对象。原图只读。")
         w.title("VectorStudio Pro · SVG 对象编辑")
-        w.geometry("1200x720");w.minsize(820,480)
+        w.geometry("1320x760");w.minsize(820,480)
         w.transient(parent);w.protocol("WM_DELETE_WINDOW",self.close)
         bar=ttk.Frame(w,padding=6);bar.pack(fill="x")
         for title,command in (("撤销",self.undo),("重做",self.redo),("移动",self.move_dialog),
@@ -88,11 +91,13 @@ class EditorDialog:
         self.region_info=tk.StringVar(w,"在左侧原图拖动框选区域")
         ttk.Label(tools,textvariable=self.region_info).pack(side="left",padx=6)
         ttk.Button(nav,text="专业导出…",command=self.export_pptx).pack(side="right",padx=3)
-        panes=ttk.Panedwindow(w,orient="horizontal");panes.pack(fill="both",expand=True,padx=6)
+        ttk.Button(sets,text="素材库…",command=self.toggle_assets).pack(side="left",padx=3)
+        ttk.Button(bar,text="添加文字…",command=self.new_text).pack(side="left",padx=2)
+        self.panes=panes=ttk.Panedwindow(w,orient="horizontal");panes.pack(fill="both",expand=True,padx=6)
         self.views=[]
         for title in ("原图（只读）","真实 SVG 编辑预览"):
             pane=ttk.Frame(panes);panes.add(pane,weight=3)
-            ttk.Label(pane,text=title).pack(anchor="w")
+            ttk.Label(pane,text=("空白参考（非质量比较）" if blank and title.startswith("原图") else title)).pack(anchor="w")
             canvas=tk.Canvas(pane,bg="#e5e8ed",highlightthickness=0)
             canvas.pack(fill="both",expand=True);self.views.append(canvas)
             canvas.bind("<Configure>",lambda _:self.draw())
@@ -111,6 +116,41 @@ class EditorDialog:
         ttk.Label(w,textvariable=self.status,wraplength=1000,padding=6).pack(fill="x")
         w.bind("<Control-z>",lambda _:self.undo());w.bind("<Control-y>",lambda _:self.redo())
         self.refresh_tree();w.grab_set()
+        if blank:self.toggle_assets()
+
+    def toggle_assets(self):
+        if self.asset_panel is not None:
+            if str(self.asset_panel.frame) in self.panes.panes():self.panes.forget(self.asset_panel.frame)
+            else:self.panes.insert(0,self.asset_panel.frame,weight=1)
+            return
+        try:
+            from .asset_panel import AssetPanel
+            self.asset_panel=AssetPanel(self.panes,self,self.asset_library)
+            self.panes.insert(0,self.asset_panel.frame,weight=1)
+        except Exception as exc:self.status.set("素材库未打开："+str(exc))
+
+    def insert_asset(self,data,center=None):
+        vx,vy,w,h=self.doc.viewbox
+        cx,cy=center or (vx+w/2,vy+h/2)
+        if not(vx<=cx<=vx+w and vy<=cy<=vy+h):raise ValueError("Drop inside the canvas")
+        size=min(w,h)*.24
+        x=max(vx,min(cx-size/2,vx+w-size));y=max(vy,min(cy-size/2,vy+h-size))
+        key=self.doc.add_asset(data,(x,y,x+size,y+size))
+        self.preview=self.doc.preview();self.refresh_tree()
+        self.tree.selection_set(key);self.tree.see(key);self.select();self.selection_box()
+        self.status.set("已插入原生矢量组合，可移动、缩放、展开子对象及撤销。")
+        return key
+
+    def new_text(self):
+        content=simpledialog.askstring("新建文字","输入科研标签（单行）",parent=self.window)
+        if not content:return
+        vx,vy,w,h=self.doc.viewbox
+        size=simpledialog.askfloat("字号","SVG 画布单位",initialvalue=max(8,min(48,h*.03)),minvalue=4,maxvalue=512,parent=self.window)
+        if size is None:return
+        try:
+            key=self.doc.add_text(content,vx+w*.3,vy+h*.5,size=size)
+            self.preview=self.doc.preview();self.refresh_tree();self.tree.selection_set(key);self.tree.see(key);self.select();self.selection_box()
+        except Exception as exc:self.status.set(str(exc))
 
     def refresh_tree(self):
         selected=tuple(self.tree.selection()) or ((self.selected,) if self.selected else ())
@@ -699,6 +739,7 @@ class EditorDialog:
             self.status.set("请等待已授权的接口请求结束后再关闭。");return False
         if self.pptx is not None and self.pptx.window.winfo_exists() and not self.pptx.close():return False
         if xml(self.doc.root)!=self.saved_state and not messagebox.askyesno("关闭编辑器","关闭当前编辑会话？未保存的修改将丢失。",parent=self.window):return False
+        if self.asset_panel is not None and not self.asset_panel.close():return False
         self.window.destroy()
         self.photos=[None,None]
         if self.previous_grab is not None and self.previous_grab.winfo_exists():self.previous_grab.grab_set()

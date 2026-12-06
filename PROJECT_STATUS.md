@@ -264,3 +264,7 @@ Canonical development moves to main; all integration commits preserved by fast-f
 ## V3.0a AssetHub local vector foundation
 
 Latest pre-AssetHub main dc0599b complete regression, real SCI and packaged Windows smoke succeeded after repo public (47588208506/519/553). Added local managed SVG library, conservative import, thumbnail/search, deduplication, and collision-safe native insertion builder. Regression fixtures only; user assets never read or uploaded. New CI pending. Third-party asset pack redistribution still requires license audit; no new icon corpus bundled.
+
+## V3.0b manual drawing and local asset pane
+
+Added blank native canvas, new text objects, ten original geometric seed symbols, actual paged thumbnail pane, folder scan worker, click/drag insertion and metadata editing, saved project roundtrip and Tk widget regression. No third-party assets imported. New CI pending; actual user library compatibility and PPTX import remain unverified.

@@ -333,3 +333,7 @@ The canonical development/default branch is `main` as of 2026-12-06. Historical 
 ## V3.0a AssetHub local vector foundation
 
 Managed user-local SVG and thumbnail files plus SQLite index, exact normalized-content deduplication, recursive bounded scans, search/category/tags/favorites, original source untouched. Initial conservative native SVG subset (paths/shapes/text, inline presentation styles, local gradients and clipping), no active/external/raster content, CSS stylesheets, use/symbol, or filter chains. Per-instance reference and ID rewriting, viewport clipping, editable geometry. Unsupported items reported, not silently rasterized. No user assets or third-party icon packs committed. UI, PPTX ingestion and replacement follow.
+
+## V3.0b manual drawing and AssetHub pane
+
+Desktop 新建绘图 creates an empty native canvas. Open 素材库 in either a blank drawing or a reconstructed document; local folder import runs in a thread, browse/search 30 thumbnails per page, edit metadata and favorite, double-click or drag onto the right preview to insert editable groups. Ten original simple schematic symbols are seeded locally; not a comprehensive or anatomically verified icon library. Add native scientific text and existing connectors. Inserted geometry and local definitions are embedded into SVG/.vsproj. No personal material committed. Complex SVG/PPTX imports and semantic replacement remain separate.
