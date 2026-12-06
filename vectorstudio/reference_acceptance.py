@@ -39,10 +39,14 @@ def inspect_editability(path,expected_labels):
             "semantic_groups_verified":False,"arrow_meaning_verified":False,
             "manual_edit_review_required":True,"rendered_size":list(before.size)}
 
-def run(source,folder,*,candidates=(),pending=(),regions=(),expected_labels=(),offline=False,credit="",cell_runtime=None):
+def run(source,folder,*,candidates=(),pending=(),regions=(),expected_labels=(),offline=False,credit="",cell_runtime=None,text_mask=None):
     source=Path(source);folder=Path(folder);ref=read_diagram(source);digest=sha(source)
     if not isinstance(credit,str) or len(credit)>4000:raise ValueError("Credit text too large")
     regions=region_list(list(regions),ref.size)
+    include=None
+    if text_mask is not None:
+        from .graphic_metrics import validate_mask
+        include=validate_mask(text_mask,digest,ref.size)
     labels=list(expected_labels)
     if len(labels)>200 or any(not isinstance(s,str) or not s.strip() or len(s)>200 for s in labels) or len(set(labels))!=len(labels):raise ValueError("Invalid reviewed label list")
     candidates=list(candidates);pending=list(pending)
@@ -78,6 +82,7 @@ def run(source,folder,*,candidates=(),pending=(),regions=(),expected_labels=(),o
                    "publication_ready":False,"live_model_calls":0,
                    "global_ssim_challenge_target":0.97,
                    "note":"Similarity applies only to faithful reconstruction of the same reference, not independently designed figures."})
+    if include is not None:report["reviewed_text_mask"]=text_mask
     paths=dict(candidates);panels=[("Reference",ref)]
     for i,row in enumerate(report["rows"]):
         if row["status"]!="measured":continue
@@ -87,6 +92,9 @@ def run(source,folder,*,candidates=(),pending=(),regions=(),expected_labels=(),o
         if sha(path)!=row["svg_sha256"]:raise ValueError("Candidate changed during rendering")
         row["region_metrics"]=[{"name":r["name"],"box":r["box"],**full_resolution_metrics(ref.crop(r["box"]),im.crop(r["box"]))} for r in regions]
         row["global_target_met"]=row["full_resolution_rgb_ssim"]>=.97
+        if include is not None:
+            from .graphic_metrics import measure
+            row["graphics_only_metrics"]=measure(ref,im,include)
         try:row["editor"]=inspect_editability(path,labels)
         except (ValueError,RuntimeError,OSError) as e:row["editor"]={"status":"rejected","reason":str(e)[:250]}
         if sha(path)!=row["svg_sha256"]:raise ValueError("Candidate changed during editor check")
@@ -109,6 +117,7 @@ def main(argv=None):
     p.add_argument("--candidate",nargs=2,action="append",default=[]);p.add_argument("--pending",action="append",default=[])
     p.add_argument("--cell-checkout",type=Path);p.add_argument("--cell-python",type=Path)
     p.add_argument("--offline",action="store_true");p.add_argument("--regions",type=Path);p.add_argument("--labels",type=Path);p.add_argument("--credit",default="")
+    p.add_argument("--text-mask",type=Path,help="Reviewed source-bound text exclusion manifest")
     a=p.parse_args(argv)
     def load(p):return json.loads(p.read_text(encoding="utf-8")) if p else []
     runtime=None
@@ -116,6 +125,6 @@ def main(argv=None):
     if a.cell_checkout:
         from .cell_engine import LocalCellRuntime
         runtime=LocalCellRuntime(a.cell_checkout,a.cell_python)
-    r=run(a.source,a.output,candidates=a.candidate,pending=a.pending,regions=load(a.regions),expected_labels=load(a.labels),offline=a.offline,credit=a.credit,cell_runtime=runtime)
+    r=run(a.source,a.output,candidates=a.candidate,pending=a.pending,regions=load(a.regions),expected_labels=load(a.labels),offline=a.offline,credit=a.credit,cell_runtime=runtime,text_mask=load(a.text_mask) if a.text_mask else None)
     print(json.dumps(r,ensure_ascii=True));return 0 if any(x["status"]=="measured" for x in r["rows"]) else 1
 if __name__=="__main__":raise SystemExit(main())
