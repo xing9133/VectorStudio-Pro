@@ -9,7 +9,7 @@ permissions:
 jobs:
   catalog:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -17,9 +17,19 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install .
       - name: Refresh public catalog and import NIH sample
-        run: python -m vectorstudio.asset_biocartoon --library "${{ runner.temp }}/bioart" --refresh --source bioart --sample 30
+        run: python -m vectorstudio.asset_biocartoon --library "${{ runner.temp }}/bioart" --refresh --source bioart --sample 200
+      - name: Preserve NIH report
+        run: cp "${{ runner.temp }}/bioart/catalogs/biocartoon-acceptance.json" "${{ runner.temp }}/bioart/catalogs/nih-report.json"
       - name: Import Reactome sample
-        run: python -m vectorstudio.asset_biocartoon --library "${{ runner.temp }}/bioart" --source reactome --sample 30
+        run: python -m vectorstudio.asset_biocartoon --library "${{ runner.temp }}/bioart" --source reactome --sample 200
+      - name: Preserve Reactome report
+        run: cp "${{ runner.temp }}/bioart/catalogs/biocartoon-acceptance.json" "${{ runner.temp }}/bioart/catalogs/reactome-report.json"
+      - name: Import Health Icons sample
+        run: python -m vectorstudio.asset_biocartoon --library "${{ runner.temp }}/bioart" --source healthicons --sample 200
+      - name: Preserve Health Icons report
+        run: cp "${{ runner.temp }}/bioart/catalogs/biocartoon-acceptance.json" "${{ runner.temp }}/bioart/catalogs/healthicons-report.json"
+      - name: Import BioCartoon original sample
+        run: python -m vectorstudio.asset_biocartoon --library "${{ runner.temp }}/bioart" --source user --sample 200
       - name: Publish reports only
         if: always()
         uses: actions/upload-artifact@v4
