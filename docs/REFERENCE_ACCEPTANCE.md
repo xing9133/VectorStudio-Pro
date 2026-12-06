@@ -32,3 +32,26 @@ candidate PNGs, heatmaps, comparison sheet and JSON. Reference and candidate
 hashes are checked during measurement. No API charges. A high-quality
 ChatGPT reference with actual Codex-direct and hybrid outputs remains
 necessary for end-to-end V3.5.33 acceptance.
+
+## Expanded offline comparison and native-resolution source gate
+
+Provide a prepared pinned Cell checkout and Python interpreter to measure the
+32-color precision, 64-color precision, and contour modes individually in the
+same report (in addition to Free-Svg style/fidelity):
+
+    python -m vectorstudio.reference_acceptance reference.png --input-kind diagram --offline --cell-checkout CELL_CHECKOUT --cell-python CELL_PYTHON --output all-offline --pending Codex-direct --pending Codex-hybrid
+
+The highres-reference workflow attempts the actual original Fig. 2 asset
+from PMC8147235 via the PMC open-access package, records its SHA-256 and native
+dimensions, and rejects files below 1200 pixels wide. It never enlarges a
+low-resolution preview. Retrieval and native dimensions must be confirmed
+from the actual workflow result; the public figure is a supplementary test,
+not a ChatGPT-generated high-quality reference.
+
+End-to-end user acceptance remains: compare the original and each SVG at
+identical native dimensions, inspect the full-size render and important
+reviewed local regions, edit at least one reviewed scientific label and
+one reviewed biological object independently, undo and reopen, then test
+native PowerPoint and Illustrator editability. An unmeasured provider,
+OCR text count or successful build does not satisfy these gates. Keep
+unpublished source files and paid model calls local and explicitly authorized.
