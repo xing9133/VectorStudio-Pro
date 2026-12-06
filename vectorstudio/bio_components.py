@@ -14,10 +14,14 @@ DEFAULTS={
     "lysosome":{"diameter":85,"cargo_count":7,"color":"#E8D3E9","outline":"#8C5A93","cargo_color":"#AF79B5"},
     "nucleus":{"width":150,"height":120,"pore_count":12,"nucleolus_ratio":.24,"color":"#DBE6F4","outline":"#58779B","nucleolus_color":"#8CA6CA"},
     "er":{"width":160,"height":105,"layers":5,"ribosomes":18,"color":"#B8DCCA","outline":"#548A76","ribosome_color":"#416E83"},
+    "antibody":{"width":100,"height":100,"heavy_color":"#679BC3","light_color":"#E4AA6D","outline":"#405A76","detail":1},
+    "protein_complex":{"diameter":100,"subunits":4,"color":"#7DBE9B","secondary_color":"#ADC5E3","outline":"#48645E","detail":1},
+    "dna":{"length":180,"width":38,"turns":3,"base_pairs":18,"color":"#739BC6","secondary_color":"#E5A66D","outline":"#526476","detail":1},
+    "rna":{"length":150,"width":36,"bases":16,"color":"#9E83B9","secondary_color":"#D4B9E8","outline":"#665179","detail":1},
 }
-LABELS={"bilayer":"磷脂双分子层","receptor":"跨膜受体（示意）","channel":"离子通道（示意）","mitochondrion":"线粒体","lysosome":"溶酶体","nucleus":"细胞核","er":"内质网"}
+LABELS={"bilayer":"磷脂双分子层","receptor":"跨膜受体（示意）","channel":"离子通道（示意）","mitochondrion":"线粒体","lysosome":"溶酶体","nucleus":"细胞核","er":"内质网","antibody":"抗体（IgG示意）","protein_complex":"蛋白质复合物（示意）","dna":"DNA双螺旋（示意）","rna":"RNA单链（示意）"}
 RANGES={"length":(40,1000),"spacing":(6,40),"head_radius":(2,12),"tail_length":(5,40),"curvature":(-120,120),"width":(20,200),"height":(30,300),"pore":(5,80),"diameter":(25,200),"nucleolus_ratio":(.12,.38)}
-COUNTS={"cristae":(2,12),"cargo_count":(0,16),"pore_count":(0,24),"layers":(2,8),"ribosomes":(0,40)}
+COUNTS={"cristae":(2,12),"cargo_count":(0,16),"pore_count":(0,24),"layers":(2,8),"ribosomes":(0,40),"detail":(0,1),"subunits":(2,8),"turns":(1,6),"base_pairs":(6,48),"bases":(6,32)}
 def validate(kind,params):
     if kind not in DEFAULTS or not isinstance(params,dict) or set(params)-set(DEFAULTS[kind]):raise ValueError("Unknown component or parameter")
     data={**DEFAULTS[kind],**params}
@@ -40,6 +44,9 @@ def validate(kind,params):
         raise ValueError("Nucleus dimensions too small")
     if kind=="er" and (data["width"]<50 or data["height"]/data["layers"]<9):
         raise ValueError("ER dimensions too small for cisternae")
+    if kind=="dna" and (data["base_pairs"]<data["turns"]*4 or data["length"]/data["base_pairs"]<3):
+        raise ValueError("DNA length or base pair density incompatible")
+    if kind=="rna" and data["length"]/data["bases"]<3:raise ValueError("RNA base density incompatible")
     return data
 
 def f(v):return format(v,".9g")
@@ -113,6 +120,63 @@ def native(kind,params):
                 x=w*(-.72+1.44*(j+.5)/count)
                 offset=gap*.14*math.sin(math.pi*x/w)
                 add("circle",cx=x,cy=y+offset-thick-2,r=min(2.2,gap*.12),fill=p["ribosome_color"])
+    elif kind=="antibody":
+        a,b=p["width"]/2,p["height"]/2
+        # Two heavy chains and two light chains, not atomistic geometry.
+        for sign in (-1,1):
+            d=f"M{f(sign*a*.13)} {f(b*.85)} L{f(sign*a*.13)} {f(b*.12)} Q{f(sign*a*.13)} 0 {f(sign*a*.3)} {f(-b*.18)} L{f(sign*a*.78)} {f(-b*.83)}"
+            add("path",d=d,fill="none",stroke=p["outline"],stroke_width=a*.24+2,stroke_linecap="round",stroke_linejoin="round")
+            add("path",d=d,fill="none",stroke=p["heavy_color"],stroke_width=a*.24,stroke_linecap="round",stroke_linejoin="round")
+            d=f"M{f(sign*a*.55)} {f(-b*.12)} L{f(sign*a*.98)} {f(-b*.68)}"
+            add("path",d=d,fill="none",stroke=p["outline"],stroke_width=a*.18+2,stroke_linecap="round")
+            add("path",d=d,fill="none",stroke=p["light_color"],stroke_width=a*.18,stroke_linecap="round")
+        if p["detail"]:
+            for y in (b*.18,b*.3):
+                add("line",x1=-a*.13,y1=y,x2=a*.13,y2=y,stroke=p["outline"],stroke_width=1.2)
+            for sign in (-1,1):
+                add("line",x1=sign*a*.44,y1=-b*.31,x2=sign*a*.66,y2=-b*.25,stroke=p["outline"],stroke_width=1.2)
+    elif kind=="protein_complex":
+        r=p["diameter"]/2;n=p["subunits"]
+        part=r*(.42 if n<5 else .33);orbit=r-part
+        for i in range(n):
+            angle=2*math.pi*i/n-math.pi/2;x,y=orbit*math.cos(angle),orbit*math.sin(angle)
+            add("ellipse",cx=x,cy=y,rx=part,ry=part*.9,fill=p["color"] if i%2==0 else p["secondary_color"],stroke=p["outline"],stroke_width=1.4,transform=f"rotate({f(i*360/n)} {f(x)} {f(y)})")
+            if p["detail"]:
+                add("path",d=f"M{f(x-part*.55)} {f(y-part*.12)} Q{f(x)} {f(y-part*.65)} {f(x+part*.45)} {f(y-part*.28)}",fill="none",stroke="#FFFFFF",stroke_opacity=.65,stroke_width=1.5,stroke_linecap="round")
+    elif kind=="dna":
+        L,a,n=p["length"],p["width"]/2,p["base_pairs"];turns=p["turns"]
+        def pos(t,sign):return sign*a*math.sin(2*math.pi*turns*t)
+        def curve(sign,t0,t1):
+            # Cubic Hermite segments preserve smooth sinusoidal backbones.
+            steps=max(1,math.ceil((t1-t0)*turns*8))
+            t=t0;d=f"M{f(-L/2+L*t)} {f(pos(t,sign))}"
+            for j in range(steps):
+                u=t0+(t1-t0)*(j+1)/steps;dt=u-t
+                y0,y1=pos(t,sign),pos(u,sign)
+                dy0=sign*a*2*math.pi*turns*math.cos(2*math.pi*turns*t)
+                dy1=sign*a*2*math.pi*turns*math.cos(2*math.pi*turns*u)
+                d+=f" C{f(-L/2+L*(t+dt/3))} {f(y0+dy0*dt/3)} {f(-L/2+L*(u-dt/3))} {f(y1-dy1*dt/3)} {f(-L/2+L*u)} {f(y1)}";t=u
+            return d
+        # Alternate painter order at crossings; base pairs are schematic.
+        for i in range(n):
+            t=(i+.5)/n;x=-L/2+L*t;y=pos(t,1)
+            add("line",x1=x,y1=-y,x2=x,y2=y,stroke=p["outline"],stroke_opacity=.6,stroke_width=1.4 if p["detail"] else 1)
+        for i in range(2*turns):
+            t0=i/(2*turns);t1=(i+1)/(2*turns)
+            for sign in ((-1,1) if i%2==0 else (1,-1)):
+                d=curve(sign,t0,t1)
+                if p["detail"]:add("path",d=d,fill="none",stroke=p["outline"],stroke_width=4.8,stroke_linecap="round")
+                add("path",d=d,fill="none",stroke=p["color"] if sign==1 else p["secondary_color"],stroke_width=3.2,stroke_linecap="round")
+    elif kind=="rna":
+        L,a,n=p["length"],p["width"]/2,p["bases"]
+        points=[(-L/2+L*i/(n-1),a*.65*math.sin(i*math.pi/4)) for i in range(n)]
+        d="M"+" L".join(f"{f(x)} {f(y)}" for x,y in points)
+        if p["detail"]:add("path",d=d,fill="none",stroke=p["outline"],stroke_width=4.8,stroke_linecap="round",stroke_linejoin="round")
+        add("path",d=d,fill="none",stroke=p["color"],stroke_width=3.2,stroke_linecap="round",stroke_linejoin="round")
+        for i,(x,y) in enumerate(points):
+            sign=1 if i%2==0 else -1;end=y+sign*min(a*.5,10)
+            add("line",x1=x,y1=y,x2=x,y2=end,stroke=p["outline"],stroke_width=1.3)
+            add("circle",cx=x,cy=end,r=2.6,fill=p["secondary_color"],stroke=p["outline"],stroke_width=.65)
     return p,g
 
 def fingerprint(group):
