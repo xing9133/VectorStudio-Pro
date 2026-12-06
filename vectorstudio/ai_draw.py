@@ -25,7 +25,8 @@ def cfg(a):
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     sub=p.add_subparsers(dest="command",required=True)
-    a=sub.add_parser("render");a.add_argument("scene",type=Path);a.add_argument("--output",required=True,type=Path);a.add_argument("--library",type=Path)
+    a=sub.add_parser("render");a.add_argument("scene",type=Path);a.add_argument("--output",required=True,type=Path);a.add_argument("--library",type=Path);a.add_argument("--native-only",action="store_true");a.add_argument("--catalog-download",action="store_true",help="Explicit consent for bounded catalog SVG downloads")
+    a=sub.add_parser("asset-plan");a.add_argument("scene",type=Path);a.add_argument("--library",type=Path);a.add_argument("--output",required=True,type=Path);a.add_argument("--catalog-download",action="store_true")
     a=sub.add_parser("mechanism");a.add_argument("relations",type=Path);a.add_argument("--title",required=True);a.add_argument("--output",required=True,type=Path)
     a=sub.add_parser("workflow");a.add_argument("steps",type=Path);a.add_argument("--title",required=True);a.add_argument("--output",required=True,type=Path)
     a=sub.add_parser("abstract");a.add_argument("sections",type=Path);a.add_argument("--title",required=True);a.add_argument("--output",required=True,type=Path)
@@ -37,12 +38,23 @@ def main(argv=None):
     a=sub.add_parser("bind-artwork");a.add_argument("scene",type=Path);a.add_argument("--node",required=True);a.add_argument("--asset-id",required=True);a.add_argument("--library",required=True,type=Path);a.add_argument("--base-revision",required=True);a.add_argument("--output",required=True,type=Path)
     args=p.parse_args(argv)
     if args.command=="render":
-        scene=loads(read(args.scene));lib=Library(args.library) if args.library else None
+        scene=loads(read(args.scene));lib=Library(args.library)
+        retrieval=None
+        if not args.native_only:
+            from .ai_asset_first import plan
+            scene,retrieval=plan(scene,lib,download=args.catalog_download)
         doc,report=build(scene,lib)
+        if retrieval is not None:report["asset_retrieval"]=retrieval
         # Create a new directory only, never overwrite a manual project.
         folder=args.output;folder.mkdir(parents=True,exist_ok=False)
         doc.export(folder/"drawing.svg");doc.preview().save(folder/"preview.png")
         write(folder/"scene.json",dumps(scene));write(folder/"report.json",json.dumps(report,ensure_ascii=False,indent=2))
+        print(json.dumps(report,ensure_ascii=True));return 0
+    if args.command=="asset-plan":
+        from .ai_asset_first import plan
+        scene,report=plan(loads(read(args.scene)),Library(args.library),download=args.catalog_download)
+        args.output.mkdir(parents=True,exist_ok=False)
+        write(args.output/"scene.json",dumps(scene));write(args.output/"retrieval.json",json.dumps(report,ensure_ascii=False,indent=2))
         print(json.dumps(report,ensure_ascii=True));return 0
     if args.command=="bind-artwork":
         from .image_scene_bridge import bind
