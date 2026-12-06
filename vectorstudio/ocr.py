@@ -117,7 +117,9 @@ def _approved(doc, identity):
                 any(type(x) not in (int,float) or not math.isfinite(x) for pair in box for x in pair)):
             raise ValueError("invalid OCR polygon")
         seen.add(key)
-        curated = {k:v for k,v in row.items() if k not in {"approved","refit","manual","alternatives","suggestion_sources"}}
+        from .text_table import validate_format
+        validate_format(row.get("vs_text_style",{}))
+        curated = {k:v for k,v in row.items() if k not in {"approved","refit","manual","alternatives","suggestion_sources","vs_text_style"}}
         # Manual boxes lack stored text geometry; the upstream OCR tool fits
         # the baseline/font from the actual original ink, never invented pixels.
         if row.get("manual") is True:
@@ -227,6 +229,10 @@ def apply(source, review, output, runtime, quality="style", *, engine="free-svg"
         if fit_typography:
             from .text_fit import calibrate
             typography=calibrate(source,final,approved)
+        from .text_table import apply_ocr_formats
+        # Explicit formatting is applied after all automatic fitting, so a
+        # user override cannot silently be replaced by a later font fit.
+        apply_ocr_formats(final,[row for row in doc["text_elements"] if row["approved"]])
         if engine != "free-svg":
             safe_svg(final)
         from ._free_svg.validate_vector_svg import audit_svg
