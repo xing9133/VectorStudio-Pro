@@ -67,7 +67,7 @@ class EditorDialog:
             btn.configure(menu=m);btn.pack(side="left",padx=3)
         for title,fn in (("撤销",self.undo),("重做",self.redo),("添加文字…",self.new_text),("OCR 恢复文字…",self.open_text_restore),("文字属性…",self.text)):
             ttk.Button(bar,text=title,command=fn).pack(side="left",padx=2)
-        menu("对象 ▾",(("移动",self.move_dialog),("缩放/旋转",self.transform_dialog),("组合",self.group),("取消组合",self.ungroup),("隐藏/显示",self.toggle),("锁定/解锁",self.toggle_lock),("前移",lambda:self.order(1)),("后移",lambda:self.order(-1)),("复制对象",self.duplicate_selected),("复制 Ctrl+C",self.copy_selected),("粘贴 Ctrl+V",self.paste_selected),("删除 Delete",self.delete_selected),("对齐/等距…",self.layout_dialog)))
+        menu("对象 ▾",(("移动",self.move_dialog),("缩放/旋转",self.transform_dialog),("组合",self.group),("确认为独立科研对象…",self.confirm_object),("导出所选对象 SVG…",self.export_selected_object),("取消组合",self.ungroup),("隐藏/显示",self.toggle),("锁定/解锁",self.toggle_lock),("前移",lambda:self.order(1)),("后移",lambda:self.order(-1)),("复制对象",self.duplicate_selected),("复制 Ctrl+C",self.copy_selected),("粘贴 Ctrl+V",self.paste_selected),("删除 Delete",self.delete_selected),("对齐/等距…",self.layout_dialog)))
         menu("外观 ▾",(("填充",lambda:self.paint("fill")),("边框",lambda:self.paint("stroke")),("不透明度",self.opacity),("线宽",self.line_width),("字体",self.font_family),("重建渐变…",self.reconstruct_gradient),("渐变色标…",self.gradient_editor),("渐变候选…",self.gradient_candidates)))
         menu("精修 ▾",(("局部重建…",self.rebuild_region),("清除选区",self.clear_region),("质量分析…",self.open_quality),("空间拆分…",self.spatial_split),("简化路径…",self.simplify_paths),("曲线拟合…",self.fit_curves),("区域候选",self.select_region_candidates),("轮廓套索…",self.lasso_candidates),("切分选中路径…",self.cut_lasso),("导入AI候选…",self.import_proposals),("AI定位…",self.request_proposals)))
         menu("科研组件 ▾",(("箭头/抑制符号…",self.connector_dialog),("生物组件…",self.bio_component_dialog),("动态连接…",self.bio_link_dialog),("SMILES…",self.chemical_dialog),("素材署名清单…",self.export_attribution)))
@@ -265,7 +265,8 @@ class EditorDialog:
             if node.get("data-vs-bio-component"):suffix+=" [生物组件]"
             if node.get("data-vs-link-start"):suffix+=" [动态连接]"
             content=(node.text or "")[:25] if tag(node)=="text" else ""
-            self.tree.insert(parent,"end",iid=key,text=f"{tag(node)} {key} {content}{suffix}",open=False)
+            name=node.get("data-name") or key
+            self.tree.insert(parent,"end",iid=key,text=f"{tag(node)} {name} {content}{suffix}",open=False)
         kept=tuple(k for k in selected if k in self.doc.nodes)
         self.selected_keys=kept;self.selected=kept[0] if kept else None
         if kept:self.tree.selection_set(kept);self.tree.see(kept[0])
@@ -528,18 +529,21 @@ class EditorDialog:
                 keys=hits(self.doc,vx+(event.x-x)/sx,vy+(event.y-y)/sy,self.preview.size,radius=0,deep=self.deep_pick.get(),limit=None if event.state&0x0004 else 1)
             except Exception as exc:
                 self.status.set("直接选择未完成："+str(exc));return
+            from .scientific_objects import pick_units
+            units=pick_units(self.doc,keys,deep=self.deep_pick.get())
             current=tuple(self.tree.selection())
             # Ctrl: cycle through overlapping painted root objects.
             # Shift: toggle the frontmost hit in the selection.
-            if event.state & 0x0004 and keys:
-                target=keys[(keys.index(current[0])+1)%len(keys)] if len(current)==1 and current[0] in keys else keys[0]
-                chosen=(target,)
+            if event.state & 0x0004 and units:
+                current_set=set(current)
+                active=next((i for i,u in enumerate(units) if set(u)==current_set),-1)
+                chosen=units[(active+1)%len(units)]
             elif event.state & 0x0001:
-                if not keys:return
-                target=keys[0]
-                chosen=tuple(k for k in current if k!=target) if target in current else (*current,target)
-            elif keys:
-                chosen=current if keys[0] in current else (keys[0],)
+                if not units:return
+                target=units[0]
+                chosen=tuple(k for k in current if k not in target) if set(target)<=set(current) else tuple(dict.fromkeys((*current,*target)))
+            elif units:
+                chosen=current if set(units[0])<=set(current) else units[0]
             else:
                 chosen=()
             if chosen:self.tree.selection_set(chosen);self.tree.see(chosen[0])
@@ -1203,6 +1207,30 @@ class EditorDialog:
             self.execute(action)
             if result:self.status.set(f"局部择优 {result['fusion']['winner']}：视觉损失 {result['before_loss']:.5f} → {result['after_loss']:.5f}；选区外像素一致。请复核。")
         finally:self.window.configure(cursor="")
+
+    def confirm_object(self):
+        keys=tuple(self.tree.selection())
+        if not keys:return
+        name=simpledialog.askstring("确认科研对象","核对全部组成路径后命名，例如线粒体 1。不会自动补全遗漏结构。",parent=self.window)
+        if not name:return
+        try:
+            from .scientific_objects import confirm
+            key=confirm(self.doc,keys,name)
+            self.preview=self.doc.preview();self.refresh_tree()
+            self.tree.selection_set(key);self.tree.see(key);self.select();self.selection_box()
+            self.status.set("已确认独立矢量对象；可整体复制、导出、删除或替换。请复核科学结构。")
+        except Exception as exc:self.status.set("未确认："+str(exc))
+
+    def export_selected_object(self):
+        keys=tuple(self.tree.selection())
+        if not keys:return
+        path=filedialog.asksaveasfilename(parent=self.window,defaultextension=".svg",filetypes=[("独立 SVG","*.svg")])
+        if not path:return
+        try:
+            from .scientific_objects import export_selection
+            export_selection(self.doc,keys,path)
+            self.status.set("已导出透明背景原生 SVG；请核对对象边界及结构。")
+        except Exception as exc:self.status.set("导出未完成："+str(exc))
 
     def group(self):
         keys=self.tree.selection()
