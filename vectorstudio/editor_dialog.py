@@ -727,6 +727,15 @@ class EditorDialog:
                 ttk.Label(body,text=labels.get(name,name)).grid(row=i,column=0,sticky="w",pady=3)
                 ttk.Entry(body,textvariable=fields[name]).grid(row=i,column=1,sticky="ew",padx=5)
         combo.bind("<<ComboboxSelected>>",lambda _:rebuild());rebuild(params)
+        from .bio_palette import PALETTES,preset
+        palette_bar=ttk.Frame(pane);palette_bar.pack(fill="x",pady=4)
+        ttk.Label(palette_bar,text="科研配色").pack(side="left")
+        palette_name=tk.StringVar(dlg,"muted")
+        ttk.Combobox(palette_bar,textvariable=palette_name,values=list(PALETTES),state="readonly",width=12).pack(side="left",padx=4)
+        def apply_palette():
+            for name,value in preset(selected.get(),palette_name.get()).items():
+                if name in fields:fields[name].set(value)
+        ttk.Button(palette_bar,text="应用配色",command=apply_palette).pack(side="left")
         def close():
             dlg.destroy()
             if prior is not None and prior.winfo_exists():prior.grab_set()
