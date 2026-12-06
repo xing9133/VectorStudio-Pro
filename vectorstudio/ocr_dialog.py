@@ -17,7 +17,7 @@ from .text_table import ocr_values,confidence
 
 class OCRDialog:
     def __init__(self, parent, source, original, quality, *, engine="free-svg",
-                 cell_checkout=None, cell_python=None, free_checkout=None, free_home=None, copy_source=False):
+                 cell_checkout=None, cell_python=None, free_checkout=None, free_home=None, copy_source=False, base_svg=None):
         self.window = tk.Toplevel(parent)
         self.window.title("VectorStudio Pro · 文字校对工作台")
         self.window.geometry("1240x790")
@@ -33,6 +33,10 @@ class OCRDialog:
             # Preserve original image data; OCR expects a normalized PNG.
             self.source=self.folder/"reference.png"
             self.original.convert("RGBA").save(self.source)
+        self.trace_base = None
+        if base_svg is not None:
+            self.trace_base=self.folder/"existing-trace.svg"
+            self.trace_base.write_bytes(base_svg)
         self.future = None
         self.pptx_dialog = None
         self.editor_dialog = None
@@ -87,6 +91,7 @@ class OCRDialog:
         self.siwc_session=None
         self.siwc_button=ttk.Button(actions,text="ChatGPT订阅识别（实验）…",command=self.siwc_assist)
         self.preview_button = ttk.Button(actions,text="2. 预览回填",command=self.preview)
+        self.local_restore_button=ttk.Button(actions,text="保留底稿回填",command=self.preview_existing)
         self.ai_edit_button = ttk.Button(actions,text="AI 去字预览…",command=self.preview_ai_edit)
         self.professional_button = ttk.Button(actions,text="小描专业重建…",command=self.preview_professional)
         self.save_button = ttk.Button(actions,text="3. 保存 SVG",command=self.save)
@@ -113,6 +118,8 @@ class OCRDialog:
             advanced_toggle.configure(text="收起高级识别与修复" if self.advanced_visible else "高级识别与修复…")
         advanced_toggle=ttk.Button(actions,text="高级识别与修复…",command=toggle_advanced)
         advanced_toggle.grid(row=1,column=0,columnspan=2,sticky="w",padx=3,pady=3)
+        if self.trace_base is not None:
+            self.local_restore_button.grid(row=1,column=2,columnspan=2,sticky="w",padx=3,pady=3)
 
         body = ttk.Panedwindow(root,orient="horizontal")
         body.grid(row=3,column=0,sticky="nsew",padx=12,pady=5)
@@ -189,6 +196,7 @@ class OCRDialog:
             w.configure(state="disabled" if busy else "normal")
         self.manual_button.configure(state="normal" if self.review is not None and not busy else "disabled")
         self.preview_button.configure(state="normal" if ready and not busy else "disabled")
+        self.local_restore_button.configure(state="normal" if ready and not busy and self.trace_base is not None else "disabled")
         self.fit_button.configure(state="normal" if ready and not busy else "disabled")
         self.flat_button.configure(state="normal" if ready and not busy else "disabled")
         self.protected_button.configure(state="normal" if ready and not busy else "disabled")
@@ -645,6 +653,24 @@ class OCRDialog:
             return
         self.preview(professional=client)
 
+    def preview_existing(self):
+        if self.future is not None or self.trace_base is None or self.review is None:return
+        self.capture_draft()
+        if self.drafts:
+            self.status.set("请先应用所有未提交的文字修改。");return
+        if not messagebox.askyesno("局部恢复文字","仅处理已批准、纯色背景的水平文字框；框内旧轮廓会删除，必须核查没有误删图形。不会重新描摹整图。复杂背景可能跳过或拒绝。继续？",parent=self.window):return
+        state=deepcopy(self.review);folder,source,base=self.folder,self.source,self.trace_base
+        self.invalidate()
+        def run():
+            from .existing_trace_ocr import restore
+            from .svg_document import SVGDocument
+            dest=folder/"local-label-preview.svg";dest.unlink(missing_ok=True)
+            path=folder/"approved.json";ocr._write_json(path,state)
+            stats=restore(source,path,base,dest)
+            return dest,SVGDocument(dest).preview(),stats
+        self.status.set("正在局部清除已批准旧字并回填；现有底稿保留不变。")
+        self.work_on(run,self.show_preview)
+
     def preview(self, *, cleaner=None, professional=None, fit_typography=False, flat_repair=False, protect_outside=False):
         if self.future is not None or self.review is None:
             return
@@ -707,7 +733,10 @@ class OCRDialog:
             t=stats["typography"]
             suffix+=(f" 字体拟合 {t['fitted_labels']} 项，MAE {t['before_mae']:.3f}→{t['after_mae']:.3f}。" if t["applied"] else " 未应用字体拟合："+t["reason"]+"。")
         if stats.get("fusion"):suffix+=" 自动择优："+stats["fusion"]["winner"]+"。"
-        self.status.set(f"预览完成：{stats['restored_labels']} 条可编辑文字。请检查位置与图形后保存。"+suffix)
+        if stats.get("local_label_report"):
+            q=stats["local_label_report"];suffix+=f" 保留底稿，跳过 {len(q['skipped'])} 条，框外变化 {q['outside_changed_pixels']} 像素。"
+            self.status.set(f"局部恢复 {stats['restored_labels']} 条可编辑文字。请核对未恢复文字和原有图形。"+suffix)
+        else:self.status.set(f"预览完成：{stats['restored_labels']} 条可编辑文字。请检查位置与图形后保存。"+suffix)
 
     def draw(self):
         canvas=self.canvas
