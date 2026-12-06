@@ -19,7 +19,9 @@ def resolve(library,node):
         if not sources:raise ValueError("Unknown local asset ID")
     else:
         rows=candidates(library,node["asset_query"],limit=100)
-        exact=[r for r in rows if norm(r["name"])==norm(node["asset_query"]) or norm(r["name"]) in {t for g in groups(node["asset_query"]) for t in g}]
+        concepts=groups(node["asset_query"])
+        aliases=set(concepts[0]) if len(concepts)==1 else set()
+        exact=[r for r in rows if norm(r["name"])==norm(node["asset_query"]) or norm(r["name"]) in aliases]
         if len(exact)!=1:raise ValueError("Asset match is not unique; select a local asset ID for "+node["id"])
         key=exact[0]["asset_id"];sources=exact[0]["sources"]
     return key,library.get(key),sources
