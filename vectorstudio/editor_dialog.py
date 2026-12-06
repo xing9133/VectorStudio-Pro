@@ -27,6 +27,7 @@ class EditorDialog:
         self.previous_grab=parent.grab_current()
         self.pptx=None
         self.quality_dialog=None
+        self.text_restore_dialog=None
         self.region_request=None
         self.selected=None
         self.selected_keys=()
@@ -64,7 +65,7 @@ class EditorDialog:
             btn=ttk.Menubutton(bar,text=label);m=tk.Menu(btn,tearoff=False)
             for title,cmd in items:m.add_command(label=title,command=cmd)
             btn.configure(menu=m);btn.pack(side="left",padx=3)
-        for title,fn in (("撤销",self.undo),("重做",self.redo),("添加文字…",self.new_text),("文字属性…",self.text)):
+        for title,fn in (("撤销",self.undo),("重做",self.redo),("添加文字…",self.new_text),("OCR 恢复文字…",self.open_text_restore),("文字属性…",self.text)):
             ttk.Button(bar,text=title,command=fn).pack(side="left",padx=2)
         menu("对象 ▾",(("移动",self.move_dialog),("缩放/旋转",self.transform_dialog),("组合",self.group),("取消组合",self.ungroup),("隐藏/显示",self.toggle),("锁定/解锁",self.toggle_lock),("前移",lambda:self.order(1)),("后移",lambda:self.order(-1)),("复制对象",self.duplicate_selected),("复制 Ctrl+C",self.copy_selected),("粘贴 Ctrl+V",self.paste_selected),("删除 Delete",self.delete_selected),("对齐/等距…",self.layout_dialog)))
         menu("外观 ▾",(("填充",lambda:self.paint("fill")),("边框",lambda:self.paint("stroke")),("不透明度",self.opacity),("线宽",self.line_width),("字体",self.font_family),("重建渐变…",self.reconstruct_gradient),("渐变色标…",self.gradient_editor),("渐变候选…",self.gradient_candidates)))
@@ -74,12 +75,14 @@ class EditorDialog:
 
         nav=ttk.Frame(w,padding=(12,3));nav.pack(fill="x")
         self.direct_pick=tk.BooleanVar(w,True)
+        self.deep_pick=tk.BooleanVar(w,False)
         self.snap_grid=tk.BooleanVar(w,False);self.grid_step=10.
         self.smart_snap=tk.BooleanVar(w,False)
         self.guide_targets=[];self.guide_lines=(None,None)
         self.pan_offsets=[(0.,0.),(0.,0.)];self.pan_drag=None
         for label,var,fn in (("叠加原图",self.overlay,self.draw),("路径锚点",self.anchor_mode,self.selection_box),("直接选择",self.direct_pick,None),("网格吸附",self.snap_grid,None),("智能参考线",self.smart_snap,None)):
             ttk.Checkbutton(nav,text=label,variable=var,command=fn).pack(side="left",padx=3)
+        ttk.Checkbutton(nav,text="组内路径",variable=self.deep_pick).pack(side="left",padx=3)
         ttk.Button(nav,text="网格…",command=self.grid_dialog).pack(side="left",padx=2)
         ttk.Button(nav,text="适合窗口",command=self.reset_view).pack(side="left",padx=2)
         ttk.Label(nav,text="缩放").pack(side="left",padx=4)
@@ -217,6 +220,25 @@ class EditorDialog:
         ttk.Button(pane,text="取消",command=close).grid(row=3,column=0,pady=6)
         ttk.Button(pane,text="确认替换",command=apply).grid(row=3,column=1,pady=6)
         dlg.protocol("WM_DELETE_WINDOW",close);dlg.grab_set()
+
+    def open_text_restore(self):
+        if self.text_restore_dialog is not None and self.text_restore_dialog.window.winfo_exists():
+            self.text_restore_dialog.window.lift();return
+        if self.blank:
+            messagebox.showinfo("需要参考图","请通过“打开已有 SVG”同时加载对齐的原始图。路径化旧字不能直接作为文字编辑。",parent=self.window);return
+        if not messagebox.askyesno("恢复原生文字","从参考图进行 OCR 识别、人工校对和去字后重新矢量化，生成新的 SVG。不会覆盖当前编辑；已做的图形修改不会自动转移。仅处理科研示意图。继续？",parent=self.window):return
+        try:
+            from .ocr_dialog import OCRDialog
+            from .runtime_settings import load,status
+            values=load();ready=status(values)
+            with TemporaryDirectory() as tmp:
+                p=Path(tmp)/"reference.png";self.original.save(p)
+                engine="cell-precision-64" if ready["cell"] and any(n.get("data-structure-kind")=="color_cluster" for n in self.doc.nodes.values()) else "free-svg"
+                self.text_restore_dialog=OCRDialog(self.window,p,self.original,"fidelity",engine=engine,
+                    cell_checkout=values.get("cell_checkout"),cell_python=values.get("cell_python"),
+                    free_checkout=values.get("free_checkout"),free_home=values.get("free_home"),copy_source=True)
+            self.text_restore_dialog.window.grab_set()
+        except Exception as exc:messagebox.showerror("无法启动 OCR",str(exc)[:400],parent=self.window)
 
     def new_text(self):
         content=simpledialog.askstring("新建文字","输入科研标签（单行）",parent=self.window)
@@ -499,7 +521,7 @@ class EditorDialog:
             x,y,sx,sy=self.mapping;vx,vy,_,_=self.doc.viewbox
             from .canvas_pick import hits
             try:
-                keys=hits(self.doc,vx+(event.x-x)/sx,vy+(event.y-y)/sy,self.preview.size,radius=0)
+                keys=hits(self.doc,vx+(event.x-x)/sx,vy+(event.y-y)/sy,self.preview.size,radius=0,deep=self.deep_pick.get(),limit=None if event.state&0x0004 else 1)
             except Exception as exc:
                 self.status.set("直接选择未完成："+str(exc));return
             current=tuple(self.tree.selection())
@@ -523,6 +545,7 @@ class EditorDialog:
                 self.status.set("已清除选择。");return
             if event.state & 0x0005:
                 self.status.set(f"已选择 {len(chosen)} 个对象；此处有 {len(keys)} 个命中对象。");return
+            self.status.set(f"已选择 {len(chosen)} 个矢量对象；可改色或移动。复合路径可能包含多个图形片段。")
             self.drag=(event.x,event.y,sx,sy,chosen)
             self.prepare_guides(chosen)
             return
@@ -1224,6 +1247,7 @@ class EditorDialog:
         except Exception as exc:self.status.set(f"未导出：{exc}")
 
     def close(self):
+        if self.text_restore_dialog is not None and self.text_restore_dialog.window.winfo_exists() and not self.text_restore_dialog.close():return False
         if self.region_request is not None:
             self.status.set("请等待已授权的接口请求结束后再关闭。");return False
         if self.pptx is not None and self.pptx.window.winfo_exists() and not self.pptx.close():return False
