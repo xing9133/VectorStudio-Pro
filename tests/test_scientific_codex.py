@@ -2,8 +2,8 @@ import tempfile,unittest,os
 from pathlib import Path
 from unittest.mock import patch
 from types import SimpleNamespace
-from PIL import Image
-from vectorstudio.scientific_codex import stage,execute,inspect_result
+from PIL import Image,ImageDraw
+from vectorstudio.scientific_codex import stage,execute,inspect_result,comparisons,similarity
 from vectorstudio.asset_library import Library
 from vectorstudio.ai_scene import validate
 from vectorstudio import codex_skill as bridge
@@ -40,6 +40,39 @@ class UnifiedCodexTests(unittest.TestCase):
             with patch.object(bridge,"executable",return_value=p/"codex"),patch.object(bridge,"doctor",return_value={"version":"mock"}),patch.object(bridge,"run_codex",side_effect=run):
                 report=execute(scene(aid),p/"out",library=lib,canvas=(800,600),consent=True)
             self.assertTrue(report["scene_groups_verified"]);self.assertTrue((p/"out"/"drawing.svg").is_file())
+    def test_visibility_and_reference_metrics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp);lib=Library(p/"lib");aid,_=lib.add(ART,"Microglia")
+            ref=p/"ref.png";Image.new("RGB",(800,600),"white").save(ref)
+            w=p/"work";w.mkdir();task=stage(w,scene(aid),lib,mode="reconstruct",canvas=(800,600),reference=ref)
+            result=w/"result.svg";result.write_bytes(RESULT)
+            doc,report=inspect_result(result,task)
+            self.assertTrue(report["visible_group_and_label_check"])
+            facts=comparisons(task,w,doc)
+            self.assertLess(facts["reference_comparison"]["ssim"],1)
+            self.assertAlmostEqual(similarity(doc.preview(),doc.preview())["ssim"],1)
+            for altered in (RESULT.replace(b'<g id="node-a">',b'<g id="node-a" opacity="0">'),
+                            RESULT.replace(b'<text x="140"',b'<text opacity="0" x="140"'),
+                            RESULT.replace(b'<ellipse cx="180"',b'<ellipse opacity="0" cx="180"')):
+                result.write_bytes(altered)
+                with self.assertRaises(ValueError):inspect_result(result,task)
+    def test_real_offline_trace_then_mocked_agent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp);lib=Library(p/"lib");aid,_=lib.add(ART,"Microglia")
+            im=Image.new("RGB",(800,600),"white");draw=ImageDraw.Draw(im)
+            draw.ellipse((100,140,260,260),fill="#88aacc")
+            draw.rectangle((520,150,680,250),fill="#cceedd")
+            ref=p/"ref.png";im.save(ref)
+            def run(binary,work,home,python,**kw):
+                self.assertTrue(kw["reference"])
+                self.assertTrue((work/"offline-trace.svg").is_file())
+                self.assertTrue((work/"draft.svg").is_file())
+                (work/"result.svg").write_bytes(RESULT)
+            with patch.object(bridge,"executable",return_value=p/"codex"),patch.object(bridge,"doctor",return_value={"version":"mock"}),patch.object(bridge,"run_codex",side_effect=run):
+                report=execute(scene(aid),p/"out",library=lib,mode="reconstruct",reference=ref,trace_first=True,consent=True)
+            self.assertIn("draft_comparison",report)
+            self.assertIn("ssim_change",report)
+            self.assertTrue((p/"out"/"baseline.svg").is_file())
     def test_shared_runner_no_api_keys(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp);(p/"result.svg").write_bytes(RESULT)
