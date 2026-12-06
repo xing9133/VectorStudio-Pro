@@ -297,27 +297,29 @@ class Desktop:
         return True
 
     def open_ocr(self):
-        if (not self.source or not self.diagram_confirmed.get() or self.timer is not None):
-            return
+        if not self.source or not self.diagram_confirmed.get() or self.timer is not None:return
+        if self.ocr_dialog is not None and self.ocr_dialog.window.winfo_exists():
+            self.ocr_dialog.window.lift();return
         from .ocr_dialog import OCRDialog
-        engine = self.engine_choice.get()
-        # Codex traces vectors; OCR text stays local and is added as native SVG text.
-        if engine == CODEX_ENGINE:
-            engine = "cell-precision"
-        if engine in ENGINES[1:] and not (self.cell_checkout and self.cell_python):
-            if not self.configure_cell():
-                return
-        free_checkout=self.runtime_values.get("free_checkout") or None
-        free_home=self.runtime_values.get("free_home") or None
-        if self.codex_options:
-            _binary, free_checkout, free_home, _python = self.codex_options
-        if self.ocr_dialog is None or not self.ocr_dialog.window.winfo_exists():
-            self.ocr_dialog = OCRDialog(self.root, self.source, self.images[0], self.quality.get(),
-                                        engine=engine,cell_checkout=self.cell_checkout,
-                                        cell_python=self.cell_python,free_checkout=free_checkout,
-                                        free_home=free_home)
-        self.ocr_dialog.window.lift()
-        self.ocr_dialog.window.grab_set()
+        from tempfile import TemporaryDirectory
+        # Bind the actual finished trace, not the currently selected engine.
+        # A manual-only session needs neither Cell nor OCR dependencies.
+        engine=self.job.engine if self.job and self.images[1] is not None else self.engine_choice.get()
+        if engine==FUSION_ENGINE and self.job and self.job.result:
+            winner=(self.job.result.get("fusion") or {}).get("winner")
+            if winner in ENGINES:engine=winner
+        if engine==CODEX_ENGINE:engine="cell-precision"
+        try:
+            base=None
+            if self.job and self.images[1] is not None:
+                with TemporaryDirectory() as folder:
+                    p=Path(folder)/"trace.svg";self.job.export(p);base=p.read_bytes()
+            self.ocr_dialog=OCRDialog(self.root,self.source,self.images[0],self.quality.get(),
+                engine=engine,cell_checkout=self.cell_checkout,cell_python=self.cell_python,
+                free_checkout=self.runtime_values.get("free_checkout") or None,
+                free_home=self.runtime_values.get("free_home") or None,copy_source=True,base_svg=base)
+            self.ocr_dialog.window.lift();self.ocr_dialog.window.grab_set()
+        except Exception as exc:messagebox.showerror("无法打开文字工作台",str(exc)[:400],parent=self.root)
 
     def open_region_ocr(self):
         if not self.source or not self.diagram_confirmed.get() or self.timer is not None:
