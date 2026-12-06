@@ -50,6 +50,7 @@ class AIDrawDialog:
         review_bar=ttk.Frame(p);review_bar.pack(fill="x",pady=3)
         button=ttk.Button(review_bar,text="复杂场景工作台",command=self.complex_workbench);button.pack(side="left",padx=3);self.controls.append(button)
         button=ttk.Button(review_bar,text="Codex / DeepSeek 绘图",command=self.codex_drawing);button.pack(side="left",padx=3);self.controls.append(button)
+        button=ttk.Button(review_bar,text="SVG 局部精修",command=self.local_svg_edit);button.pack(side="left",padx=3);self.controls.append(button)
         for label,fn in (("ChatGPT 素材视觉筛选",self.visual_asset_review),("恢复待生成批次",self.resume_manual_batch)):
             button=ttk.Button(review_bar,text=label,command=fn);button.pack(side="left",padx=3);self.controls.append(button)
         image_bar=ttk.Frame(p);image_bar.pack(fill="x",pady=3)
@@ -230,6 +231,13 @@ class AIDrawDialog:
                 self.on_open(SVGDocument(output/"drawing.svg"))
             self.start(job,done)
         except Exception as exc:messagebox.showerror("Codex 绘图未完成",str(exc)[:400],parent=self.window)
+    def local_svg_edit(self):
+        from .local_edit_dialog import LocalEditDialog
+        from .svg_document import SVGDocument
+        path=filedialog.askopenfilename(parent=self.window,filetypes=[("Existing editable SVG","*.svg")])
+        if not path:return
+        try:LocalEditDialog(self.window,SVGDocument(Path(path)),self.on_open,self.chatgpt_session,self.subscription_model.get())
+        except Exception as exc:messagebox.showerror("无法打开",str(exc)[:400],parent=self.window)
     def complex_workbench(self):
         from .complex_dialog import ComplexDialog
         ComplexDialog(self.window,self.on_open,self.chatgpt_session,self.subscription_model.get(),self.current)
