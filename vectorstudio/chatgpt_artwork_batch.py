@@ -38,9 +38,10 @@ def instructions(manifest):
     lines=["Generate the following independent biomedical illustrations as separate images (not a contact sheet).",
            "Keep a consistent professional scientific illustration style. Use a pure white background, no labels, no arrows, no decorative shadows, and generous margins.",
            "If the current image interface cannot generate all requested images in one turn, split the tasks into smaller batches. Do not invent scientific structures or relationships.",""]
-    for i,job in enumerate(manifest["jobs"],1):
+    pending=[j for j in manifest["jobs"] if j.get("status")=="awaiting_manual_image"]
+    for i,job in enumerate(pending,1):
         lines.extend([f"{i}. Task {job['node']}: {job['label']}",job["prompt"],""])
-    if not manifest["jobs"]:lines.append("No confirmed missing-index artwork in this batch. Review catalog candidates first.")
+    if not pending:lines.append("No confirmed missing-index artwork in this batch. Review catalog candidates first.")
     return "\n".join(lines)
 
 def import_reference(path,output):
@@ -62,7 +63,7 @@ def bind_reviewed(scene,manifest,node_id,library,svg,*,reviewed=False):
     if manifest.get("version")!=1 or manifest.get("mode")!="manual_chatgpt" or revision(scene)!=manifest.get("base_revision"):
         raise ValueError("Batch revision changed; use the original prepared scene")
     jobs=manifest.get("jobs",[])
-    if not isinstance(jobs,list) or len(jobs)>10 or sum(j.get("node")==node_id for j in jobs)!=1:
+    if not isinstance(jobs,list) or len(jobs)>10 or any(not isinstance(j,dict) for j in jobs) or sum(j.get("node")==node_id and j.get("status")=="awaiting_manual_image" for j in jobs)!=1:
         raise ValueError("Node not uniquely present in batch")
     node=next(n for n in validate(scene)["nodes"] if n["id"]==node_id)
     with Path(svg).open("rb") as f:data=f.read(MAX_ASSET+1)
