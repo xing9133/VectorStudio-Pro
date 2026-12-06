@@ -276,3 +276,7 @@ V3.0a Windows regression (47589941740) found SQLite handle cleanup error; explic
 ## V3.1a PPTX asset extraction foundation
 
 Added local bounded PPTX ZIP extraction for original embedded SVG and explicit supported native basic shapes. Unsupported types counted, no raster fallback. Source untouched and no data sent. Asset viewport normalization precision fix; integration fixture tests. Real PowerPoint source/group fidelity remains pending. Exact head CI pending.
+
+## V3.1b packaged AssetHub acceptance
+
+Extend Windows build path filters to all application source/dependencies. Actual frozen smoke now creates local SQLite assets, seeds/deduplicates originals, extracts an explicitly colored PowerPoint native shape from a generated deck, inserts SVG, replaces a single asset, saves/reopens project, and exercises existing local web. Strict UTF-8 PPTX XML guard. New package and CI pending; no third-party assets or private user decks in repo.

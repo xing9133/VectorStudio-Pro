@@ -26,8 +26,8 @@ def read(z,name,limit):
     if len(raw)>limit:raise ValueError("PPTX part exceeds limit")
     return raw
 def parse(z,name):
-    raw=read(z,name,MAX_XML)
-    if re.search(br"<!DOCTYPE|<!ENTITY",raw,re.I):raise ValueError("Unsupported PPTX XML declaration")
+    raw=read(z,name,MAX_XML).decode("utf-8-sig")
+    if re.search(r"<!DOCTYPE|<!ENTITY",raw,re.I):raise ValueError("Unsupported PPTX XML declaration")
     return ET.fromstring(raw)
 def relation(z,slide):
     rels=posixpath.join(posixpath.dirname(slide),"_rels",posixpath.basename(slide)+".rels")

@@ -5,10 +5,9 @@ on:
     branches: [main]
     paths:
       - 'packaging/**'
-      - 'vectorstudio/portable_entry.py'
-      - 'vectorstudio/package_smoke.py'
-      - 'vectorstudio/local_web.py'
-      - 'vectorstudio/desktop_job.py'
+      - 'vectorstudio/**'
+      - 'pyproject.toml'
+      - 'requirements-stage1.lock'
       - '.github/workflows/windows-portable.yml'
 permissions:
   contents: read

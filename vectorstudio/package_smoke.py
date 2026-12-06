@@ -63,8 +63,48 @@ def run():
             if reloaded.preview().tobytes()!=doc.preview().tobytes():
                 raise RuntimeError("Project render changed")
             if report["audit"]["raster_node_count"]!=0:raise RuntimeError("Unexpected embedded raster")
+            from .asset_library import Library
+            from .asset_starter import seed
+            from .asset_pptx import extract
+            from pptx import Presentation
+            from pptx.enum.shapes import MSO_SHAPE
+            from pptx.util import Inches
+            from pptx.dml.color import RGBColor
+            lib=Library(p/"AssetHub")
+            if seed(lib)!=10 or seed(lib)!=0:raise RuntimeError("Packaged asset seed/dedup failed")
+            presentation=Presentation();slide=presentation.slides.add_slide(presentation.slide_layouts[6])
+            shape=slide.shapes.add_shape(MSO_SHAPE.RECTANGLE,Inches(1),Inches(1),Inches(2),Inches(1))
+            shape.fill.solid();shape.fill.fore_color.rgb=RGBColor(66,126,166)
+            shape.line.fill.background()
+            deck=p/"asset.pptx";presentation.save(deck)
+            # Theme effect style may be present; remove it in a controlled source fixture
+            # so the extraction tests only explicit shape appearance.
+            from zipfile import ZipFile
+            from xml.etree import ElementTree as ET
+            cleaned=p/"explicit.pptx"
+            with ZipFile(deck) as srczip, ZipFile(cleaned,"w") as destzip:
+                for info in srczip.infolist():
+                    payload=srczip.read(info.filename)
+                    if info.filename=="ppt/slides/slide1.xml":
+                        tree=ET.fromstring(payload)
+                        ns="{http://schemas.openxmlformats.org/presentationml/2006/main}"
+                        for node in tree.iter(ns+"sp"):
+                            style=node.find(ns+"style")
+                            if style is not None:node.remove(style)
+                        payload=ET.tostring(tree,encoding="utf-8")
+                    destzip.writestr(info,payload)
+            stats=extract(cleaned,lib)
+            if stats["added"]!=1 or stats["native_shapes"]!=1:raise RuntimeError("Packaged PPTX extraction failed")
+            canvas=SVGDocument.blank(400,300)
+            key=canvas.add_asset(lib.get(lib.search("mitochondria")[0]["id"]),(20,20,170,120))
+            canvas.add_text("NF-κB",180,130)
+            proposal=canvas.preview_asset_replacement(key,lib.get(lib.search("nuclear")[0]["id"]))
+            canvas.apply_asset_replacement(proposal)
+            canvas_project=p/"drawing.vsproj";save_project(canvas_project,Image.new("RGBA",(400,300),"white"),canvas)
+            _,restored=load_project(canvas_project)
+            if canvas.preview().tobytes()!=restored.preview().tobytes():raise RuntimeError("Asset project roundtrip failed")
             web_metrics=smoke_web()
-            print(json.dumps({"package_smoke":"PASS","tk":True,"worker":True,"project_roundtrip":True,"localhost_http":True,"web_metrics":web_metrics,
+            print(json.dumps({"package_smoke":"PASS","tk":True,"worker":True,"project_roundtrip":True,"localhost_http":True,"asset_hub":True,"pptx_asset_import":True,"asset_replacement":True,"web_metrics":web_metrics,
                  "metrics":full_resolution_metrics(image,preview),"audit":report["audit"]},ensure_ascii=True))
         finally:
             if job:job.close()
