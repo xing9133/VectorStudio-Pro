@@ -287,7 +287,7 @@ class AIDrawDialog:
             self.start(job,done)
         except Exception as exc:messagebox.showerror("识别未完成",str(exc)[:400],parent=self.window)
     def semantic_apply(self):
-        from .semantic_ai import apply_reviewed
+        from .semantic_ai import apply_reviewed,review_manifest
         from .local_svg_patch import parse
         from .svg_document import SVGDocument,xml
         import json
@@ -299,11 +299,24 @@ class AIDrawDialog:
             with open(path,"rb") as f:manifest=parse(f.read(65537))
             folder=self.semantic_folder("semantic-grouped")
             if folder is None:return
-            if not messagebox.askyesno("审阅确认","已核对每个对象及轮廓？只生成保守部分组，完整对象须通过移动检查。",parent=self.window):return
+            from PIL import ImageTk
+            _,_,preview=review_manifest(*inputs,manifest)
+            preview.thumbnail((950,600));w=tk.Toplevel(self.window);w.title("最终审阅 · 当前轮廓")
+            photo=ImageTk.PhotoImage(preview,master=w);label=ttk.Label(w,image=photo);label.image=photo;label.pack()
+            details=tk.Text(w,height=8,wrap="word");details.pack(fill="both",expand=True)
+            details.insert("1.0","\n".join(str(i+1)+". "+r["label"] for i,r in enumerate(manifest["regions"])));details.configure(state="disabled")
+            approved=tk.BooleanVar(w,False)
+            def approve():approved.set(True);w.destroy()
+            ttk.Button(w,text="确认当前轮廓，生成保守对象组",command=approve).pack(pady=8)
+            w.transient(self.window);w.grab_set();self.window.wait_window(w)
+            if not approved.get():return
             def job():
                 root,report=apply_reviewed(*inputs,manifest,confirmed=True)
                 folder.mkdir(exist_ok=False);out=folder/"grouped.svg";out.write_bytes(xml(root))
-                doc=SVGDocument(out);doc.preview().save(folder/"preview.png")
+                doc=SVGDocument(out)
+                from .semantic_regions import same
+                if not same(doc.preview(),SVGDocument(inputs[1]).preview()):raise ValueError("重开像素校验失败")
+                doc.preview().save(folder/"preview.png")
                 (folder/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
                 return doc,report
             def done(result):
