@@ -62,7 +62,7 @@ def build(spec,library=None):
         label=text(doc,r["label"],x+12,y+26,min(proof_font,(X-x-24)/(max(1,len(r["label"]))*0.78)),bold=True)
         regions[r["id"]]={"object":key,"label":label,"box":[x,y,X,Y],"parent":r["parent"],"kind":r["kind"]}
     nodes={n["id"]:n for n in scene["nodes"]}
-    objects={};labels={};footprints={};assets=[];external=set()
+    objects={};labels={};footprints={};artwork_boxes={};label_obstacles={};assets=[];external=set()
     for p in sorted(spec["placements"],key=lambda x:x["layer"]):
         key=p["node"];n=nodes[key];x,y,X,Y=slots[key]
         if X-x<38 or Y-y<42:raise ValueError("Node slot too small: "+key)
@@ -71,10 +71,11 @@ def build(spec,library=None):
         if image_box[3]-image_box[1]<18:raise ValueError("Insufficient image space: "+key)
         if n["kind"]=="asset":
             aid,data,sources=resolve(library,n)
-            from xml.etree import ElementTree as XML
-            root=XML.fromstring(data);_,_,w,h=map(float,root.get("viewBox").split())
+            from .asset_svg import normalize,visible_viewbox
+            normalized,im=normalize(data)
+            root=ET.fromstring(normalized);_,_,w,h=visible_viewbox(root,im)
             fit,_=fitted(image_box,w,h)
-            objects[key]=doc.add_asset(data,fit,sources=sources)
+            objects[key]=doc.add_asset(data,image_box,sources=sources,visible_fit=True)
             assets.append({"node":key,"asset_id":aid,"sources":sources,"publication_license_review_required":True})
         else:
             params=parameters(n["kind"],scene["palette"],{});params.update(n["params"]);params=params_validate(n["kind"],params)
@@ -90,6 +91,11 @@ def build(spec,library=None):
             size=min(proof_font,(X-x-4)/(max(1,len(n["label"]))*0.78))
             if size<8:warnings.append({"code":"small_label","node":key,"font_px":size})
             labels[key]=text(doc,n["label"],(x+X)/2,Y-5,max(4,size),center=True)
+            # Reserve the label independently so a route can leave an artwork
+            # from its lower or offset side without treating blank padding as ink.
+            tw=min(X-x,max(4,size)*len(n["label"])*.78)
+            label_obstacles["label:"+key]=((x+X-tw)/2,Y-5-max(4,size),(x+X+tw)/2,Y-5+max(4,size)*.25)
+        artwork_boxes[key]=fit
         footprints[key]=(fit[0],fit[1],fit[2],fit[3]) if not label_needed else (min(x,fit[0]),fit[1],max(X,fit[2]),Y)
     keys=list(footprints)
     for i,a in enumerate(keys):
@@ -99,7 +105,7 @@ def build(spec,library=None):
     for e in scene["edges"]:
         a,b=e["source"],e["target"];sides=("left","right","top","bottom")
         try:
-            points,gap=adaptive_route(a,b,footprints,(W,H),source_sides=tuple(s for s in sides if a not in external or s!="bottom"),target_sides=tuple(s for s in sides if b not in external or s!="bottom"))
+            points,gap=adaptive_route(a,b,{**artwork_boxes,**label_obstacles},(W,H))
             color={"supplied":"#334155","hypothesis":"#A16419","illustrative":"#748092"}[e["evidence"]]
             key=routed_path(doc,e,points,color)
             item={"edge":e["id"],"object":key,"points":points,"dynamic":False,"evidence":e["evidence"],"routed":True,"clearance_px":gap}
