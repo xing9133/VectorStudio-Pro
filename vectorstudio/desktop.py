@@ -90,17 +90,29 @@ class Desktop:
         self.cell_checkout = os.environ.get("VECTORSTUDIO_CELL_CHECKOUT") or (str(runtime_root / "cell-su7free") if runtime_root else None)
         cell_python = runtime_root / "cell-python" / ("Scripts/python.exe" if os.name == "nt" else "bin/python") if runtime_root else None
         self.cell_python = os.environ.get("VECTORSTUDIO_CELL_PYTHON") or (str(cell_python) if cell_python and cell_python.is_file() else None)
+        from .runtime_settings import load,status as runtime_status
+        existing=self.codex_options
+        self.runtime_values={"cell_checkout":self.cell_checkout or "","cell_python":self.cell_python or "",
+            "free_checkout":os.environ.get("VECTORSTUDIO_FREE_CHECKOUT") or (str(existing[1]) if existing else str(runtime_root/"Free-Svg") if runtime_root else ""),
+            "free_home":os.environ.get("FREE_SVG_HOME") or (str(existing[2]) if existing else str(runtime_root/"free-svg-home") if runtime_root else ""),
+            "codex":os.environ.get("VECTORSTUDIO_CODEX_EXE") or (str(existing[0]) if existing else shutil.which("codex.exe" if os.name=="nt" else "codex") or "")}
+        settings_error=False
+        try:self.runtime_values.update(load())
+        except (OSError,ValueError):settings_error=True
+        self.apply_runtime_settings(self.runtime_values,announce=False)
+        self.runtime_dialog=None
         self.diagram_confirmed = tk.BooleanVar(root)
         self.status = tk.StringVar(root, value="选择 PNG 或 JPG 图示开始。默认离线；AI 仅在明确授权时发送。")
         self.source_label = tk.StringVar(root, value="尚未导入")
+        if settings_error:self.status.set("本地设置文件无效，未覆盖原设置；请在运行环境中重新核对。")
         from . import ui_theme as theme
         theme.install(root)
         self.theme=theme
         # A usable offline default. Configuring an AI account must never
         # silently switch the primary action to a remote provider.
-        self.engine_choice.set("cell-precision-64" if self.cell_checkout and self.cell_python else "free-svg")
+        self.engine_choice.set("cell-precision-64" if runtime_status(self.runtime_values)["cell"] else "free-svg")
         root.title("VectorStudio Pro | 科研图形重建")
-        root.geometry("1280x800")
+        root.geometry(f"{max(1024,min(1280,root.winfo_screenwidth()-48))}x{max(640,min(800,root.winfo_screenheight()-100))}")
         root.minsize(1024,640)
         root.columnconfigure(1,weight=1)
         root.rowconfigure(0,weight=1)
@@ -122,7 +134,8 @@ class Desktop:
         ttk.Label(sidebar,text="  工具与设置",style="Nav.TLabel").pack(anchor="w",pady=(22,5))
         self.batch_button=nav("批量转换（Free-Svg）",self.open_batch)
         nav("Codex 环境检查",self.check_codex)
-        self.engine_config=nav("引擎设置",self.configure_engine)
+        self.engine_config=nav("运行环境与 AI 设置",self.configure_engine)
+        nav("快速入门",self.show_guide)
         tools=ttk.Menubutton(sidebar,text="更多工具",style="Nav.TButton")
         menu=tk.Menu(tools,tearoff=False)
         menu.add_command(label="新建空白矢量画布",command=self.new_drawing)
@@ -185,6 +198,7 @@ class Desktop:
         ttk.Label(footer,textvariable=self.status,style="Muted.TLabel",wraplength=680).grid(row=0,column=0,sticky="w")
         self.progress=ttk.Progressbar(footer,mode="indeterminate",length=100)
         self.engine_changed()
+        root.bind("<Control-o>",lambda _:self.choose_source() if self.timer is None else None)
 
     def enable_start(self):
         if self.source and self.diagram_confirmed.get() and self.timer is None:
@@ -206,10 +220,37 @@ class Desktop:
             self.preset.configure(state="readonly")
         self.enable_start()
 
+    def apply_runtime_settings(self,values,*,announce=True):
+        from .runtime_settings import status,free_python
+        self.runtime_values=dict(values)
+        self.cell_checkout=values.get("cell_checkout") or None
+        self.cell_python=values.get("cell_python") or None
+        available=status(values)
+        self.codex_options=(Path(values["codex"]),Path(values["free_checkout"]),Path(values["free_home"]),free_python(values)) if available["codex"] and available["ocr"] else None
+        if getattr(self,"ai_draw_dialog",None) is not None:
+            self.ai_draw_dialog.configured_codex=values.get("codex","")
+        if announce:self.status.set("运行路径已保存；版本与账户仍需实际检查。")
+
     def configure_engine(self):
-        if self.engine_choice.get()==CODEX_ENGINE:
-            return self.configure_codex()
-        return self.configure_cell()
+        if self.timer is not None:return
+        from .runtime_settings import RuntimeDialog
+        if self.runtime_dialog is not None and self.runtime_dialog.window.winfo_exists():
+            self.runtime_dialog.window.lift();return
+        self.runtime_dialog=RuntimeDialog(self.root,self.runtime_values,self.apply_runtime_settings)
+
+    def show_guide(self):
+        w=tk.Toplevel(self.root);w.title("快速入门 · VectorStudio Pro");w.transient(self.root)
+        frame=ttk.Frame(w,padding=20);frame.pack(fill="both",expand=True)
+        ttk.Label(frame,text="四步完成科研图重建",style="Title.TLabel").pack(anchor="w",pady=(0,10))
+        for title,desc in (("01  导入图形","选择 PNG / JPG 科研示意图，核对图像用途。原始实验影像不适用。"),
+                           ("02  离线复刻","默认使用可用的本地引擎。Cell 与 OCR 运行环境可在设置中单独配置。"),
+                           ("03  编辑对象与文字","打开生成的 SVG，利用图层树、文字属性表修改；AI 语义识别须授权。"),
+                           ("04  保存与导出","保存可编辑 SVG 或使用专业导出。复杂对象仍需检查提取完整性。")):
+            card=ttk.Frame(frame,style="Card.TFrame",padding=12);card.pack(fill="x",pady=4)
+            ttk.Label(card,text=title,style="CardTitle.TLabel").pack(anchor="w")
+            ttk.Label(card,text=desc,style="CardMuted.TLabel",wraplength=510).pack(anchor="w",pady=(4,0))
+        ttk.Label(frame,text="基础功能无需登录。外部 AI 可能消耗账户额度。",style="Muted.TLabel").pack(anchor="w",pady=8)
+        ttk.Button(frame,text="开始使用",command=w.destroy,style="Primary.TButton").pack(anchor="e")
 
     def configure_codex(self):
         if self.codex_options:
@@ -240,6 +281,7 @@ class Desktop:
             messagebox.showerror("运行环境未准备","找不到 Free-Svg 的 Python。请先完成依赖安装。",parent=self.root)
             return False
         self.codex_options=(binary,checkout,home,python)
+        self.runtime_values.update(codex=binary,free_checkout=checkout,free_home=home)
         self.status.set("Codex 已选择；实际启动时核验 CLI、固定版本和运行环境。")
         return True
 
@@ -251,6 +293,7 @@ class Desktop:
         if not python:
             return False
         self.cell_checkout, self.cell_python = checkout, python
+        self.runtime_values.update(cell_checkout=checkout,cell_python=python)
         self.status.set("已选择独立引擎环境，启动转换时核验版本。")
         return True
 
@@ -266,7 +309,8 @@ class Desktop:
         if engine in ENGINES[1:] and not (self.cell_checkout and self.cell_python):
             if not self.configure_cell():
                 return
-        free_checkout = free_home = None
+        free_checkout=self.runtime_values.get("free_checkout") or None
+        free_home=self.runtime_values.get("free_home") or None
         if self.codex_options:
             _binary, free_checkout, free_home, _python = self.codex_options
         if self.ocr_dialog is None or not self.ocr_dialog.window.winfo_exists():
@@ -467,11 +511,12 @@ class Desktop:
             from .editor_dialog import EditorDialog
             self.editor_dialog=EditorDialog(self.root,Image.new("RGBA",doc.preview().size,"white"),None,"AI-Scene",document=doc,blank=True)
         self.ai_draw_dialog=AIDrawDialog(self.root,open_result,experimental=experimental)
+        self.ai_draw_dialog.configured_codex=self.runtime_values.get("codex","")
 
     def check_codex(self):
         if self.timer is not None:return
         from .codex_skill import doctor
-        filename=filedialog.askopenfilename(parent=self.root,title="选择本机 Codex 原生程序（Windows: codex.exe）")
+        filename=self.runtime_values.get("codex") or filedialog.askopenfilename(parent=self.root,title="选择本机 Codex 原生程序（Windows: codex.exe）")
         if not filename:return
         try:
             facts=doctor(filename)
