@@ -19,6 +19,9 @@ def render(spec,folder,library=None,*,asset_first=True,download=False):
     doc,report=build(spec,library)
     from .composition_quality import audit
     report["quality"]=audit(spec,doc,report)
+    if report["assets"]:
+        from .asset_style import audit as style_audit
+        report["asset_style"]=style_audit(library,report["assets"])
     if retrieval is not None:report["asset_retrieval"]=retrieval
     folder.mkdir(parents=True,exist_ok=False)
     path=folder/"drawing.svg";doc.export(path)
