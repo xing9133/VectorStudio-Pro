@@ -79,10 +79,8 @@ class Library:
         return report
     def search(self,query="",*,offset=0,limit=60):
         if not isinstance(query,str) or len(query)>200 or not 0<=offset<=MAX_SCAN*10 or not 1<=limit<=200:raise ValueError("Invalid search")
-        tokens=query.casefold().split()[:12]
-        # Escape LIKE wildcard characters. Parameterized SQL.
-        terms=["%"+t.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%" for t in tokens]
-        where=" AND ".join("(lower(name||' '||category||' '||tags) LIKE ? ESCAPE '\\')" for _ in terms) or "1"
+        from .asset_synonyms import predicate
+        where,terms=predicate(query,"lower(name||' '||category||' '||tags)")
         with self.connect() as c:return [dict(r) for r in c.execute("SELECT * FROM assets WHERE "+where+" ORDER BY favorite DESC, name COLLATE NOCASE,id LIMIT ? OFFSET ?",(*terms,limit,offset))]
     def update(self,key,*,name,category,tags,favorite):
         if any(not isinstance(x,str) or len(x)>512 or any(ord(c)<32 for c in x) for x in (name,category,tags)) or not name.strip():raise ValueError("Invalid asset metadata")
