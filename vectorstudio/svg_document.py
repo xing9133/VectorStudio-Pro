@@ -132,6 +132,8 @@ class SVGDocument:
         self.future=[]
         self._history_bytes=0
         self._index()
+        from .bio_links import sync
+        sync(self,verify=True)
         self._validate_render()
 
     def _index(self):
@@ -169,10 +171,12 @@ class SVGDocument:
         before=xml(self.root)
         try:
             fn()
+            self._index()
+            from .bio_links import sync
+            sync(self)
             after=xml(self.root)
             if len(after)>MAX_SVG_BYTES:
                 raise ValueError("SVG exceeds size limit")
-            self._index()
             self._validate_render()
         except Exception:
             self._restore(before);raise
@@ -304,6 +308,8 @@ class SVGDocument:
         from .manual_connector import attributes,describe
         self.require_editable(key)
         node=self.nodes[key]
+        from .bio_links import is_link
+        if is_link(node) and set(changes).intersection({"start","end"}):raise ValueError("Detach dynamic link before editing endpoints")
         info=describe(node)
         if set(changes)-set(info):raise ValueError("Unknown connector properties")
         info.update(changes)
@@ -585,6 +591,8 @@ class SVGDocument:
             raise ValueError("Invalid duplicate offset")
         clones=[deepcopy(n) for n in originals]
         nodes=[n for clone in clones for n in clone.iter()]
+        from .bio_links import is_link
+        if any(is_link(n) for n in nodes):raise ValueError("Detach dynamic connectors before copying them; recreate links after paste")
         if len(nodes)>20000:raise ValueError("Duplicate exceeds element limit")
         occupied={n.get("id") for n in self.root.iter() if n.get("id")}
         global_defs={n.get("id") for d in self.root if tag(d)=="defs" for n in d.iter() if n.get("id")}
