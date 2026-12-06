@@ -90,6 +90,13 @@ def plan(scene,library,*,download=False):
         else:
             record["native_fallback"]=kind!="asset"
             record["generation_needed"]=record["decision"]=="no_match_in_index"
+            if record["generation_needed"] and (library.root/"generated_assets"/"vault.sqlite3").is_file():
+                from .generated_vault import Vault
+                history=Vault(library).lookup(query)
+                if history:
+                    record["generation_needed"]=False
+                    record["decision"]="cached_generation_review"
+                    record["cached_jobs"]=history[:8]
         records.append(record)
     return validate(result),{"strategy":"asset_first","catalog_available":catalog_ready,
            "records":records,"automatic_paid_generation":False,"scientific_review_required":True}
