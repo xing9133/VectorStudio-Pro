@@ -1,0 +1,44 @@
+name: Unified text table acceptance
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/text-table.yml"
+      - "vectorstudio/text_table.py"
+      - "vectorstudio/text_table_ui.py"
+      - "vectorstudio/editor_dialog.py"
+      - "vectorstudio/ocr.py"
+      - "vectorstudio/ocr_dialog.py"
+      - "tests/test_text_table.py"
+permissions:
+  contents: read
+env:
+  VECTORSTUDIO_GUI_TEST: '1'
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y xvfb xauth fonts-dejavu-core
+      - run: python -m pip install -c requirements-stage1.lock .
+      - run: python -m compileall -q vectorstudio
+      - run: xvfb-run -a python -m unittest discover -s tests -p test_text_table.py -v
+      - run: python -m unittest discover -s tests -p test_ocr_review.py -v
+      - run: xvfb-run -a python -m unittest discover -s tests -p test_scientific_text_gui.py -v
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -c requirements-stage1.lock .
+      - run: python -m compileall -q vectorstudio
+      - run: python -m unittest discover -s tests -p test_text_table.py -v
+      - run: python -m unittest discover -s tests -p test_ocr_review.py -v
+      - run: python -m unittest discover -s tests -p test_scientific_text_gui.py -v
