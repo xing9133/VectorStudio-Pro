@@ -118,4 +118,23 @@ class BioComponentTests(unittest.TestCase):
         child=next(n for n in group.iter() if tag(n)=="path")
         doc.change(lambda:child.set("fill","#123456"))
         with self.assertRaisesRegex(ValueError,"children were edited"):edit(doc,keys[-1],{"organelles":2})
+    def test_professional_variants_preserve_legacy_and_roundtrip(self):
+        doc=SVGDocument.blank(800,600)
+        simple=insert(doc,"mitochondrion",{},(180,140))
+        detailed=insert(doc,"mitochondrion_pro",{},(500,140))
+        membrane=insert(doc,"bilayer_pro",{},(400,400))
+        self.assertEqual(describe(doc.nodes[simple])[0],"mitochondrion")
+        from vectorstudio.svg_document import tag
+        paths=[n for n in doc.nodes[detailed] if tag(n)=="path"]
+        self.assertEqual(len(paths),3)
+        self.assertTrue(paths[-1].get("d").endswith("Z"))
+        before=doc.preview().tobytes()
+        edit(doc,detailed,{"cristae":8})
+        edit(doc,membrane,{"curvature":30,"highlight_color":"#FFFFFF"})
+        self.assertNotEqual(doc.preview().tobytes(),before)
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"professional.svg";doc.export(path);reopened=SVGDocument(path)
+            self.assertEqual(describe(reopened.nodes[detailed])[1]["cristae"],8)
+            self.assertEqual(describe(reopened.nodes[membrane])[1]["curvature"],30)
+            self.assertEqual(reopened.preview().tobytes(),doc.preview().tobytes())
 if __name__=="__main__":unittest.main()
