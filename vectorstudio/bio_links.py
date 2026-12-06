@@ -29,6 +29,7 @@ def local_bounds(kind,encoded):
     # The known native component generators are bounded; conservative padding
     # includes curved membranes, line caps and branch tips.
     extent=max(80.,*(float(params.get(k,0)) for k in ("length","width","height","diameter")),abs(float(params.get("curvature",0)))+float(params.get("tail_length",0))+40)
+    if kind=="ubiquitin_chain":extent=max(extent,float(params["height"])/2+float(params["mod_count"])*24+20)
     root=ET.Element("{"+NS+"}svg",{"viewBox":f"{-extent} {-extent} {2*extent} {2*extent}","width":"768","height":"768"})
     root.append(group)
     im=render(root)
