@@ -19,9 +19,9 @@ class OCRDialog:
     def __init__(self, parent, source, original, quality, *, engine="free-svg",
                  cell_checkout=None, cell_python=None, free_checkout=None, free_home=None):
         self.window = tk.Toplevel(parent)
-        self.window.title(f"离线 OCR · {engine} · 逐条校对")
-        self.window.geometry("1000x650")
-        self.window.minsize(760, 480)
+        self.window.title("VectorStudio Pro · 文字校对工作台")
+        self.window.geometry("1240x790")
+        self.window.minsize(1024,640)
         self.window.transient(parent)
         self.window.protocol("WM_DELETE_WINDOW", self.close)
         self.source, self.original, self.quality = source, original, quality
@@ -44,7 +44,7 @@ class OCRDialog:
         self.photo = None
         root = self.window
         root.columnconfigure(0, weight=1)
-        root.rowconfigure(2, weight=1)
+        root.rowconfigure(3, weight=1)
         self.status = tk.StringVar(root, "默认离线。AI 仅在明确授权时发送，不会自动下载。")
         from .ai_profiles import load_profiles,Profile,MODES
         try:
@@ -54,8 +54,13 @@ class OCRDialog:
             self.status.set("AI配置文件无效，已使用默认设置；未覆盖原配置。")
         self.checkout = tk.StringVar(root, str(free_checkout or os.environ.get("VECTORSTUDIO_FREE_CHECKOUT", "")))
         self.home = tk.StringVar(root, str(free_home or os.environ.get("FREE_SVG_HOME", "")))
-        options = ttk.Frame(root, padding=(12, 8))
-        options.grid(row=0, column=0, sticky="ew")
+        header=ttk.Frame(root,padding=(14,10,14,4));header.grid(row=0,column=0,sticky="ew")
+        ttk.Label(header,text="文字校对工作台",style="Title.TLabel").pack(side="left")
+        ttk.Label(header,text="识别 → 核对 → 回填",style="Muted.TLabel").pack(side="left",padx=10)
+        options=ttk.Frame(root,padding=(14,4));options.grid(row=1,column=0,sticky="ew")
+        options.grid_remove()
+        self.options_toggle=ttk.Button(header,text="运行环境 / AI 设置",command=lambda:options.grid_remove() if options.winfo_ismapped() else options.grid())
+        self.options_toggle.pack(side="right")
         options.columnconfigure(1, weight=1)
         self.options = []
         for i, (title, var) in enumerate((("Free-Svg 源码目录",self.checkout),("已安装运行目录",self.home))):
@@ -66,7 +71,7 @@ class OCRDialog:
             browse.grid(row=i,column=2)
             self.options.extend((entry,browse))
         actions = ttk.Frame(root, padding=(12, 0))
-        actions.grid(row=1, column=0, sticky="ew")
+        actions.grid(row=2,column=0,sticky="ew")
         self.settings_button = ttk.Button(options,text="AI 模型设置…",command=self.configure_ai)
         self.settings_button.grid(row=2,column=1,sticky="w",pady=3)
         self.probe_button = ttk.Button(options,text="模型能力检测…",command=self.probe_ai)
@@ -88,23 +93,34 @@ class OCRDialog:
         self.fit_button = ttk.Button(actions,text="字体定位拟合预览",command=lambda:self.preview(fit_typography=True))
         self.flat_button = ttk.Button(actions,text="纯色背景修复预览",command=lambda:self.preview(fit_typography=True,flat_repair=True))
         self.protected_button = ttk.Button(actions,text="保护框外·文字回填",command=lambda:self.preview(fit_typography=True,protect_outside=True))
-        # Two toolbar rows keep buttons visible on compact Windows displays.
-        for i,w in enumerate((self.detect_button,self.ai_button,self.manual_button,self.preview_button,self.ai_edit_button,self.professional_button,self.save_button,self.editor_button,self.pptx_button,self.quality_button,self.fit_button,self.flat_button,self.tiled_button,self.protected_button,self.browser_button,self.siwc_button)):
-            w.grid(row=i//4,column=i%4,sticky="ew",padx=4,pady=3)
-        for i in range(4):
+        for i,w in enumerate((self.detect_button,self.manual_button,self.preview_button,self.save_button,self.editor_button,self.pptx_button)):
+            w.grid(row=0,column=i,sticky="ew",padx=3,pady=3)
             actions.columnconfigure(i,weight=1)
+        for w in (self.detect_button,self.preview_button,self.save_button):w.configure(style="Primary.TButton")
+        advanced=(self.tiled_button,self.ai_button,self.ai_edit_button,self.professional_button,self.quality_button,self.fit_button,self.flat_button,self.protected_button,self.browser_button,self.siwc_button)
+        for i,w in enumerate(advanced):
+            w.grid(row=2+i//5,column=i%5,sticky="ew",padx=3,pady=3);w.grid_remove()
+        self.advanced_visible=False
+        def toggle_advanced():
+            self.advanced_visible=not self.advanced_visible
+            for button in advanced:
+                if self.advanced_visible:button.grid()
+                else:button.grid_remove()
+            advanced_toggle.configure(text="收起高级识别与修复" if self.advanced_visible else "高级识别与修复…")
+        advanced_toggle=ttk.Button(actions,text="高级识别与修复…",command=toggle_advanced)
+        advanced_toggle.grid(row=1,column=0,columnspan=2,sticky="w",padx=3,pady=3)
 
         body = ttk.Panedwindow(root,orient="horizontal")
-        body.grid(row=2,column=0,sticky="nsew",padx=12,pady=5)
+        body.grid(row=3,column=0,sticky="nsew",padx=12,pady=5)
         left, right = ttk.Frame(body), ttk.Frame(body)
         body.add(left,weight=3)
-        body.add(right,weight=2)
+        body.add(right,weight=3)
         self.view = tk.StringVar(root,"source")
         modes=ttk.Frame(left);modes.pack(fill="x")
         for i,(text,value) in enumerate((("原图全览","source"),("回填全览","preview"),("原图文字放大","detail-source"),("回填文字放大","detail-preview"))):
             ttk.Radiobutton(modes,text=text,variable=self.view,value=value,
                             command=self.draw).grid(row=i//2,column=i%2,sticky="w")
-        self.canvas = tk.Canvas(left,background="#e6eaf0",highlightthickness=0)
+        self.canvas = tk.Canvas(left,background="#e8eef5",highlightthickness=0)
         self.canvas.pack(fill="both",expand=True)
         self.canvas.bind("<Configure>",lambda _event:self.draw())
         self.canvas.bind("<Button-1>",self.pick_source_text)
@@ -153,7 +169,7 @@ class OCRDialog:
         ttk.Label(right,text="未指定字体及颜色为自动；约字号来自文字框高度，非原字体测量。",wraplength=360).pack(anchor="w")
         self.tree.bind("<Double-1>",lambda _event:self.entry.focus_set())
         self.entry.bind("<Return>",lambda _event:self.update_row())
-        ttk.Label(root,textvariable=self.status,wraplength=900,padding=(12,6)).grid(row=3,column=0,sticky="w")
+        ttk.Label(root,textvariable=self.status,wraplength=900,padding=(12,6)).grid(row=4,column=0,sticky="w")
         self.refresh()
 
     def browse(self, var):
