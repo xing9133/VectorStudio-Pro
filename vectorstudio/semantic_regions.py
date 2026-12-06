@@ -58,11 +58,18 @@ def refs(root):
     return out
 
 def plan(doc,regions,*,split_paths=True):
+    return plan_items(doc,reviewed(regions,doc.preview().size),split_paths=split_paths)
+
+def plan_items(doc,items,*,split_paths=True,precise_masks=False):
     before=doc.preview();W,H=before.size
     if tuple(doc.viewbox)!=(0,0,W,H) or W*H>16_000_000:raise ValueError('Require native pixel registration')
     root=deepcopy(doc.root)
     if set(root.attrib)-{'viewBox','width','height','version','id','preserveAspectRatio'}:raise ValueError('Unsupported root presentation')
-    items=reviewed(regions,(W,H));report=[]
+    report=[];occupied=np.zeros((H,W),bool)
+    if not 1<=len(items)<=24 or len(items)*W*H>64_000_000:raise ValueError('Invalid region budget')
+    for r,mask,box in items:
+        if mask.shape!=(H,W) or mask.dtype!=np.bool_ or mask.sum()<16 or mask.mean()>.4 or (mask&occupied).any():raise ValueError('Invalid or overlapping mask')
+        occupied|=mask
     for r,mask,box in items:
         trial=deepcopy(root);split_report=None
         if split_paths:
@@ -71,7 +78,7 @@ def plan(doc,regions,*,split_paths=True):
                 if same(before,render(trial)):split_report=s
                 else:trial=deepcopy(root)
             except (ValueError,RuntimeError):trial=deepcopy(root)
-        used=refs(trial);selected=[];crossing=0
+        used=refs(trial);selected=[];crossing=0;footprint_tests=0;footprint_selected=0
         for n in trial:
             if not n.get('id') or n.get('id') in used:continue
             try:b=bounds(n)
@@ -80,7 +87,21 @@ def plan(doc,regions,*,split_paths=True):
             x,y,X,Y=b
             if not (0<=x<X<=W and 0<=y<Y<=H):continue
             if mask[y:Y,x:X].all():selected.append(n)
-            elif mask[y:Y,x:X].any():crossing+=1
+            elif mask[y:Y,x:X].any():
+                crossing+=1
+                if precise_masks and footprint_tests<160 and (X-x)*(Y-y)<=500000:
+                    footprint_tests+=1
+                    # Render only this primitive in its native pixel-aligned
+                    # bounding viewport; never infer ownership from paint color.
+                    isolated=ET.Element(trial.tag,dict(trial.attrib))
+                    isolated.set('viewBox',f'{x} {y} {X-x} {Y-y}')
+                    isolated.set('width',str(X-x));isolated.set('height',str(Y-y))
+                    isolated.append(deepcopy(n))
+                    im=render(isolated)
+                    if im.size!=(X-x,Y-y):continue
+                    alpha=np.asarray(im.convert('RGBA'))[:,:,3]>0
+                    if alpha.any() and not (alpha&~mask[y:Y,x:X]).any():
+                        selected.append(n);footprint_selected+=1
         if not selected:
             report.append({'id':r['id'],'label':r['label'],'status':'unresolved','reason':'no contained supported vector paths'});continue
         indices=[list(trial).index(n) for n in selected];keys=[n.get('id') for n in selected]
@@ -98,9 +119,9 @@ def plan(doc,regions,*,split_paths=True):
         removed=deepcopy(accepted);removed.remove(next(n for n in removed if n.get('id')==groupid));delta=np.any(np.asarray(before)!=np.asarray(render(removed)),axis=2)
         if not delta.any() or (delta&~mask).any():
             report.append({'id':r['id'],'label':r['label'],'status':'unresolved','reason':'no visible contribution or change outside reviewed mask'});continue
-        root=accepted;report.append({'id':r['id'],'label':r['label'],'status':'partial_group','group_id':groupid,'child_count':len(keys),'visible_pixels':int(delta.sum()),'region_pixels':int(mask.sum()),'crossing_path_candidates':crossing,'split_paths':split_report['split_paths'] if split_report else 0,'pixel_exact':True,'semantic_completeness_verified':False})
+        root=accepted;report.append({'id':r['id'],'label':r['label'],'status':'partial_group','group_id':groupid,'child_count':len(keys),'visible_pixels':int(delta.sum()),'region_pixels':int(mask.sum()),'crossing_path_candidates':crossing,'footprint_tests':footprint_tests,'footprint_selected':footprint_selected,'uncovered_mask_pixels':int((mask&~delta).sum()),'visible_mask_coverage':float((delta&mask).sum()/mask.sum()),'split_paths':split_report['split_paths'] if split_report else 0,'pixel_exact':True,'semantic_completeness_verified':False})
     if not same(before,render(root)):raise ValueError('Final group proof failed')
-    return root,{'regions':report,'pixel_exact':True,'semantic_completeness_verified':False,'automatic_segmentation_used':False,'publication_ready':False}
+    return root,{'regions':report,'pixel_exact':True,'semantic_completeness_verified':False,'automatic_segmentation_used':False,'pixel_masks_used':precise_masks,'publication_ready':False}
 
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('source',type=Path);p.add_argument('manifest',type=Path);p.add_argument('--output',type=Path,required=True)
