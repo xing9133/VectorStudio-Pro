@@ -18,9 +18,9 @@ class AssetPanel:
         bar=ttk.Frame(self.frame);bar.pack(fill="x")
         self.import_button=ttk.Button(bar,text="导入目录…",command=self.import_folder);self.import_button.pack(side="left")
         self.ppt_button=ttk.Button(self.frame,text="导入 PPT / PPTX 素材…",command=self.import_pptx);self.ppt_button.pack(fill="x",pady=2)
-        self.pack_button=ttk.Button(self.frame,text="下载 Bioicons 素材包…",command=self.download_pack);self.pack_button.pack(fill="x",pady=2)
+        self.pack_button=ttk.Button(self.frame,text="下载完整 Bioicons 素材包…",command=self.download_pack);self.pack_button.pack(fill="x",pady=2)
         self.zip_button=ttk.Button(self.frame,text="导入 Bioicons ZIP…",command=self.import_pack);self.zip_button.pack(fill="x",pady=2)
-        self.manifest_button=ttk.Button(self.frame,text="导入通用科研素材包…",command=self.import_manifest);self.manifest_button.pack(fill="x",pady=2)
+        self.manifest_button=ttk.Button(self.frame,text="导入任意科研 SVG ZIP…",command=self.import_manifest);self.manifest_button.pack(fill="x",pady=2)
         ttk.Button(bar,text="搜索",command=lambda:self.refresh(reset=True)).pack(side="left")
         self.tree=ttk.Treeview(self.frame,show="tree",selectmode="browse",height=9)
         style=ttk.Style(self.frame);style.configure("AssetHub.Treeview",rowheight=64)
@@ -46,12 +46,14 @@ class AssetPanel:
         self.tree.delete(*self.tree.get_children());self.photos.clear()
         for row in rows:
             key=row["id"]
+            pending=self.needs_review(self.library.sources(key))
+            label=("⚠ 待核实 · " if pending else "")+("★ " if row["favorite"] else "")+row["name"]
             try:
                 with Image.open(self.library.thumbnail(key)) as im:
                     im=im.convert("RGBA");im.thumbnail((58,58))
                     self.photos[key]=ImageTk.PhotoImage(im,master=self.frame)
-                self.tree.insert("","end",iid=key,text=("★ " if row["favorite"] else "")+row["name"],image=self.photos[key])
-            except OSError:self.tree.insert("","end",iid=key,text=row["name"]+" [缩略图缺失]")
+                self.tree.insert("","end",iid=key,text=label,image=self.photos[key])
+            except OSError:self.tree.insert("","end",iid=key,text=label+" [缩略图缺失]")
         self.notice.set(f"第 {self.offset//30+1} 页 · {len(rows)} 项；拖曳或双击插入。")
     def page(self,direction):
         old=self.offset;self.offset=max(0,self.offset+direction*30)
@@ -68,8 +70,20 @@ class AssetPanel:
         if 0<=x<canvas.winfo_width() and 0<=y<canvas.winfo_height() and self.editor.mapping:
             ox,oy,sx,sy=self.editor.mapping;vx,vy,_,_=self.editor.doc.viewbox
             self.insert(key,(vx+(x-ox)/sx,vy+(y-oy)/sy))
+    @staticmethod
+    def needs_review(rows):
+        return not rows or any(r["license"].startswith(("Review required:","Unknown")) for r in rows)
+
+    def reviewed_sources(self,key):
+        rows=self.library.sources(key)
+        if self.needs_review(rows) and not messagebox.askyesno("素材授权待核实","该素材至少有一条未核实的来源或许可记录。你可以在本地草稿中试用；正式出版前应确认使用及修改权限。继续插入草稿？",parent=self.editor.window):
+            return None
+        return rows
+
     def insert(self,key,center=None):
-        try:self.editor.insert_asset(self.library.get(key),center=center,sources=self.library.sources(key))
+        try:
+            sources=self.reviewed_sources(key)
+            if sources is not None:self.editor.insert_asset(self.library.get(key),center=center,sources=sources)
         except Exception as exc:self.notice.set("未插入："+str(exc))
     def insert_center(self):
         key=self.selected()
@@ -77,7 +91,9 @@ class AssetPanel:
     def replace_selected(self):
         key=self.selected()
         if not key:return
-        try:self.editor.replace_asset(self.library.get(key),sources=self.library.sources(key))
+        try:
+            sources=self.reviewed_sources(key)
+            if sources is not None:self.editor.replace_asset(self.library.get(key),sources=sources)
         except Exception as exc:self.notice.set("未替换："+str(exc))
 
     def metadata(self):
@@ -115,24 +131,23 @@ class AssetPanel:
 
     def download_pack(self):
         if self.future is not None:return
-        if not messagebox.askyesno("Bioicons 官方素材包","从固定版本 GitHub 源下载一次官方 ZIP（最大384 MiB）；只导入940个核心分类中的兼容 CC0/CC BY 素材。实际成功数以报告为准。下载缓存保留本机，绘图不需联网。不上传个人素材。开始下载？",parent=self.editor.window):return
+        if not messagebox.askyesno("Bioicons 官方素材包","从固定版本 GitHub 源下载一次官方 ZIP（最大384 MiB）；扫描全部分类和许可目录。未核实许可保留原记录并标记待核实。实际成功数以报告为准，缓存留在本机。不上传个人素材。开始下载？",parent=self.editor.window):return
         from .asset_store import download
-        self.start(lambda:download(self.library,consent=True))
+        self.start(lambda:download(self.library,consent=True,core=False,include_unreviewed=True))
 
     def import_pack(self):
         if self.future is not None:return
         path=filedialog.askopenfilename(parent=self.editor.window,title="选择固定版本 Bioicons ZIP",filetypes=[("ZIP","*.zip")])
         if not path:return
         from .asset_store import import_archive
-        self.start(lambda:import_archive(path,self.library))
+        self.start(lambda:import_archive(path,self.library,core=False,include_unreviewed=True))
 
     def import_manifest(self):
         if self.future is not None:return
-        path=filedialog.askopenfilename(parent=self.editor.window,title="选择包含 manifest.json 的科研素材 ZIP",filetypes=[("ZIP","*.zip")])
+        path=filedialog.askopenfilename(parent=self.editor.window,title="选择科研 SVG ZIP（Manifest 可选）",filetypes=[("ZIP","*.zip")])
         if not path:return
-        if not messagebox.askyesno("素材来源与许可","仅导入你已核实来源及许可的素材包。当前支持 CC0、CC BY 3.0、CC BY 4.0；软件无法自行证明授权真实性。全部处理在本机进行。继续？",parent=self.editor.window):return
         from .asset_manifest_pack import import_manifest_pack
-        self.start(lambda:import_manifest_pack(path,self.library,reviewed=True))
+        self.start(lambda:import_manifest_pack(path,self.library,reviewed=False))
 
     def start(self,fn):
         if self.future is not None:return
@@ -147,6 +162,7 @@ class AssetPanel:
             r=future.result();self.refresh(reset=True)
             if "scanned" in r:
                 self.notice.set(f"扫描 {r['scanned']}，新增 {r['added']}，重复 {r['duplicates']}，拒绝 {r['rejected']}"+("（达到上限）" if r["truncated"] else ""))
+                if r.get("review_required_accepted"):self.notice.set(self.notice.get()+f"；待核实来源记录 {r['review_required_accepted']}")
                 if r["errors"]:messagebox.showinfo("导入报告",self.notice.get()+"\n"+"\n".join(f"{a['name']}: {a['reason']}" for a in r["errors"][:8]),parent=self.editor.window)
         except Exception as exc:self.notice.set("索引未完成："+str(exc))
         finally:self.import_button.configure(state="normal");self.ppt_button.configure(state="normal");self.pack_button.configure(state="normal");self.zip_button.configure(state="normal");self.manifest_button.configure(state="normal")
