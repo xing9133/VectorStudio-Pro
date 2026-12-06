@@ -1,0 +1,49 @@
+name: Modern desktop visual review
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/modern-desktop.yml"
+      - "scripts/capture_desktop_preview.py"
+      - "vectorstudio/ui_theme.py"
+      - "vectorstudio/desktop.py"
+      - "vectorstudio/editor_dialog.py"
+      - "vectorstudio/ocr_dialog.py"
+permissions:
+  contents: read
+env:
+  VECTORSTUDIO_REQUIRE_GUI: '1'
+  VECTORSTUDIO_GUI_TEST: '1'
+jobs:
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y xvfb xauth fonts-noto-cjk fonts-dejavu-core
+      - run: python -m pip install -c requirements-stage1.lock .
+      - run: python -m compileall -q vectorstudio
+      - run: xvfb-run -a -s "-screen 0 1600x1000x24" python scripts/capture_desktop_preview.py desktop-screens
+      - run: xvfb-run -a python -m unittest discover -s tests -p test_focused_desktop.py -v
+      - run: xvfb-run -a python -m unittest discover -s tests -p test_text_table.py -v
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: actual-desktop-screenshots
+          path: desktop-screens/
+          retention-days: 14
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -c requirements-stage1.lock .
+      - run: python -m compileall -q vectorstudio
+      - run: python -m unittest discover -s tests -p test_focused_desktop.py -v
+      - run: python -m unittest discover -s tests -p test_text_table.py -v
