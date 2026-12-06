@@ -80,8 +80,9 @@ def search(path,query="",source="",limit=50,offset=0,*,svg_only=False):
     conditions=["1"];params=[]
     if source:conditions.append("source=?");params.append(source)
     if svg_only:conditions.append("svg_key IS NOT NULL AND svg_key<>''")
-    for token in query.lower().split()[:12]:
-        conditions.append("instr(lower(coalesce(title,'')||' '||coalesce(category,'')||' '||coalesce(tags,'')),?)>0");params.append(token)
+    from .asset_synonyms import predicate
+    clause,terms=predicate(query,"lower(coalesce(title,'')||' '||coalesce(category,'')||' '||coalesce(tags,''))")
+    conditions.append(clause);params.extend(terms)
     with closing(open_catalog(path)) as c:
         return [dict(r) for r in c.execute("SELECT "+",".join(FIELDS)+" FROM assets WHERE "+" AND ".join(conditions)+" ORDER BY id LIMIT ? OFFSET ?",(*params,limit,offset))]
 
