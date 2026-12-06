@@ -9,6 +9,9 @@ on:
       - "vectorstudio/ocr_dialog.py"
       - "vectorstudio/desktop.py"
       - "tests/test_dense_cell_editing.py"
+      - "tests/test_existing_trace_ocr.py"
+      - "vectorstudio/existing_trace_ocr.py"
+      - "vectorstudio/manual_label_layers.py"
 permissions:
   contents: read
 env:
@@ -26,6 +29,7 @@ jobs:
       - run: python -m pip install -c requirements-stage1.lock .
       - run: python -m compileall -q vectorstudio
       - run: python -m unittest discover -s tests -p test_canvas_pick.py -v
+      - run: python -m unittest discover -s tests -p test_existing_trace_ocr.py -v
       - run: xvfb-run -a -s "-screen 0 1600x1000x24" python -m unittest discover -s tests -p test_dense_cell_editing.py -v
       - run: xvfb-run -a python -m unittest discover -s tests -p test_text_table.py -v
   windows:
@@ -39,5 +43,6 @@ jobs:
       - run: python -m pip install -c requirements-stage1.lock .
       - run: python -m compileall -q vectorstudio
       - run: python -m unittest discover -s tests -p test_canvas_pick.py -v
+      - run: python -m unittest discover -s tests -p test_existing_trace_ocr.py -v
       - run: python -m unittest discover -s tests -p test_dense_cell_editing.py -v
       - run: python -m unittest discover -s tests -p test_text_table.py -v
