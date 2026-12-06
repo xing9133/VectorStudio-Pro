@@ -1,5 +1,5 @@
 """Opt-in pinned Bioicons download, bounded archive import and local license records."""
-import argparse,hashlib,json,os,stat,tempfile,time
+import argparse,hashlib,json,os,re,stat,tempfile,time
 from collections import Counter
 from pathlib import Path
 from urllib.parse import quote,urlsplit
@@ -40,26 +40,29 @@ def write_atomic(path,data):
     with tempfile.TemporaryDirectory(dir=path.parent,prefix=".vs-pack-") as tmp:
         staged=Path(tmp)/"item";staged.write_bytes(data);os.replace(staged,path)
 
-def import_archive(path,library,*,core=True):
+def import_archive(path,library,*,core=True,include_unreviewed=False):
     path=Path(path)
     if not 0<path.stat().st_size<=MAX_ARCHIVE:raise ValueError("Archive exceeds 384 MiB")
     digest=filehash(path)
     stats={"source":"Bioicons","pin":PIN,"archive_sha256":digest,"archive_bytes":path.stat().st_size,
            "scanned":0,"added":0,"duplicates":0,"rejected":0,"errors":[],"truncated":False,
-           "excluded_license":0,"excluded_category":0,"categories":{}}
+           "excluded_license":0,"excluded_category":0,"categories":{},"review_required":0,"review_required_accepted":0}
     accepted=Counter();reasons=Counter()
     with ZipFile(path) as z:
         infos=z.infolist()
         if len(infos)>20000 or len({x.filename for x in infos})!=len(infos) or sum(x.file_size for x in infos)>MAX_EXPANDED:
             raise ValueError("Invalid/oversized source archive")
         licenses={}
-        for code in LICENSES:
+        codes=set(LICENSES)
+        if include_unreviewed:
+            codes.update(i.filename[len(ROOT):].split("/")[0] for i in infos if i.filename.startswith(ROOT) and "/" in i.filename[len(ROOT):] and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}",i.filename[len(ROOT):].split("/")[0]))
+        for code in sorted(codes):
             try:info=z.getinfo(ROOT+code+"/LICENSE")
             except KeyError:continue
             data=read_member(z,info,256*1024)
             if not data.strip():raise ValueError("Empty license file")
             licenses[code]=data
-        if not licenses:raise ValueError("Missing pinned Bioicons license files")
+        if not licenses and not include_unreviewed:raise ValueError("Missing pinned Bioicons license files")
         for code,data in licenses.items():write_atomic(library.root/"licenses"/PIN/(code+".txt"),data)
         for info in infos:
             if not info.filename.startswith(ROOT) or not info.filename.lower().endswith(".svg"):continue
@@ -67,9 +70,11 @@ def import_archive(path,library,*,core=True):
             if len(parts)!=4 or any(not s or s in {".",".."} or "\\" in s or any(ord(c)<32 for c in s) for s in parts):
                 continue
             code,category,author,filename=parts
-            if code not in LICENSES or code not in licenses:stats["excluded_license"]+=1;continue
+            pending=code not in LICENSES or code not in licenses
+            if pending and not include_unreviewed:stats["excluded_license"]+=1;continue
             if core and category not in CORE:stats["excluded_category"]+=1;continue
             stats["scanned"]+=1
+            stats["review_required"]+=int(pending)
             try:
                 data=read_member(z,info,MAX_ASSET)
                 name=Path(filename).stem.replace("_"," ").replace("-"," ")
@@ -77,7 +82,9 @@ def import_archive(path,library,*,core=True):
                 tags+=" "+" ".join(chinese for term,chinese in ALIASES.items() if term in name.casefold())
                 source=REPO+"/blob/"+PIN+"/static/icons/"+"/".join(quote(s,safe="") for s in parts)
                 provenance=f"Bioicons / {author} / {source}"
-                _,new=library.add(data,name[:200],CORE.get(category,category.replace("_"," "))[:100],tags[:400],provenance,LICENSES[code])
+                label=LICENSES[code] if not pending else "Review required: "+code[:150]+(" (license file missing)" if code not in licenses else "")
+                _,new=library.add(data,name[:200],CORE.get(category,category.replace("_"," "))[:100],tags[:400],provenance,label)
+                stats["review_required_accepted"]+=int(pending)
                 stats["added" if new else "duplicates"]+=1;accepted[category]+=1
             except Exception as exc:
                 stats["rejected"]+=1
@@ -86,11 +93,11 @@ def import_archive(path,library,*,core=True):
     if filehash(path)!=digest:raise ValueError("Archive changed during import")
     stats["categories"]=dict(accepted)
     stats["rejection_reasons"]=dict(reasons.most_common())
-    write_atomic(library.root/"packs"/("bioicons-"+PIN+("-core" if core else "-all")+".json"),
+    write_atomic(library.root/"packs"/("bioicons-"+PIN+("-core" if core else "-all")+("-inclusive" if include_unreviewed else "")+".json"),
                  json.dumps(stats,ensure_ascii=False,indent=2).encode("utf-8"))
     return stats
 
-def download(library,*,consent=False,core=True):
+def download(library,*,consent=False,core=True,include_unreviewed=False):
     if not consent:raise ValueError("Explicit download consent required")
     cache=library.root/"downloads";cache.mkdir(exist_ok=True)
     target=cache/("bioicons-"+PIN+".zip")
@@ -114,7 +121,7 @@ def download(library,*,consent=False,core=True):
             with ZipFile(staged) as z:
                 if not any(i.filename.startswith(ROOT) for i in z.infolist()):raise ValueError("Unexpected source archive")
             os.replace(staged,target)
-    return import_archive(target,library,core=core)
+    return import_archive(target,library,core=core,include_unreviewed=include_unreviewed)
 
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
@@ -123,8 +130,10 @@ def main(argv=None):
     source.add_argument("--archive",type=Path)
     source.add_argument("--download",action="store_true")
     p.add_argument("--all-permissive",action="store_true")
+    p.add_argument("--all-candidates",action="store_true",help="All categories; retain nonstandard or missing licenses as review-required")
     args=p.parse_args(argv);lib=Library(args.library)
-    r=download(lib,consent=True,core=not args.all_permissive) if args.download else import_archive(args.archive,lib,core=not args.all_permissive)
+    opts=dict(core=not (args.all_permissive or args.all_candidates),include_unreviewed=args.all_candidates)
+    r=download(lib,consent=True,**opts) if args.download else import_archive(args.archive,lib,**opts)
     print(json.dumps(r,ensure_ascii=True));return 0 if r["added"]+r["duplicates"] else 1
 
 if __name__=="__main__":raise SystemExit(main())
