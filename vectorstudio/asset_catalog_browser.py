@@ -1,6 +1,6 @@
 """Desktop browser for the public, locally cached BioCartoon catalog."""
 import tkinter as tk
-from tkinter import ttk,messagebox
+from tkinter import ttk,messagebox,simpledialog
 from concurrent.futures import ThreadPoolExecutor
 from PIL import ImageTk
 from . import asset_biocartoon as catalog
@@ -43,6 +43,7 @@ class CatalogBrowser:
         ttk.Button(nav,text="查看来源及许可",command=self.details).pack(side="left",padx=4)
         ttk.Button(nav,text="下载选中 SVG",command=self.import_selected).pack(side="right")
         ttk.Button(nav,text="下载本页 SVG",command=self.import_page).pack(side="right",padx=4)
+        ttk.Button(nav,text="整库分批入库…",command=self.bulk_import).pack(side="right",padx=4)
         ttk.Label(w,textvariable=self.status,padding=6,wraplength=850).pack(fill="x")
         self.refresh_sources();self.refresh(True);w.grab_set()
 
@@ -115,6 +116,21 @@ class CatalogBrowser:
 
     def import_page(self):
         self.do_import([k for k,r in self.rows.items() if r["svg_key"]])
+
+    def bulk_import(self):
+        if self.panel.future is not None:self.status.set("已有素材任务在运行。");return
+        source=self.source.get()
+        if source=="全部":
+            self.status.set("请先选择一个素材来源，再分批导入。");return
+        limit=simpledialog.askinteger("分批导入","本批处理上限（1–2000，支持下次继续）",initialvalue=200,minvalue=1,maxvalue=2000,parent=self.window)
+        if limit is None:return
+        if not messagebox.askyesno("整库分批导入",f"从 {source} 下载最多 {limit} 个尚未处理的 SVG 候选并保存进度。仅兼容矢量入库，原始文件缓存在本地。继续？",parent=self.window):return
+        from .asset_bulk import run
+        self.close()
+        def job():
+            r=run(self.path,self.library,source,limit=limit,consent=True)
+            return dict(r,scanned=r["attempted"],truncated=bool(r["remaining"]),errors=[{"name":a["id"],"reason":a["reason"]} for a in r["errors"]])
+        self.panel.start(job)
 
     def do_import(self,keys):
         if not keys:self.status.set("未选中有 SVG 下载项的记录。PNG 条目仍可检索。");return
