@@ -190,7 +190,7 @@ class Desktop:
             canvas.bind("<Configure>",lambda _event,slot=i:self.draw(slot))
             if i==0:canvas.bind("<Double-Button-1>",lambda _:self.choose_source() if self.timer is None else None)
         bottom=ttk.Frame(workspace);bottom.grid(row=4,column=0,sticky="ew",pady=(12,0))
-        self.ocr_button=ttk.Button(bottom,text="OCR文字工作台（PNG）",command=self.open_ocr,state="disabled");self.ocr_button.pack(side="left")
+        self.ocr_button=ttk.Button(bottom,text="OCR 恢复可编辑文字…",command=self.open_ocr,state="disabled");self.ocr_button.pack(side="left")
         self.region_ocr_button=ttk.Button(bottom,text="框选 OCR（文字层）",command=self.open_region_ocr,state="disabled");self.region_ocr_button.pack(side="left",padx=5)
         self.pptx_button=ttk.Button(bottom,text="专业导出…",command=self.open_pptx,state="disabled",style="Primary.TButton");self.pptx_button.pack(side="right")
         footer=ttk.Frame(workspace);footer.grid(row=5,column=0,sticky="ew",pady=(9,0))
@@ -206,8 +206,7 @@ class Desktop:
         else:
             self.start_button.configure(state="disabled")
 
-        eligible = (self.source and self.source.suffix.lower() == ".png"
-                    and self.diagram_confirmed.get() and self.timer is None)
+        eligible = (self.source and self.diagram_confirmed.get() and self.timer is None)
         self.ocr_button.configure(state="normal" if eligible else "disabled")
         region_eligible = self.source and self.diagram_confirmed.get() and self.timer is None
         self.region_ocr_button.configure(state="normal" if region_eligible else "disabled")
@@ -298,8 +297,7 @@ class Desktop:
         return True
 
     def open_ocr(self):
-        if (not self.source or self.source.suffix.lower() != ".png"
-                or not self.diagram_confirmed.get() or self.timer is not None):
+        if (not self.source or not self.diagram_confirmed.get() or self.timer is not None):
             return
         from .ocr_dialog import OCRDialog
         engine = self.engine_choice.get()
@@ -460,7 +458,7 @@ class Desktop:
                 rows=report["fusion"]["candidates"]
                 self.status.set(f"Auto Fusion 选择 {winner}（{sum(r['status']=='ok' for r in rows)}/{len(rows)} 候选有效）。请核查科学内容。")
             else:
-                self.status.set(f"已生成 {report['audit']['vector_element_count']} 个矢量对象，可保存 SVG。")
+                self.status.set(f"已生成 {report['audit']['vector_element_count']} 个矢量元素。普通描摹不恢复活文字；点击 OCR 恢复可编辑文字。")
         except (OSError, ValueError, RuntimeError) as exc:
             self.status.set("描摹失败，未保存任何文件。")
             messagebox.showerror("描摹失败", str(exc), parent=self.root)
