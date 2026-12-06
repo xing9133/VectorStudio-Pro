@@ -11,18 +11,37 @@ from .ai_patch import proposal_from_instruction,apply
 from .asset_library import Library
 
 class AIDrawDialog:
-    def __init__(self,parent,on_open):
+    def __init__(self,parent,on_open,*,experimental=False):
         self.on_open=on_open;self.parent=parent;self.pool=ThreadPoolExecutor(max_workers=1);self.future=None;self.timer=None
         self.window=w=tk.Toplevel(parent);w.title("AI 科研绘图 · 审阅后生成");w.geometry("980x760");w.transient(parent)
         w.protocol("WM_DELETE_WINDOW",self.close)
-        p=ttk.Frame(w,padding=10);p.pack(fill="both",expand=True)
+        self.status=tk.StringVar(w,"先选择原图及高保真 SVG；默认不调用远程模型。")
+        self.controls=[];self.chatgpt_session=None;self.subscription_model=tk.StringVar(w,"")
+        core=self.core_panel=ttk.Frame(w,padding=16)
+        ttk.Label(core,text="科研图形语义重建",font=("TkDefaultFont",14,"bold")).pack(anchor="w",pady=(0,8))
+        ttk.Label(core,text="从已有高保真 SVG 开始。AI 提出对象位置，本地分组并检查；当前只保证候选，不保证完整分割。",wraplength=720).pack(anchor="w")
+        for title,items in (
+            ("1 识别与分组（Codex 默认）",(("AI 通用对象识别",self.semantic_propose),("审阅后生成对象组",self.semantic_apply))),
+            ("2 可选精细分割（SAM 已单独安装时使用）",(("SAM 精细轮廓",self.semantic_refine_masks),("审阅掩膜并分组",self.semantic_apply_masks))),
+            ("3 修复已有 SVG 与管理素材",(("SVG 局部精修",self.local_svg_edit),("生成素材仓库",self.open_vault),("导入已有 SVG",self.import_image_svg),("TT 2.6 SVG 缓存",self.import_tt_svg)))):
+            frame=ttk.LabelFrame(core,text=title,padding=10);frame.pack(fill="x",pady=6)
+            for label,fn in items:
+                button=ttk.Button(frame,text=label,command=fn);button.pack(side="left",padx=4);self.controls.append(button)
+        auth=ttk.LabelFrame(core,text="可选 ChatGPT 授权（独立于 Codex CLI 登录）",padding=10);auth.pack(fill="x",pady=6)
+        for label,fn in (("ChatGPT 登录",self.chatgpt_login),("恢复本地授权",self.chatgpt_resume)):
+            button=ttk.Button(auth,text=label,command=fn);button.pack(side="left",padx=4);self.controls.append(button)
+        self.subscription_picker=ttk.Combobox(auth,textvariable=self.subscription_model,values=[],state="readonly",width=24)
+        self.subscription_picker.pack(side="left",padx=4);self.controls.append(self.subscription_picker)
+        ttk.Label(core,text="Codex 识别只需要已登录的本地 Codex CLI；无需这里的 ChatGPT 实验授权或 DeepSeek 密钥。",wraplength=720).pack(anchor="w",pady=4)
+        switch=ttk.Frame(w,padding=(12,6));switch.pack(side="top",fill="x")
+        self.switch_button=ttk.Button(switch,text="高级实验功能…",command=self.toggle_experiments)
+        self.switch_button.pack(side="right");self.controls.append(self.switch_button)
+        ttk.Label(w,textvariable=self.status,wraplength=900,padding=8).pack(side="bottom",fill="x")
+        p=self.experiment_panel=ttk.Frame(w,padding=10)
         self.mode=tk.StringVar(w,"mechanism");self.title=tk.StringVar(w,"Scientific illustration")
         self.provider=tk.StringVar(w,"openai");self.model=tk.StringVar(w,"");self.endpoint=tk.StringVar(w,"");self.key_env=tk.StringVar(w,"")
-        self.status=tk.StringVar(w,"离线输入明确关系，或使用模型生成待审阅 JSON。不会自动发送本地文件。")
         self.consent=tk.BooleanVar(w,False);self.review=tk.BooleanVar(w,False)
         self.asset_first=tk.BooleanVar(w,True);self.catalog_download=tk.BooleanVar(w,False)
-        self.controls=[]
-        self.chatgpt_session=None
         def entry(label,var,values=None):
             row=ttk.Frame(p);row.pack(fill="x",pady=2)
             ttk.Label(row,text=label,width=16).pack(side="left")
@@ -41,11 +60,10 @@ class AIDrawDialog:
         for label,fn in (("离线构建",self.offline),("AI 提案",self.remote),("AI 局部修改提案",self.remote_edit),("加载 JSON",self.load),("另存 JSON",self.save)):
             btn=ttk.Button(bar,text=label,command=fn);btn.pack(side="left",padx=3);self.controls.append(btn)
         subscription_bar=ttk.Frame(p);subscription_bar.pack(fill="x",pady=3)
-        self.subscription_model=tk.StringVar(w,"")
         for label,fn in (("ChatGPT 登录",self.chatgpt_login),("恢复本地授权",self.chatgpt_resume),("ChatGPT 智能构图",self.chatgpt_layout),("缺失素材批次",self.chatgpt_batch)):
             button=ttk.Button(subscription_bar,text=label,command=fn);button.pack(side="left",padx=3);self.controls.append(button)
-        self.subscription_picker=ttk.Combobox(subscription_bar,textvariable=self.subscription_model,values=[],state="readonly",width=20)
-        self.subscription_picker.pack(side="left");self.controls.append(self.subscription_picker)
+        self.experimental_subscription_picker=ttk.Combobox(subscription_bar,textvariable=self.subscription_model,values=[],state="readonly",width=20)
+        self.experimental_subscription_picker.pack(side="left");self.controls.append(self.experimental_subscription_picker)
         button=ttk.Button(subscription_bar,text="生成素材仓库",command=self.open_vault);button.pack(side="left",padx=3);self.controls.append(button)
         review_bar=ttk.Frame(p);review_bar.pack(fill="x",pady=3)
         button=ttk.Button(review_bar,text="复杂场景工作台",command=self.complex_workbench);button.pack(side="left",padx=3);self.controls.append(button)
@@ -53,11 +71,6 @@ class AIDrawDialog:
         button=ttk.Button(review_bar,text="SVG 局部精修",command=self.local_svg_edit);button.pack(side="left",padx=3);self.controls.append(button)
         for label,fn in (("ChatGPT 素材视觉筛选",self.visual_asset_review),("恢复待生成批次",self.resume_manual_batch)):
             button=ttk.Button(review_bar,text=label,command=fn);button.pack(side="left",padx=3);self.controls.append(button)
-        semantic_bar=ttk.Frame(p);semantic_bar.pack(fill="x",pady=3)
-        for label,fn in (("AI 通用对象识别",self.semantic_propose),("审阅后生成对象组",self.semantic_apply)):
-            button=ttk.Button(semantic_bar,text=label,command=fn);button.pack(side="left",padx=3);self.controls.append(button)
-        for label,fn in (("SAM 精细轮廓",self.semantic_refine_masks),("审阅掩膜并分组",self.semantic_apply_masks)):
-            button=ttk.Button(semantic_bar,text=label,command=fn);button.pack(side="left",padx=3);self.controls.append(button)
         image_bar=ttk.Frame(p);image_bar.pack(fill="x",pady=3)
         from .image_svg import MODELS
         self.image_model=tk.StringVar(w,MODELS[0])
@@ -73,7 +86,25 @@ class AIDrawDialog:
         plan_button=ttk.Button(p,text="预检素材覆盖及候选",command=self.preview_assets);plan_button.pack(anchor="w");self.controls.append(plan_button)
         ttk.Checkbutton(p,text="我已核对绘图关系与场景内容，理解这不是实验结果。",variable=self.review).pack(anchor="w")
         btn=ttk.Button(p,text="生成并打开可编辑矢量图",command=self.render);btn.pack(anchor="e",pady=5);self.controls.append(btn)
-        ttk.Label(p,textvariable=self.status,wraplength=920).pack(anchor="w")
+        self.experiments_visible=False
+        self.set_experimental(experimental)
+    def set_experimental(self,enabled):
+        if self.future is not None:raise ValueError("任务运行中不能切换工作台")
+        self.experiments_visible=bool(enabled)
+        self.core_panel.pack_forget();self.experiment_panel.pack_forget()
+        if self.experiments_visible:
+            self.experiment_panel.pack(fill="both",expand=True)
+            self.window.title("高级实验功能 · 原创绘图（非核心）")
+            self.switch_button.configure(text="返回语义重建")
+            self.window.geometry("980x760")
+        else:
+            self.core_panel.pack(fill="both",expand=True)
+            self.window.title("AI 语义重建 · 高保真复刻")
+            self.switch_button.configure(text="高级实验功能…")
+            self.window.geometry("820x560")
+    def toggle_experiments(self):
+        if not self.experiments_visible and not messagebox.askyesno("高级实验功能","自由绘图、构图和直接生成 SVG 暂停重点开发。仍可实验使用；模型调用需要另行授权。是否打开？",parent=self.window):return
+        self.set_experimental(not self.experiments_visible)
     def modified(self,_=None):
         if self.scene.edit_modified():
             self.review.set(False);self.scene.edit_modified(False)
@@ -167,6 +198,7 @@ class AIDrawDialog:
     def subscription_ready(self,result):
         self.chatgpt_session,models=result
         ids=[key for key,_ in models];self.subscription_picker.configure(values=ids)
+        self.experimental_subscription_picker.configure(values=ids)
         if ids:self.subscription_model.set(ids[0])
         self.status.set("已取得订阅授权；请选择可用模型。尚未验证实际推理额度。")
     def chatgpt_layout(self):
