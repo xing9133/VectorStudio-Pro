@@ -1,6 +1,6 @@
 """Desktop local-edit preview for existing static SVGs; explicit user scope."""
 import tkinter as tk
-from tkinter import ttk,messagebox,filedialog
+from tkinter import ttk,messagebox,filedialog,simpledialog
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import json
@@ -37,7 +37,7 @@ class LocalEditDialog:
         self.instructions=tk.Text(frame,height=3,wrap="word");self.instructions.pack(fill="x")
         bar=ttk.Frame(frame);bar.pack(fill="x",pady=4)
         self.buttons=[]
-        for title,fn in (("本地文字替换",self.local_text),("ChatGPT 视觉提案",self.remote),("查看原图",lambda:self.show(self.doc.preview())),("查看候选",self.show_candidate),("确认应用",self.accept),("另存 SVG",self.save)):
+        for title,fn in (("本地文字替换",self.local_text),("ChatGPT 视觉提案",self.remote),("语义组合",self.group),("原图局部重建",self.repair),("查看原图",lambda:self.show(self.doc.preview())),("查看候选",self.show_candidate),("确认应用",self.accept),("另存 SVG",self.save)):
             b=ttk.Button(bar,text=title,command=fn);b.pack(side="left",padx=3);self.buttons.append(b)
         self.status=tk.StringVar(w,"原始文件不会覆盖。未选区域像素必须保持完全一致。")
         ttk.Label(frame,textvariable=self.status,wraplength=1000).pack(anchor="w")
@@ -58,6 +58,32 @@ class LocalEditDialog:
             ops=[{"op":"text","id":k,"value":v} for k,v in a["approved_labels"].items()]
             self.ready(plan(self.doc,a,{"base_revision":a["base_revision"],"operations":ops}))
         except Exception as e:self.error(e)
+    def group(self):
+        try:
+            from .reference_repair import semantic_group
+            keys=[self.keys[i] for i in self.objects.curselection()]
+            self.ready(semantic_group(self.doc,keys))
+        except Exception as e:self.error(e)
+    def repair(self):
+        try:
+            keys=[self.keys[i] for i in self.objects.curselection()]
+            if len(keys)!=1 or self.label.get().strip():raise ValueError("选择一个独立无文字对象或已组合的图形")
+            path=filedialog.askopenfilename(parent=self.w,filetypes=[("Original reference","*.png *.jpg *.jpeg")])
+            if not path:return
+            choice=messagebox.askyesnocancel("局部重建引擎","是：本地复刻 + Codex 精修；否：仅离线高保真复刻；取消：不执行。",parent=self.w)
+            if choice is None:return
+            if not messagebox.askyesno("核对裁剪区域","原图和SVG必须是相同像素画布，且目标区域无文字、无其他重叠科研对象。请确认。",parent=self.w):return
+            binary=None
+            if choice:
+                binary=simpledialog.askstring("Codex CLI","本地已登录 Codex 原生程序路径，留空自动寻找",parent=self.w)
+                if binary is None:return
+                if not messagebox.askyesno("发送授权","只向本地 Codex 账户提交原图裁剪区域及其复刻草稿，可能消耗账户额度。确认？",parent=self.w):return
+            from .reference_repair import repair
+            a=self.selection();self.pending_scope=a;self.proposal=None
+            self.future=self.pool.submit(repair,self.doc,keys[0],path,padding=a["padding"],provider="codex" if choice else "offline",binary=binary or None,consent=bool(choice))
+            for b in self.buttons:b.configure(state="disabled")
+            self.objects.configure(state="disabled");self.w.after(100,self.poll)
+        except Exception as e:self.error(e)
     def remote(self):
         try:
             if self.session is None:raise ValueError("先在 AI 工作台登录 ChatGPT 并选择模型")
@@ -77,13 +103,17 @@ class LocalEditDialog:
         for b in self.buttons:b.configure(state="normal")
         self.objects.configure(state="normal")
         try:
-            _,proposal=f.result()
+            result=f.result()
+            proposal=result[1] if isinstance(result,tuple) else result
             if self.selection()!=self.pending_scope:raise ValueError("授权范围已改变，请重新生成候选")
             self.ready(proposal)
         except Exception as e:self.error(e)
     def ready(self,proposal):
         self.proposal=proposal;self.show(proposal["after"])
-        self.status.set("候选通过局部保护检查；可切换原图/候选。实际变化像素框："+str(proposal["report"]["changed_pixel_box"]))
+        report=proposal["report"]
+        if report.get("mode")=="semantic_group":self.status.set("组合前后像素完全一致；保留所有子对象ID。")
+        elif "local_before" in report:self.status.set(f"局部SSIM {report['local_before']['ssim']:.5f} → {report['local_after']['ssim']:.5f}；区域外像素完全一致。")
+        else:self.status.set("候选通过局部保护检查；可切换原图/候选。实际变化像素框："+str(report["changed_pixel_box"]))
     def show_candidate(self):
         if self.proposal:self.show(self.proposal["after"])
     def accept(self):
@@ -91,6 +121,10 @@ class LocalEditDialog:
             if not self.proposal:raise ValueError("尚无候选")
             if not messagebox.askyesno("确认局部精修","请核对科学含义及视觉效果。确认应用到当前副本？",parent=self.w):return
             apply(self.doc,self.proposal,confirmed=True);self.proposal=None;self.show(self.doc.preview());self.on_open(self.doc)
+            self.keys=list(self.doc.nodes);self.objects.delete(0,"end")
+            for key in self.keys:
+                node=self.doc.nodes[key];label=(" "+"".join(node.itertext())[:36]) if tag(node)=="text" else ""
+                self.objects.insert("end",key+" · "+tag(node)+label)
             self.status.set("已应用，可在原生编辑器撤销。若改了科学标签，原场景 JSON 需要另行同步。")
         except Exception as e:self.error(e)
     def save(self):
