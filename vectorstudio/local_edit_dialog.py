@@ -65,6 +65,7 @@ class LocalEditDialog:
             if not messagebox.askyesno("发送授权","将当前整图预览及选中对象信息发往官方 ChatGPT 接口；可能消耗账户额度。确认资料可发送？",parent=self.w):return
             from .siwc_svg_edit import propose
             self.proposal=None
+            self.pending_scope=a
             self.future=self.pool.submit(propose,self.doc,a,instruction,self.session,self.model,consent=True)
             for b in self.buttons:b.configure(state="disabled")
             self.objects.configure(state="disabled")
@@ -77,6 +78,7 @@ class LocalEditDialog:
         self.objects.configure(state="normal")
         try:
             _,proposal=f.result()
+            if self.selection()!=self.pending_scope:raise ValueError("授权范围已改变，请重新生成候选")
             self.ready(proposal)
         except Exception as e:self.error(e)
     def ready(self,proposal):
@@ -94,7 +96,9 @@ class LocalEditDialog:
     def save(self):
         try:
             p=filedialog.asksaveasfilename(parent=self.w,defaultextension=".svg",filetypes=[("SVG","*.svg")])
-            if p:self.doc.export(Path(p));self.status.set("已另存。")
+            if p:
+                if Path(p).exists() or Path(p).is_symlink():raise ValueError("请选择新文件，不覆盖原图")
+                self.doc.export(Path(p));self.status.set("已另存。")
         except Exception as e:self.error(e)
     def error(self,e):messagebox.showerror("局部修改未完成",str(e)[:500],parent=self.w)
     def close(self):
