@@ -1,0 +1,27 @@
+name: Servier official kit acceptance
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/servier-kits.yml"
+permissions:
+  contents: read
+jobs:
+  servier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install .
+      - name: Download and import official kits
+        run: python -m vectorstudio.asset_servier --library "${{ runner.temp }}/servier" --download
+      - name: Publish counts only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: servier-report
+          path: ${{ runner.temp }}/servier/packs/*.json
+          if-no-files-found: warn
