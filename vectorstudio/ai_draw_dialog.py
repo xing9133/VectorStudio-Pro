@@ -20,6 +20,7 @@ class AIDrawDialog:
         self.provider=tk.StringVar(w,"openai");self.model=tk.StringVar(w,"");self.endpoint=tk.StringVar(w,"");self.key_env=tk.StringVar(w,"")
         self.status=tk.StringVar(w,"离线输入明确关系，或使用模型生成待审阅 JSON。不会自动发送本地文件。")
         self.consent=tk.BooleanVar(w,False);self.review=tk.BooleanVar(w,False)
+        self.asset_first=tk.BooleanVar(w,True);self.catalog_download=tk.BooleanVar(w,False)
         self.controls=[]
         def entry(label,var,values=None):
             row=ttk.Frame(p);row.pack(fill="x",pady=2)
@@ -48,6 +49,9 @@ class AIDrawDialog:
         ttk.Label(p,text="待审阅场景（可手工修改 JSON；科研关系与素材授权须自行核对）").pack(anchor="w",pady=4)
         self.scene=tk.Text(p,height=15,wrap="none");self.scene.pack(fill="both",expand=True)
         self.scene.bind("<<Modified>>",self.modified)
+        ttk.Checkbutton(p,text="素材优先：先检索本地及 SVG 目录，保留明确指定的原生结构",variable=self.asset_first).pack(anchor="w")
+        ttk.Checkbutton(p,text="允许从已同步目录按需下载候选 SVG（不调用付费绘图模型）",variable=self.catalog_download).pack(anchor="w")
+        plan_button=ttk.Button(p,text="预检素材覆盖及候选",command=self.preview_assets);plan_button.pack(anchor="w");self.controls.append(plan_button)
         ttk.Checkbutton(p,text="我已核对绘图关系与场景内容，理解这不是实验结果。",variable=self.review).pack(anchor="w")
         btn=ttk.Button(p,text="生成并打开可编辑矢量图",command=self.render);btn.pack(anchor="e",pady=5);self.controls.append(btn)
         ttk.Label(p,textvariable=self.status,wraplength=920).pack(anchor="w")
@@ -114,14 +118,41 @@ class AIDrawDialog:
                 with Path(path).open("x",encoding="utf-8") as f:f.write(dumps(scene))
                 self.status.set("已另存场景。")
         except Exception as exc:messagebox.showerror("未保存",str(exc),parent=self.window)
+    def preview_assets(self):
+        try:
+            from .ai_asset_first import plan
+            scene=self.current();download=self.catalog_download.get()
+            self.start(lambda:plan(scene,Library(),download=download),self.show_asset_plan)
+        except Exception as exc:messagebox.showerror("素材预检失败",str(exc),parent=self.window)
+    def show_asset_plan(self,result):
+        import json
+        scene,report=result
+        self.display(scene)
+        self.show_retrieval(report)
+    def show_retrieval(self,report):
+        import json
+        w=tk.Toplevel(self.window);w.title("素材检索及回退记录");w.geometry("850x550")
+        text=tk.Text(w,wrap="word");text.pack(fill="both",expand=True)
+        text.insert("1.0",json.dumps(report,ensure_ascii=False,indent=2));text.configure(state="disabled")
     def render(self):
         try:
             if not self.review.get():raise ValueError("请先核对场景")
             scene=self.current()
-            self.start(lambda:build(scene,Library() if any(n["kind"]=="asset" for n in scene["nodes"]) else None),self.open_result)
+            asset_first,download=self.asset_first.get(),self.catalog_download.get()
+            def job():
+                lib=Library()
+                prepared=scene;retrieval=None
+                if asset_first:
+                    from .ai_asset_first import plan
+                    prepared,retrieval=plan(scene,lib,download=download)
+                doc,report=build(prepared,lib)
+                if retrieval is not None:report["asset_retrieval"]=retrieval
+                return doc,report
+            self.start(job,self.open_result)
         except Exception as exc:messagebox.showerror("未生成",str(exc),parent=self.window)
     def open_result(self,result):
         doc,report=result
+        if "asset_retrieval" in report:self.show_retrieval(report["asset_retrieval"])
         self.status.set("生成成功；布局提示 "+str(len(report["warnings"]))+" 项，仍需人工核对。")
         if report["warnings"]:
             messagebox.showwarning("布局提示","；".join(str(x) for x in report["warnings"][:8]),parent=self.window)
