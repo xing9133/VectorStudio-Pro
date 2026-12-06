@@ -289,11 +289,7 @@ def normalize(data):
     if not im.getchannel("A").getbbox():raise ValueError("Asset has no visible pixels")
     return xml(root),im
 
-def build_group(data,document,box,*,visible_fit=False):
-    """Clone all source geometry and remap IDs and local paint refs per insertion."""
-    normalized,im=normalize(data);root=ET.fromstring(normalized)
-    x,y,X,Y=map(float,box)
-    if not all(math.isfinite(v) for v in (x,y,X,Y)) or min(X-x,Y-y)<=0:raise ValueError("Invalid placement")
+def visible_viewbox(root,im,visible_fit=True):
     vx,vy,vw,vh=map(float,root.get("viewBox").split())
     bx,by,bw,bh=vx,vy,vw,vh
     if visible_fit:
@@ -305,6 +301,15 @@ def build_group(data,document,box,*,visible_fit=False):
         bw=(right-left)*vw/im.width;bh=(bottom-top)*vh/im.height
         # Bound extreme zoom for tiny specks. Keep opaque backgrounds intact.
         if min(bw/vw,bh/vh)<.025:bx,by,bw,bh=vx,vy,vw,vh
+    return bx,by,bw,bh
+
+def build_group(data,document,box,*,visible_fit=False):
+    """Clone all source geometry and remap IDs and local paint refs per insertion."""
+    normalized,im=normalize(data);root=ET.fromstring(normalized)
+    x,y,X,Y=map(float,box)
+    if not all(math.isfinite(v) for v in (x,y,X,Y)) or min(X-x,Y-y)<=0:raise ValueError("Invalid placement")
+    vx,vy,vw,vh=map(float,root.get("viewBox").split())
+    bx,by,bw,bh=visible_viewbox(root,im,visible_fit)
     s=min((X-x)/bw,(Y-y)/bh);tx=(x+X-bw*s)/2-bx*s;ty=(y+Y-bh*s)/2-by*s
     occupied={n.get("id") for n in document.iter() if n.get("id")}
     serial=1
