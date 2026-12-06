@@ -1,5 +1,6 @@
 import tempfile,sqlite3,unittest
 from pathlib import Path
+from contextlib import closing
 from unittest.mock import patch
 from vectorstudio.asset_library import Library
 from vectorstudio.asset_biocartoon import FIELDS
@@ -9,7 +10,7 @@ class BulkTests(unittest.TestCase):
     def test_checkpoint_resume_and_cross_source_dedup(self):
         with tempfile.TemporaryDirectory() as tmp:
             lib=Library(tmp);p=lib.root/"catalogs"/"biocartoon.sqlite";p.parent.mkdir()
-            with sqlite3.connect(p) as c:
+            with closing(sqlite3.connect(p)) as c, c:
                 c.execute("CREATE TABLE assets ("+",".join(k+" TEXT" for k in FIELDS)+")")
                 for key,source in (("a","bioart"),("b","bioart"),("c","reactome")):
                     row=(key,source,source,"Cell","Cells","cell","PD","Credit","Artist","https://example.invalid/"+key,source+"/"+key+".svg",source+"/"+key+".png")
