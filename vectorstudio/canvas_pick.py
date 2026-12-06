@@ -15,6 +15,7 @@ def fast_bounds(node):
     # Cell Precision consists mainly of absolute M/L/Z compound polygons.
     # Their coordinate hull is conservative and does not require parsing
     # hundreds of thousands of path commands into Python objects.
+    if any(node.get(k) is not None for k in ("marker","marker-start","marker-mid","marker-end","filter","mask","clip-path","style")):return None
     d=node.get("d","")
     if (tag(node)=="path" and d and len(d)<=16*1024*1024
         and node.get("stroke","none")=="none" and not len(node)
@@ -51,7 +52,7 @@ def hits(doc,x,y,canvas,*,radius=0,deep=False,limit=None):
             if k not in doc.nodes or doc.is_locked(k):continue
             if n.get("display")=="none" or n.get("visibility") in ("hidden","collapse"):continue
             # The structural graphics layer is a container, not one biological object.
-            wrapper=tag(n)=="g" and (deep or n.get("data-name")=="Graphics" and k.startswith("vs-graphics-layer"))
+            wrapper=tag(n)=="g" and (deep or (n.get("data-name")=="Graphics" and k.startswith("vs-graphics-layer")) or (n.get("data-name")=="Editable labels" and k.startswith("vs-editable-labels")))
             if wrapper:
                 yield from candidates(n,(*ancestors,n));continue
             if any(v.get("data-vs-locked")=="1" for v in n.iter()):continue
