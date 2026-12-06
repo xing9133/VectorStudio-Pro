@@ -15,6 +15,7 @@ class VaultDialog:
         ttk.Button(top,text="搜索 / 刷新",command=self.refresh).pack(side="left",padx=4)
         ttk.Button(top,text="登记生成任务",command=self.reserve).pack(side="left",padx=4)
         ttk.Button(top,text="重建已关闭任务",command=self.retry).pack(side="left",padx=4)
+        ttk.Button(top,text="查找相似原图",command=self.find_similar).pack(side="left",padx=4)
         main=ttk.Panedwindow(w,orient="horizontal");main.pack(fill="both",expand=True,padx=8)
         left=ttk.Frame(main);right=ttk.Frame(main,padding=8);main.add(left,weight=3);main.add(right,weight=2)
         cols=("job","query","source","state","review")
@@ -62,6 +63,27 @@ class VaultDialog:
         self.info.configure(state="normal");self.info.delete("1.0","end")
         self.info.insert("1.0","\n".join(f"{k}: {v}" for k,v in r.items() if v is not None))
         self.info.configure(state="disabled")
+    def find_similar(self):
+        try:
+            from .generated_visual_index import index,similar
+            row=self.current();key=row["raw_hash"]
+            if not key:raise ValueError("请选择已经缓存的原图")
+            report=index(self.vault,limit=500)
+            matches=similar(self.vault,key)
+            if not matches:
+                self.status.set("当前已索引范围没有近似候选；不代表全部素材库没有匹配。");return
+            w=tk.Toplevel(self.window);w.title("近似原图候选（需人工核对）")
+            ttk.Label(w,text="相似度仅用于提示，不代表同一生物学结构或发表授权。").pack()
+            photos=[]
+            for i,m in enumerate(matches[:8]):
+                box=ttk.Frame(w,padding=4);box.pack(side="left")
+                with Image.open(self.vault.root/"thumb"/(m["hash"]+".png")) as im:
+                    im.thumbnail((120,120));photo=ImageTk.PhotoImage(im.copy(),master=w)
+                photos.append(photo);ttk.Label(box,image=photo).pack()
+                ttk.Label(box,text="距离 "+str(m["distance"])).pack()
+                ttk.Label(box,text=m["hash"][:12]).pack()
+            w.photos=photos
+        except Exception as exc:self.error(exc)
     def reserve(self):
         q=simpledialog.askstring("生成任务","检索词（保留形态、视角限定）",parent=self.window)
         if not q:return
