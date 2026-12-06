@@ -8,7 +8,7 @@ from .bio_palette import parameters
 from .bio_links import local_bounds
 from .ai_assets import resolve
 from .ai_layout import overlap
-from .orthogonal_router import route
+from .orthogonal_router import adaptive_route
 from .manual_connector import attributes
 
 def fmt(n):return format(n,".8g")
@@ -92,14 +92,14 @@ def build(spec,library=None):
     for i,a in enumerate(keys):
         for b in keys[i+1:]:
             if overlap(footprints[a],footprints[b]):warnings.append({"code":"node_overlap","nodes":[a,b]})
-    edges=[]
+    edges=[];edge_label_boxes=[]
     for e in scene["edges"]:
         a,b=e["source"],e["target"];sides=("left","right","top","bottom")
         try:
-            points=route(a,b,footprints,(W,H),source_sides=tuple(s for s in sides if a not in external or s!="bottom"),target_sides=tuple(s for s in sides if b not in external or s!="bottom"))
+            points,gap=adaptive_route(a,b,footprints,(W,H),source_sides=tuple(s for s in sides if a not in external or s!="bottom"),target_sides=tuple(s for s in sides if b not in external or s!="bottom"))
             color={"supplied":"#334155","hypothesis":"#A16419","illustrative":"#748092"}[e["evidence"]]
             key=routed_path(doc,e,points,color)
-            item={"edge":e["id"],"object":key,"points":points,"dynamic":False,"evidence":e["evidence"],"routed":True}
+            item={"edge":e["id"],"object":key,"points":points,"dynamic":False,"evidence":e["evidence"],"routed":True,"clearance_px":gap}
             if e["label"]:
                 # Put text in a reserved clear space only; otherwise report.
                 placed=False;label=e["label"];tw=max(30,len(label)*7.5)
@@ -107,14 +107,15 @@ def build(spec,library=None):
                 for u,v in segments:
                     cx=(u[0]+v[0])/2;cy=(u[1]+v[1])/2-9
                     box=(cx-tw/2,cy-14,cx+tw/2,cy+3)
-                    if box[0]>20 and box[2]<W-20 and box[1]>70 and not any(overlap(box,f) for f in footprints.values()):
-                        item["label"]=text(doc,label,cx,cy,13,color,center=True);placed=True;break
+                    if box[0]>20 and box[2]<W-20 and box[1]>70 and not any(overlap(box,f) for f in [*footprints.values(),*edge_label_boxes]):
+                        item["label"]=text(doc,label,cx,cy,13,color,center=True);edge_label_boxes.append(box);placed=True;break
                 if not placed:warnings.append({"code":"edge_label_unplaced","edge":e["id"],"label":label})
             edges.append(item)
         except ValueError as exc:
             warnings.append({"code":"route_unresolved","edge":e["id"],"reason":str(exc)})
             edges.append({"edge":e["id"],"routed":False,"evidence":e["evidence"]})
+    if scene["note"]:text(doc,scene["note"],28,H-40,min(13,(W-56)/(max(1,len(scene["note"]))*1.05)))
     text(doc,"Draft schematic | dark: supplied | amber: hypothesis | grey: illustrative",28,H-20,15)
     return doc,{"mode":scene["mode"],"canvas":[W,H],"regions":regions,"nodes":objects,"labels":labels,"edges":edges,"assets":assets,
-        "warnings":warnings,"publication_ready":False,"scientific_review_required":True,
+        "footprints":{k:list(v) for k,v in footprints.items()},"warnings":warnings,"publication_ready":False,"scientific_review_required":True,
         "layout":"hierarchical panel/compartment/inset; explicit painter order; orthogonal static routes"}
