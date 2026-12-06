@@ -48,6 +48,9 @@ class OCRDialog:
         self.preview_stats = None
         self.resolved_text = {}
         self.source_hit_mapping = None
+        self.manual_box_mode=False
+        self.manual_start=None
+        self.manual_mapping=None
         self.quality_dialog = None
         self.photo = None
         root = self.window
@@ -97,7 +100,7 @@ class OCRDialog:
         self.save_button = ttk.Button(actions,text="3. 保存 SVG",command=self.save)
         self.editor_button = ttk.Button(actions,text="矢量编辑…",command=self.open_editor)
         self.pptx_button = ttk.Button(actions,text="专业导出…",command=self.open_pptx)
-        self.manual_button = ttk.Button(actions,text="手动录入文字…",command=self.add_manual)
+        self.manual_button = ttk.Button(actions,text="框选录入文字",command=self.begin_manual_box)
         self.quality_button = ttk.Button(actions,text="质量分析…",command=self.open_quality)
         self.fit_button = ttk.Button(actions,text="字体定位拟合预览",command=lambda:self.preview(fit_typography=True))
         self.flat_button = ttk.Button(actions,text="纯色背景修复预览",command=lambda:self.preview(fit_typography=True,flat_repair=True))
@@ -134,7 +137,10 @@ class OCRDialog:
         self.canvas = tk.Canvas(left,background="#e8eef5",highlightthickness=0)
         self.canvas.pack(fill="both",expand=True)
         self.canvas.bind("<Configure>",lambda _event:self.draw())
-        self.canvas.bind("<Button-1>",self.pick_source_text)
+        self.canvas.bind("<ButtonPress-1>",self.source_press)
+        self.canvas.bind("<B1-Motion>",self.source_drag)
+        self.canvas.bind("<ButtonRelease-1>",self.source_release)
+        self.canvas.bind("<Escape>",lambda _:self.cancel_manual_box())
         ttk.Label(right,text="选中一行，核对文字。未确认的标签不回填。",wraplength=320).pack(anchor="w")
         listing=ttk.Frame(right)
         listing.pack(fill="both",expand=True)
@@ -195,6 +201,7 @@ class OCRDialog:
         for w in (self.detect_button,self.tiled_button,self.ai_button,self.browser_button,self.siwc_button,self.settings_button,self.probe_button,*self.options):
             w.configure(state="disabled" if busy else "normal")
         self.manual_button.configure(state="normal" if not busy else "disabled")
+        if busy:self.cancel_manual_box(announce=False)
         self.preview_button.configure(state="normal" if ready and not busy else "disabled")
         self.local_restore_button.configure(state="normal" if ready and not busy and self.trace_base is not None else "disabled")
         self.fit_button.configure(state="normal" if ready and not busy else "disabled")
@@ -591,28 +598,75 @@ class OCRDialog:
             self.tree.selection_set(following);self.tree.see(following);self.selection()
         else:self.status.set("已到最后一条。可继续核对或生成预览。")
 
-    def add_manual(self):
-        if self.future is not None:
-            return
-        text = simpledialog.askstring("补录漏识文字", "输入原图文字（单行）：", parent=self.window)
-        if text is None:
-            return
-        box = simpledialog.askstring("原图文字范围", "输入原图像素坐标 x,y,width,height（左上角为0,0）：", parent=self.window)
+    def begin_manual_box(self):
+        if self.future is not None:return
+        if self.manual_box_mode:self.cancel_manual_box();return
+        self.manual_box_mode=True
+        self.manual_start=None;self.manual_mapping=None
+        self.view.set("source");self.draw()
+        self.canvas.configure(cursor="crosshair");self.canvas.focus_set()
+        self.manual_button.configure(text="取消框选")
+        self.status.set("在左侧原图拖动框选文字，松开鼠标后输入内容；Esc 取消。无需先运行 OCR。")
+
+    def cancel_manual_box(self,announce=True):
+        if not self.manual_box_mode:return
+        self.manual_box_mode=False;self.manual_start=None;self.manual_mapping=None
+        self.canvas.delete("manual-label-box");self.canvas.configure(cursor="")
+        self.manual_button.configure(text="框选录入文字")
+        if announce:self.status.set("已取消文字框选。")
+
+    def source_press(self,event):
+        if not self.manual_box_mode:return self.pick_source_text(event)
+        if self.future is not None or not self.source_hit_mapping:return
+        x,y,sx,sy=self.source_hit_mapping
+        if not (x<=event.x<=x+self.original.width*sx and y<=event.y<=y+self.original.height*sy):return
+        self.manual_start=(event.x,event.y);self.manual_mapping=self.source_hit_mapping
+        self.canvas.delete("manual-label-box")
+        self.canvas.create_rectangle(event.x,event.y,event.x,event.y,outline="#2864dc",width=2,dash=(4,3),tags="manual-label-box")
+
+    def source_drag(self,event):
+        if not self.manual_box_mode or self.manual_start is None:return
+        if self.manual_mapping!=self.source_hit_mapping:
+            self.cancel_manual_box();return
+        x,y,sx,sy=self.manual_mapping
+        end=(min(max(event.x,x),x+self.original.width*sx),min(max(event.y,y),y+self.original.height*sy))
+        self.canvas.coords("manual-label-box",*self.manual_start,*end)
+
+    def source_release(self,event):
+        if not self.manual_box_mode or self.manual_start is None:return
+        if self.manual_mapping!=self.source_hit_mapping:
+            self.cancel_manual_box();return
+        from math import floor,ceil
+        x,y,sx,sy=self.manual_mapping
+        a,b=self.manual_start
+        X,Y=self.original.size
+        left=max(0,floor((min(a,event.x)-x)/sx));top=max(0,floor((min(b,event.y)-y)/sy))
+        right=min(X,ceil((max(a,event.x)-x)/sx));bottom=min(Y,ceil((max(b,event.y)-y)/sy))
+        self.cancel_manual_box(announce=False)
+        if right-left<2 or bottom-top<2:
+            self.status.set("文字框太小，请重新框选。");return
+        self.add_manual(box=(left,top,right-left,bottom-top))
+
+    def add_manual(self,*,box=None):
+        if self.future is not None:return
+        text=simpledialog.askstring("录入文字","输入框内的科研标签（单行）：",parent=self.window)
+        if text is None:return
         if box is None:
-            return
+            raw=simpledialog.askstring("原图文字范围","输入原图像素坐标 x,y,width,height：",parent=self.window)
+            if raw is None:return
+            try:box=tuple(float(v) for v in raw.split(","))
+            except ValueError:self.status.set("坐标格式无效。");return
         try:
             review=self.review if self.review is not None else {"review_schema":ocr.SCHEMA,**ocr._identity(self.source),"text_elements":[]}
-            row = ocr.add_manual_label(review,text,tuple(float(v) for v in box.split(",")))
+            row=ocr.add_manual_label(review,text,box)
             self.review=review
-        except (ValueError, TypeError, KeyError) as exc:
-            self.status.set(f"无法添加：{exc}")
-            return
-        index = str(len(self.review["text_elements"])-1)
-        self.tree.insert("", "end", iid=index, values=self.display_values(row))
-        self.tree.selection_set(index)
-        self.selection()
+        except (ValueError,TypeError,KeyError) as exc:
+            self.status.set(f"无法添加：{exc}");return
+        index=str(len(self.review["text_elements"])-1)
+        self.tree.insert("","end",iid=index,values=self.display_values(row))
+        self.tree.selection_set(index);self.tree.see(index);self.selection()
         self.invalidate()
-        self.status.set("已添加未批准文字。请核对范围后确认并预览。")
+        self.status.set("已录入文字，请确认范围、内容和回填选项，再生成预览。")
         self.refresh()
 
     def preview_ai_edit(self):
