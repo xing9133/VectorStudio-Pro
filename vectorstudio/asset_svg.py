@@ -10,7 +10,9 @@ T=lambda s:"{"+NS+"}"+s
 ID=re.compile(r"[A-Za-z_][A-Za-z0-9_.:-]{0,127}\Z")
 NUM=r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
 REF=re.compile(r"url\(\s*#([A-Za-z_][A-Za-z0-9_.:-]{0,127})\s*\)\Z")
-QUOTED_REF=re.compile(r"""url\(\s*(['"])#([A-Za-z_][A-Za-z0-9_.:-]{0,127})\1\s*\)\Z""")
+QUOTED_REF=re.compile(r"""url\(\s*(['"])#([A-Za-z0-9_.:-]{1,256})\1\s*\)\Z""")
+INPUT_ID=re.compile(r"[A-Za-z0-9_.:-]{1,256}\Z")
+INPUT_REF=re.compile(r"url\(\s*#([A-Za-z0-9_.:-]{1,256})\s*\)\Z")
 PAINT={"fill","stroke","fill-opacity","stroke-opacity","stroke-width","stroke-linecap","stroke-linejoin","stroke-miterlimit","stroke-dasharray","stroke-dashoffset","fill-rule","clip-rule","opacity","display","visibility","color","font-family","font-size","font-weight","font-style","text-anchor","dominant-baseline","letter-spacing","word-spacing","stop-color","stop-opacity","clip-path","paint-order","line-height","font-variant","font-stretch","text-decoration"}
 GEOM={"d","x","y","x1","y1","x2","y2","width","height","rx","ry","cx","cy","r","fx","fy","fr","points","dx","dy","rotate","textLength","lengthAdjust","gradientUnits","gradientTransform","spreadMethod","offset","clipPathUnits","transform"}
 SHAPES=OBJECTS-{"use"}
@@ -112,6 +114,49 @@ def local_links(root):
     if sum(1 for _ in root.iter())>5000:raise ValueError("Local reference expansion exceeds limit")
     return original
 
+def repair_ids(root):
+    """Repair invalid/duplicate identifiers after CSS is fully materialized.
+
+    A duplicate that is a reference target is ambiguous and must be rejected.
+    References are rewritten only for the supported local paint/href subset.
+    Caller checks pre/post RGBA equality before accepting the result.
+    """
+    nodes=list(root.iter())
+    groups={}
+    for node in nodes:
+        old=node.get("id")
+        if old is not None:
+            if len(old)>512 or any(ord(v)<32 for v in old):raise ValueError("Unsupported asset ID")
+            groups.setdefault(old,[]).append(node)
+    targets=set()
+    refs=[]
+    for node in nodes:
+        for k,v in node.attrib.items():
+            if k in HREFS and v.startswith("#") and INPUT_ID.fullmatch(v[1:]):
+                targets.add(v[1:]);refs.append((node,k,v[1:],True))
+            elif k in {"fill","stroke","clip-path"}:
+                m=INPUT_REF.fullmatch(v)
+                if m:targets.add(m[1]);refs.append((node,k,m[1],False))
+    if any(len(groups.get(key,()))>1 for key in targets):
+        raise ValueError("Ambiguous duplicate referenced asset ID")
+    if not any(not ID.fullmatch(key) or len(items)>1 for key,items in groups.items()):return None
+    reference=deepcopy(root)
+    reserved=set(groups)
+    mapping={};serial=0
+    for key,items in groups.items():
+        for i,node in enumerate(items):
+            if ID.fullmatch(key) and i==0:continue
+            while True:
+                serial+=1;new=f"vs-repair-id-{serial}"
+                if new not in reserved:break
+            reserved.add(new);node.set("id",new)
+            if len(items)==1:mapping[key]=new
+    for node,k,old,href in refs:
+        if old in mapping:
+            new=mapping[old]
+            node.set(k,"#"+new if href else "url(#"+new+")")
+    return reference
+
 def normalize(data):
     if not isinstance(data,bytes) or not 0<len(data)<=MAX_ASSET:raise ValueError("SVG asset exceeds 2 MiB")
     try:raw=data.decode("utf-8-sig")
@@ -148,10 +193,11 @@ def normalize(data):
     for original in root.iter():
         for k,v in original.attrib.items():
             if k.startswith(("{http://www.inkscape.org/namespaces/inkscape}","{http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd}")) or k=="style":continue
-            if k in HREFS and tag(original) in GRADIENTS|{"use"} and v.startswith("#") and ID.fullmatch(v[1:]):continue
-            if k.rsplit("}",1)[-1] in {"href","src"} or (re.search(r"(?i)(?:url\s*\(|https?:|data:|javascript:)",v) and not (k in {"fill","stroke","clip-path"} and REF.fullmatch(v))):
+            if k in HREFS and tag(original) in GRADIENTS|{"use"} and v.startswith("#") and INPUT_ID.fullmatch(v[1:]):continue
+            if k.rsplit("}",1)[-1] in {"href","src"} or (re.search(r"(?i)(?:url\s*\(|https?:|data:|javascript:)",v) and not (k in {"fill","stroke","clip-path"} and INPUT_REF.fullmatch(v))):
                 raise ValueError("Unsafe original reference")
     reference=flatten(root,PAINT)
+    id_reference=repair_ids(root)
     nodes=list(root.iter())
     if len(nodes)>5000:raise ValueError("SVG asset exceeds element limit")
     used=set()
@@ -219,6 +265,10 @@ def normalize(data):
         for key in ("width","height","viewBox"):linked_reference.set(key,root.get(key))
         before=render(linked_reference)
         if before.size!=im.size or before.tobytes()!=im.tobytes():raise ValueError("Local reference expansion changed rendered pixels")
+    if id_reference is not None:
+        for key in ("width","height","viewBox"):id_reference.set(key,root.get(key))
+        before=render(id_reference)
+        if before.size!=im.size or before.tobytes()!=im.tobytes():raise ValueError("ID repair changed rendered pixels")
     if quoted_reference is not None:
         for key in ("width","height","viewBox"):quoted_reference.set(key,root.get(key))
         before=render(quoted_reference)
