@@ -3,7 +3,7 @@
 Catalog rows, downloadable SVGs and accepted local vectors are separate counts.
 No upstream code, PNG-to-vector substitution, or user data upload.
 """
-import argparse,gzip,json,os,re,sqlite3,tempfile,time
+import argparse,gzip,hashlib,json,os,re,sqlite3,tempfile,time
 from pathlib import Path
 from contextlib import closing
 from urllib.parse import quote,urlsplit
@@ -87,6 +87,19 @@ def search(path,query="",source="",limit=50,offset=0,*,svg_only=False):
 
 def clean(value,limit,default="Unregistered"):
     return "".join(c for c in str(value or default) if ord(c)>=32)[:limit].replace("url(","url (")
+def cached_svg(library,key):
+    folder=library.root/"downloads"/"biocartoon-svg"
+    token=hashlib.sha256(key.encode("utf-8")).hexdigest()
+    dest=folder/(token+".svg")
+    if dest.is_file():
+        with dest.open("rb") as f:raw=f.read(MAX_ASSET+1)
+        if 0<len(raw)<=MAX_ASSET:return raw
+    url="https://"+HOST+"/"+quote(key,safe="/")
+    raw=fetch(url,MAX_ASSET)
+    if not raw:raise ValueError("Empty SVG download")
+    write_atomic(dest,raw)
+    return raw
+
 def import_asset(path,library,asset_id,*,consent=False):
     if not consent:raise ValueError("Explicit download consent required")
     with closing(open_catalog(path)) as c:
@@ -96,10 +109,27 @@ def import_asset(path,library,asset_id,*,consent=False):
     if not isinstance(key,str) or len(key)>1000 or "\\" in key or any(p in ("",".","..") for p in key.split("/")) or not key.lower().endswith(".svg"):
         raise ValueError("No supported native SVG; catalog entry retained")
     url="https://"+HOST+"/"+quote(key,safe="/")
-    raw=fetch(url,MAX_ASSET)
+    raw=cached_svg(library,key)
     label=clean(row["license"],150)
     provenance="BioCartoon / "+clean(row["source_name"] or row["source"],80)+" / "+clean(row["credit"] or row["author"],170)+" / "+clean(row["source_url"] or url,200)
     return library.add(raw,clean(row["title"],200),clean(row["category"],100),clean(row["tags"],400,""),provenance[:512],"Review required: "+label)
+
+def import_batch(path,library,ids,*,consent=False):
+    if not consent:raise ValueError("Explicit download consent required")
+    ids=list(dict.fromkeys(ids))
+    if not 1<=len(ids)<=200:raise ValueError("Select 1–200 catalog entries")
+    report={"scanned":0,"added":0,"duplicates":0,"rejected":0,"errors":[],"truncated":False,"imported":[]}
+    for key in ids:
+        report["scanned"]+=1
+        try:
+            asset,new=import_asset(path,library,key,consent=True)
+            report["added" if new else "duplicates"]+=1
+            report["imported"].append({"catalog_id":key,"local_id":asset})
+        except Exception as exc:
+            report["rejected"]+=1
+            if len(report["errors"])<40:report["errors"].append({"name":key,"reason":str(exc)[:160]})
+    write_atomic(library.root/"catalogs"/"biocartoon-last-batch.json",json.dumps(report,ensure_ascii=False,indent=2).encode())
+    return report
 
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
