@@ -195,7 +195,14 @@ def normalize(data):
             if k.startswith(("{http://www.inkscape.org/namespaces/inkscape}","{http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd}")) or k=="style":continue
             if k in HREFS and tag(original) in GRADIENTS|{"use"} and v.startswith("#") and INPUT_ID.fullmatch(v[1:]):continue
             if k.rsplit("}",1)[-1] in {"href","src"} or (re.search(r"(?i)(?:url\s*\(|https?:|data:|javascript:)",v) and not (k in {"fill","stroke","clip-path"} and INPUT_REF.fullmatch(v))):
-                raise ValueError("Unsafe original reference")
+                # Report the reference class without copying any URL/path or
+                # SVG payload into logs. Keep the rejection itself unchanged.
+                local_name=k.rsplit("}",1)[-1]
+                if re.search(r"(?i)data:",v):reason="embedded data"
+                elif re.search(r"(?i)(?:https?:|file:|javascript:)",v):reason="external or active URL"
+                elif v.startswith("#") or re.search(r"(?i)url\s*\(\s*['\"]?#",v):reason="unsupported local fragment"
+                else:reason="unsupported reference syntax"
+                raise ValueError("Unsafe original reference: "+tag(original)+"/"+local_name[:40]+" ("+reason+")")
     reference=flatten(root,PAINT)
     id_reference=repair_ids(root)
     nodes=list(root.iter())
