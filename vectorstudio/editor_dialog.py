@@ -714,7 +714,7 @@ class EditorDialog:
         selected=tk.StringVar(dlg,kind)
         combo=ttk.Combobox(pane,textvariable=selected,values=list(DEFAULTS),state="disabled" if key else "readonly");combo.pack(fill="x",pady=5)
         body=ttk.Frame(pane);body.pack(fill="both",expand=True);fields={}
-        labels={"length":"膜长度","spacing":"磷脂间距","head_radius":"头部半径","tail_length":"脂肪酸尾长度","curvature":"弯曲程度（可负值）","head_color":"头部颜色","tail_color":"尾部颜色","width":"宽度","height":"高度","pore":"通道孔径","color":"填充颜色","outline":"轮廓颜色","cristae":"线粒体嵴数量","membrane":"膜颜色","matrix_color":"基质颜色","diameter":"直径","cargo_count":"腔内颗粒数量","cargo_color":"颗粒颜色","pore_count":"核孔数量","nucleolus_ratio":"核仁相对大小","nucleolus_color":"核仁颜色","layers":"内质网层数","ribosomes":"核糖体数量（0为光面示意）","ribosome_color":"核糖体颜色"}
+        labels={"length":"膜长度","spacing":"磷脂间距","head_radius":"头部半径","tail_length":"脂肪酸尾长度","curvature":"弯曲程度（可负值）","head_color":"头部颜色","tail_color":"尾部颜色","width":"宽度","height":"高度","pore":"通道孔径","color":"填充颜色","outline":"轮廓颜色","cristae":"线粒体嵴数量","membrane":"膜颜色","matrix_color":"基质颜色","diameter":"直径","cargo_count":"腔内颗粒数量","cargo_color":"颗粒颜色","pore_count":"核孔数量","nucleolus_ratio":"核仁相对大小","nucleolus_color":"核仁颜色","layers":"内质网层数","ribosomes":"核糖体数量（0为光面示意）","ribosome_color":"核糖体颜色","heavy_color":"重链颜色","light_color":"轻链颜色","secondary_color":"第二结构颜色","detail":"细节级别（0简洁，1层次化）","subunits":"亚基数","turns":"螺旋圈数","base_pairs":"碱基对示意数","bases":"碱基示意数"}
         def rebuild(values=None):
             for child in body.winfo_children():child.destroy()
             fields.clear();k=selected.get()
