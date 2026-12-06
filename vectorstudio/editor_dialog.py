@@ -94,7 +94,7 @@ class EditorDialog:
         ttk.Label(sets,textvariable=self.region_info,style="Muted.TLabel",wraplength=320).pack(side="right",padx=6)
         self.panes=panes=ttk.Panedwindow(w,orient="horizontal");panes.pack(fill="both",expand=True,padx=6)
         self.views=[]
-        compare=ttk.Frame(panes);panes.add(compare,weight=1)
+        compare=ttk.Frame(panes,width=260);panes.add(compare,weight=1)
         ttk.Label(compare,text="参考图",style="CardTitle.TLabel").pack(anchor="w",pady=(4,7))
         ttk.Label(compare,text="原图（只读）").pack(anchor="w")
         source_canvas=tk.Canvas(compare,bg=theme.CANVAS,highlightthickness=0,height=220)
@@ -106,11 +106,11 @@ class EditorDialog:
         self.compare_canvas.pack(fill="both",expand=True)
         self.compare_canvas.bind("<Configure>",lambda _:self.draw())
 
-        edit_pane=ttk.Frame(panes);panes.add(edit_pane,weight=3)
+        edit_pane=ttk.Frame(panes,width=620);panes.add(edit_pane,weight=4)
         ttk.Label(edit_pane,text="编辑画布",style="CardTitle.TLabel").pack(anchor="w",pady=(4,7))
         edit_canvas=tk.Canvas(edit_pane,bg=theme.CANVAS,highlightthickness=0)
         edit_canvas.pack(fill="both",expand=True);edit_canvas.bind("<Configure>",lambda _:self.draw());self.views.append(edit_canvas)
-        right_tabs=ttk.Notebook(panes);panes.add(right_tabs,weight=2)
+        right_tabs=ttk.Notebook(panes,width=365);panes.add(right_tabs,weight=1)
         panel=ttk.Frame(right_tabs);right_tabs.add(panel,text="对象图层")
         ttk.Label(panel,text="对象 / SVG ID（非语义分组）").pack(anchor="w")
         self.tree=ttk.Treeview(panel,show="tree",selectmode="extended")
@@ -129,6 +129,14 @@ class EditorDialog:
                               ("不透明度…",self.opacity),("线宽…",self.line_width),("字体…",self.font_family)):
             ttk.Button(properties,text=label,command=command).pack(fill="x",pady=2)
         self.right_tabs=right_tabs
+        def initial_layout():
+            if not panes.winfo_exists() or len(panes.panes())!=3:return
+            width=panes.winfo_width()
+            if width>=700:
+                left=min(280,max(180,round(width*.20)))
+                right=min(400,max(320,round(width*.29)))
+                panes.sashpos(0,left);panes.sashpos(1,width-right)
+        w.after_idle(initial_layout)
         self.views[0].bind("<ButtonPress-1>",self.region_press)
         self.views[0].bind("<B1-Motion>",self.region_motion)
         self.views[0].bind("<ButtonRelease-1>",self.region_release)
