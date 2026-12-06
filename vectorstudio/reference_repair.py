@@ -78,6 +78,7 @@ def transplanted(candidate,root,key,box):
     return wrapper
 
 def candidate_plan(doc,authorization,reference,candidate_path,*,trusted_trace=False):
+    if Path(candidate_path).is_symlink():raise ValueError("Reject symbolic link crop output")
     key=authorization["targets"][0]
     a,crop=authorize(doc,key,reference,padding=authorization["padding"])
     if a!=authorization:raise ValueError("Document or reference changed")
@@ -122,6 +123,19 @@ def semantic_group(doc,keys):
         return {"source_state":xml(doc.root),"root":deepcopy(trial.root),"before":before,"after":after,
                 "report":{"mode":"semantic_group","targets":keys,"group_id":key,"pixel_exact":True,
                           "outside_region_rgba_exact":True,"scientific_review_required":True,"publication_ready":False}}
+
+def save_bundle(doc,proposal,folder):
+    """Retain a reviewed candidate and original as a new, non-overwriting version."""
+    if xml(doc.root)!=proposal["source_state"]:raise ValueError("Document changed since preview")
+    folder=Path(folder)
+    if folder.exists() or folder.is_symlink() or not folder.parent.is_dir():raise ValueError("Choose new version directory")
+    folder.mkdir(exist_ok=False)
+    (folder/"before.svg").write_bytes(proposal["source_state"])
+    (folder/"candidate.svg").write_bytes(xml(proposal["root"]))
+    proposal["before"].save(folder/"before.png")
+    proposal["after"].save(folder/"candidate.png")
+    (folder/"report.json").write_text(json.dumps(proposal["report"],ensure_ascii=False,indent=2),encoding="utf-8")
+    return folder
 
 def repair(doc,key,reference,*,padding=4,provider="offline",binary=None,consent=False):
     if provider not in ("offline","codex"):raise ValueError("Unknown repair provider")
