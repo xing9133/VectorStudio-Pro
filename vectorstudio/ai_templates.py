@@ -27,7 +27,7 @@ def mechanism(title,relations):
             label=string(label,32)
             if label not in names:
                 key=f"n{len(nodes)+1}";names[label]=key
-                nodes.append({"id":key,"kind":"enzyme","label":label})
+                nodes.append({"id":key,"kind":"concept","label":label})
             return names[label]
         x,y=node(a),node(b)
         edges.append({"id":f"e{len(edges)+1}","source":x,"target":y,"relation":{"->":"arrow","→":"arrow","-|":"inhibition","⊣":"inhibition","--":"line"}[rel],"evidence":"hypothesis" if hypothesis else "supplied"})
@@ -35,7 +35,7 @@ def mechanism(title,relations):
 
 def workflow(title,steps):
     if not isinstance(steps,list) or not 2<=len(steps)<=16:raise ValueError("Provide 2–16 explicit steps")
-    nodes=[{"id":f"n{i+1}","kind":"metabolite","label":string(step,32),"params":{"width":180,"height":60}} for i,step in enumerate(steps)]
+    nodes=[{"id":f"n{i+1}","kind":"concept","label":string(step,32),"params":{"width":180,"height":60}} for i,step in enumerate(steps)]
     edges=[{"id":f"e{i+1}","source":f"n{i+1}","target":f"n{i+2}","relation":"arrow","evidence":"supplied"} for i in range(len(nodes)-1)]
     return _scene("workflow",title,nodes,edges,"User-provided experimental steps; verify actual methods.")
 
