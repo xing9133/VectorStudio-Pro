@@ -86,7 +86,7 @@ def native_shape(shape):
     else:raise ValueError("Unsupported native preset: "+str(kind))
     return xml(root)
 
-def extract(path,library):
+def extract(path,library,*,source_record=None,category=None):
     path=Path(path)
     if path.suffix.lower()!=".pptx" or path.stat().st_size>MAX_ZIP:raise ValueError("Choose a PPTX up to 256 MiB (legacy PPT not supported)")
     stats={"scanned":0,"added":0,"duplicates":0,"rejected":0,"embedded_svg":0,"native_shapes":0,"native_groups":0,"native_freeforms":0,"errors":[],"truncated":False}
@@ -121,7 +121,8 @@ def extract(path,library):
                             raise ValueError("Potential clipping at asset viewport; original retained")
                     elif node.tag==P+"sp":data=native_shape(node);kind="native_shapes"
                     else:raise ValueError("Unsupported SmartArt/graphic frame")
-                    _,new=library.add(data,name,"PPTX素材",name,"Local "+path.name[:100]+" / "+Path(slide).stem+" / "+kind,"Unknown; user must verify")
+                    provenance,license=source_record or ("Local "+path.name[:100],"Unknown; user must verify")
+                    _,new=library.add(data,name,category or "PPTX素材",name,(provenance+" / "+Path(slide).stem+" / "+kind)[:512],license)
                     stats[kind]+=1;stats["added" if new else "duplicates"]+=1
                 except Exception as exc:
                     stats["rejected"]+=1
