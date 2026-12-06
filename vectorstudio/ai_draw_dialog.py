@@ -22,6 +22,7 @@ class AIDrawDialog:
         self.consent=tk.BooleanVar(w,False);self.review=tk.BooleanVar(w,False)
         self.asset_first=tk.BooleanVar(w,True);self.catalog_download=tk.BooleanVar(w,False)
         self.controls=[]
+        self.chatgpt_session=None
         def entry(label,var,values=None):
             row=ttk.Frame(p);row.pack(fill="x",pady=2)
             ttk.Label(row,text=label,width=16).pack(side="left")
@@ -39,6 +40,12 @@ class AIDrawDialog:
         bar=ttk.Frame(p);bar.pack(fill="x")
         for label,fn in (("离线构建",self.offline),("AI 提案",self.remote),("AI 局部修改提案",self.remote_edit),("加载 JSON",self.load),("另存 JSON",self.save)):
             btn=ttk.Button(bar,text=label,command=fn);btn.pack(side="left",padx=3);self.controls.append(btn)
+        subscription_bar=ttk.Frame(p);subscription_bar.pack(fill="x",pady=3)
+        self.subscription_model=tk.StringVar(w,"")
+        for label,fn in (("ChatGPT 登录",self.chatgpt_login),("恢复本地授权",self.chatgpt_resume),("ChatGPT 智能构图",self.chatgpt_layout),("缺失素材批次",self.chatgpt_batch)):
+            button=ttk.Button(subscription_bar,text=label,command=fn);button.pack(side="left",padx=3);self.controls.append(button)
+        self.subscription_picker=ttk.Combobox(subscription_bar,textvariable=self.subscription_model,values=[],state="readonly",width=20)
+        self.subscription_picker.pack(side="left");self.controls.append(self.subscription_picker)
         image_bar=ttk.Frame(p);image_bar.pack(fill="x",pady=3)
         from .image_svg import MODELS
         self.image_model=tk.StringVar(w,MODELS[0])
@@ -118,6 +125,59 @@ class AIDrawDialog:
                 with Path(path).open("x",encoding="utf-8") as f:f.write(dumps(scene))
                 self.status.set("已另存场景。")
         except Exception as exc:messagebox.showerror("未保存",str(exc),parent=self.window)
+    def chatgpt_login(self):
+        from .siwc import sign_in,list_models
+        remember=messagebox.askyesnocancel("ChatGPT 登录","在系统浏览器完成官方登录。是否在本机保存可续期授权（Windows 凭据保护）？选择否仅保留本次会话。",parent=self.window)
+        if remember is None:return
+        def job():
+            session=sign_in(consent=True,remember=remember)
+            return session,list_models(session)
+        self.start(job,self.subscription_ready)
+    def chatgpt_resume(self):
+        from .siwc import resume,list_models
+        def job():
+            session=resume(consent=True)
+            if session is None:raise ValueError("本机没有保存的授权")
+            return session,list_models(session)
+        self.start(job,self.subscription_ready)
+    def subscription_ready(self,result):
+        self.chatgpt_session,models=result
+        ids=[key for key,_ in models];self.subscription_picker.configure(values=ids)
+        if ids:self.subscription_model.set(ids[0])
+        self.status.set("已取得订阅授权；请选择可用模型。尚未验证实际推理额度。")
+    def chatgpt_layout(self):
+        try:
+            if self.chatgpt_session is None:raise ValueError("先完成 ChatGPT 登录授权")
+            if not messagebox.askyesno("发送构图数据","将当前场景文字和本地渲染预览发送至官方 ChatGPT 推理接口；不会发送原始论文或素材库文件。确认？",parent=self.window):return
+            from .siwc_layout import propose_layout
+            scene=self.current();session=self.chatgpt_session;model=self.subscription_model.get()
+            def job():
+                lib=Library()
+                doc,_=build(scene,lib)
+                revised,patch=propose_layout(scene,session,model,consent=True,preview=doc.preview())
+                _,report=build(revised,lib)
+                return revised,report
+            self.start(job,self.layout_ready)
+        except Exception as exc:messagebox.showerror("未构图",str(exc),parent=self.window)
+    def layout_ready(self,result):
+        revised,report=result
+        self.display(revised)
+        self.status.set("已生成待审阅构图；布局提示 "+str(len(report["warnings"]))+" 项。科学关系未修改。")
+    def chatgpt_batch(self):
+        try:
+            from .chatgpt_artwork_batch import batch,instructions
+            scene=self.current()
+            def job():
+                _,manifest=batch(scene,Library())
+                return instructions(manifest)
+            def done(prompt):
+                w=tk.Toplevel(self.window);w.title("ChatGPT 网页手动素材批次");w.geometry("800x550")
+                t=tk.Text(w,wrap="word");t.pack(fill="both",expand=True);t.insert("1.0",prompt)
+                def copy():
+                    w.clipboard_clear();w.clipboard_append(prompt)
+                ttk.Button(w,text="复制提示词",command=copy).pack(pady=4)
+            self.start(job,done)
+        except Exception as exc:messagebox.showerror("未生成批次",str(exc),parent=self.window)
     def preview_assets(self):
         try:
             from .ai_asset_first import plan
