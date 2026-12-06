@@ -1,0 +1,39 @@
+name: Focused desktop local acceptance
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/focused-desktop.yml"
+      - "vectorstudio/desktop.py"
+      - "vectorstudio/ai_draw_dialog.py"
+      - "tests/test_focused_desktop.py"
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y xvfb xauth fonts-dejavu-core
+      - run: python -m pip install -c requirements-stage1.lock .
+      - run: python -m compileall -q vectorstudio
+      - run: xvfb-run -a python -m unittest discover -s tests -p test_focused_desktop.py -v
+      - run: python -m unittest discover -s tests -p test_semantic_ai.py -v
+      - run: python -m unittest discover -s tests -p test_semantic_masks.py -v
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -c requirements-stage1.lock .
+      - run: python -m compileall -q vectorstudio
+      - run: python -m unittest discover -s tests -p test_focused_desktop.py -v
+      - run: python -m unittest discover -s tests -p test_semantic_ai.py -v
+      - run: python -m unittest discover -s tests -p test_semantic_masks.py -v
