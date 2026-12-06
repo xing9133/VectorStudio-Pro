@@ -11,7 +11,7 @@ from .asset_synonyms import groups,norm
 from .asset_svg import MAX_ASSET
 from .image_svg import accept_svg
 
-PROVIDERS=("chatgpt_web","tt_image_2","imported","image_svg")
+PROVIDERS=("chatgpt_web","tt_image_2","tt_image_2.6","imported","image_svg")
 MAX_RAW=24*1024*1024
 ACTIVE=("pending","submitted","uncertain","generated","approved")
 def sha(data):return hashlib.sha256(data).hexdigest()
