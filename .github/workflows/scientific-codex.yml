@@ -1,0 +1,26 @@
+name: Unified scientific Codex acceptance
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/scientific-codex.yml"
+      - "vectorstudio/scientific_codex.py"
+      - "vectorstudio/codex_skill.py"
+      - "tests/test_scientific_codex.py"
+permissions:
+  contents: read
+jobs:
+  contract:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install .
+      - run: python -m unittest discover -s tests -p test_codex_skill.py -v
+      - run: python -m unittest discover -s tests -p test_scientific_codex.py -v
