@@ -53,6 +53,10 @@ class AIDrawDialog:
         button=ttk.Button(review_bar,text="SVG 局部精修",command=self.local_svg_edit);button.pack(side="left",padx=3);self.controls.append(button)
         for label,fn in (("ChatGPT 素材视觉筛选",self.visual_asset_review),("恢复待生成批次",self.resume_manual_batch)):
             button=ttk.Button(review_bar,text=label,command=fn);button.pack(side="left",padx=3);self.controls.append(button)
+        semantic_bar=ttk.Frame(p);semantic_bar.pack(fill="x",pady=3)
+        for label,fn in (("AI 通用对象识别",self.semantic_propose),("审阅后生成对象组",self.semantic_apply)):
+            button=ttk.Button(semantic_bar,text=label,command=fn);button.pack(side="left",padx=3);self.controls.append(button)
+        ttk.Label(semantic_bar,text="开放类别轮廓提案 · 不自动认定完整分割").pack(side="left",padx=6)
         image_bar=ttk.Frame(p);image_bar.pack(fill="x",pady=3)
         from .image_svg import MODELS
         self.image_model=tk.StringVar(w,MODELS[0])
@@ -231,6 +235,82 @@ class AIDrawDialog:
                 self.on_open(SVGDocument(output/"drawing.svg"))
             self.start(job,done)
         except Exception as exc:messagebox.showerror("Codex 绘图未完成",str(exc)[:400],parent=self.window)
+    def semantic_inputs(self):
+        reference=filedialog.askopenfilename(parent=self.window,title="选择与复刻 SVG 对齐的原始参考图",filetypes=[("Reference","*.png *.jpg *.jpeg *.webp")])
+        if not reference:return None
+        svg=filedialog.askopenfilename(parent=self.window,title="选择原始高保真复刻 SVG",filetypes=[("SVG","*.svg")])
+        return (Path(reference),Path(svg)) if svg else None
+    def semantic_folder(self,default):
+        from tkinter import simpledialog
+        parent=filedialog.askdirectory(parent=self.window,title="选择本地保存位置")
+        if not parent:return None
+        name=simpledialog.askstring("输出目录","输入新目录名（不覆盖已有项目）",initialvalue=default,parent=self.window)
+        if not name:return None
+        if Path(name).name!=name or name in (".",".."):raise ValueError("输入单一目录名")
+        output=Path(parent)/name
+        if output.exists() or output.is_symlink():raise ValueError("请选择新目录")
+        return output
+    def semantic_propose(self):
+        from tkinter import simpledialog
+        from .semantic_ai import propose,save_proposal
+        try:
+            inputs=self.semantic_inputs()
+            if not inputs:return
+            provider=simpledialog.askstring("视觉识别模型","codex（默认）或 deepseek（按量计费）",initialvalue="codex",parent=self.window)
+            if provider is None:return
+            if provider not in ("codex","deepseek"):raise ValueError("未知模型渠道")
+            binary=None
+            if provider=="codex":
+                binary=simpledialog.askstring("Codex CLI","已登录的本地原生 Codex 程序路径，留空自动查找",parent=self.window)
+                if binary is None:return
+            folder=self.semantic_folder("semantic-proposal")
+            if folder is None:return
+            msg="仅发送参考图预览（不上传 SVG 源码），可能消耗 Codex 账户额度。"
+            if provider=="deepseek":msg="向 DeepSeek Flash 官方 API 发送参考图预览，按量计费，输出上限8192 tokens，不自动重试。"
+            if not messagebox.askyesno("识别授权",msg+" 请确认资料可发送。",parent=self.window):return
+            def job():
+                manifest,transport,preview=propose(*inputs,provider=provider,binary=binary or None,consent=True)
+                save_proposal(folder,manifest,transport,preview)
+                return manifest,preview
+            def done(result):
+                from PIL import ImageTk
+                manifest,preview=result
+                w=tk.Toplevel(self.window);w.title("待审阅对象轮廓 · 未应用")
+                preview.thumbnail((1000,650));photo=ImageTk.PhotoImage(preview,master=w)
+                label=ttk.Label(w,image=photo);label.image=photo;label.pack()
+                text=tk.Text(w,height=10,wrap="word");text.pack(fill="both",expand=True)
+                lines=[str(i+1)+". "+r["label"] for i,r in enumerate(manifest["regions"])]
+                lines+=["未解决："+n for n in manifest["unresolved"]]
+                text.insert("1.0","\n".join(lines)+"\n\n请核对 review.png 与 proposal.json，可手工修订坐标，再选择“审阅后生成对象组”。")
+                text.configure(state="disabled")
+                self.status.set("候选已保存至 "+str(folder)+"；尚未修改 SVG。")
+            self.start(job,done)
+        except Exception as exc:messagebox.showerror("识别未完成",str(exc)[:400],parent=self.window)
+    def semantic_apply(self):
+        from .semantic_ai import apply_reviewed
+        from .local_svg_patch import parse
+        from .svg_document import SVGDocument,xml
+        import json
+        try:
+            inputs=self.semantic_inputs()
+            if not inputs:return
+            path=filedialog.askopenfilename(parent=self.window,title="选择已审阅的 proposal.json",filetypes=[("JSON","*.json")])
+            if not path:return
+            with open(path,"rb") as f:manifest=parse(f.read(65537))
+            folder=self.semantic_folder("semantic-grouped")
+            if folder is None:return
+            if not messagebox.askyesno("审阅确认","已核对每个对象及轮廓？只生成保守部分组，完整对象须通过移动检查。",parent=self.window):return
+            def job():
+                root,report=apply_reviewed(*inputs,manifest,confirmed=True)
+                folder.mkdir(exist_ok=False);out=folder/"grouped.svg";out.write_bytes(xml(root))
+                doc=SVGDocument(out);doc.preview().save(folder/"preview.png")
+                (folder/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+                return doc,report
+            def done(result):
+                doc,report=result;self.show_retrieval(report);self.on_open(doc)
+                self.status.set("分组候选已保存；请逐个移动核对残留。")
+            self.start(job,done)
+        except Exception as exc:messagebox.showerror("分组未完成",str(exc)[:400],parent=self.window)
     def local_svg_edit(self):
         from .local_edit_dialog import LocalEditDialog
         from .svg_document import SVGDocument
