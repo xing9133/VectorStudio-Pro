@@ -28,6 +28,12 @@
 
 以上是预览测试包，不是正式公开发行；不同 Windows 屏幕分辨率、125%/150% DPI 缩放及真实用户操作需要实机检查。自定义 DPI 位图导出仍待开发。
 
+### 当前开发约束：暂停 EXE 打包
+
+`windows-portable.yml` 已改为仅手动触发；日常源码提交不再自动打包 EXE，已有历史测试包保留。当前优先优化真实桌面操作体验，运行 Windows/Linux 源码 GUI 回归，而非发布安装包。
+
+新增“运行环境与 AI 设置”：集中保存 Cell、Free-Svg OCR 和原生 Codex 的本地路径（不保存密钥），配置 OCR 不再依赖 Codex 安装。路径存在仅表示已配置，不代表通过版本、依赖或账户验收。新增快速入门及 Ctrl+O 导入入口；窗口初始尺寸按屏幕范围调整。当前小屏幕与设置回归：[源码专项测试](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47671090271)，本次文档更新时尚未确认结果。文件拖拽、真实高 DPI Windows 适配、正式品牌资源、DPI 位图导出仍待完善。
+
 ### Windows 快速开始
 
 安装 Python 3.12（含 Tk）及 Git。首次克隆：
