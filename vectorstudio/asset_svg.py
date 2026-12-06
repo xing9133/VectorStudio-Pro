@@ -92,7 +92,7 @@ def normalize(data):
     root.attrib.pop("version",None);root.attrib.pop("preserveAspectRatio",None)
     root.set("viewBox"," ".join(format(v,".12g") for v in (vx,vy,vw,vh)))
     factor=512/max(vw,vh)
-    root.set("width",str(max(1,round(vw*factor))));root.set("height",str(max(1,round(vh*factor))))
+    root.set("width",format(vw*factor,".12g"));root.set("height",format(vh*factor,".12g"))
     serial=0
     for node in nodes:
         if tag(node) in SHAPES and not node.get("id"):

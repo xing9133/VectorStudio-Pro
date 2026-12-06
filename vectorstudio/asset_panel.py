@@ -17,6 +17,7 @@ class AssetPanel:
         search.bind("<Return>",lambda _:self.refresh(reset=True))
         bar=ttk.Frame(self.frame);bar.pack(fill="x")
         self.import_button=ttk.Button(bar,text="导入目录…",command=self.import_folder);self.import_button.pack(side="left")
+        self.ppt_button=ttk.Button(self.frame,text="导入 PPTX 素材…",command=self.import_pptx);self.ppt_button.pack(fill="x",pady=2)
         ttk.Button(bar,text="搜索",command=lambda:self.refresh(reset=True)).pack(side="left")
         self.tree=ttk.Treeview(self.frame,show="tree",selectmode="browse",height=9)
         style=ttk.Style(self.frame);style.configure("AssetHub.Treeview",rowheight=64)
@@ -92,9 +93,16 @@ class AssetPanel:
         if self.future is not None:return
         folder=filedialog.askdirectory(parent=self.editor.window,title="选择本地 SVG 素材文件夹")
         if folder:self.start(lambda:self.library.scan(folder))
+    def import_pptx(self):
+        if self.future is not None:return
+        path=filedialog.askopenfilename(parent=self.editor.window,filetypes=[("PowerPoint","*.pptx")])
+        if not path:return
+        from .asset_pptx import extract
+        self.start(lambda:extract(path,self.library))
+
     def start(self,fn):
         if self.future is not None:return
-        self.import_button.configure(state="disabled");self.notice.set("正在本地索引素材…")
+        self.import_button.configure(state="disabled");self.ppt_button.configure(state="disabled");self.notice.set("正在本地索引素材…")
         self.future=self.pool.submit(fn);self.timer=self.frame.after(80,self.poll)
     def poll(self):
         self.timer=None
@@ -107,7 +115,7 @@ class AssetPanel:
                 self.notice.set(f"扫描 {r['scanned']}，新增 {r['added']}，重复 {r['duplicates']}，拒绝 {r['rejected']}"+("（达到上限）" if r["truncated"] else ""))
                 if r["errors"]:messagebox.showinfo("导入报告",self.notice.get()+"\n"+"\n".join(f"{a['name']}: {a['reason']}" for a in r["errors"][:8]),parent=self.editor.window)
         except Exception as exc:self.notice.set("索引未完成："+str(exc))
-        finally:self.import_button.configure(state="normal")
+        finally:self.import_button.configure(state="normal");self.ppt_button.configure(state="normal")
     def close(self):
         if self.future is not None and not self.future.done():
             self.notice.set("本地导入尚未结束。");return False

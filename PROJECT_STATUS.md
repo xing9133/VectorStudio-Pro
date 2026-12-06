@@ -272,3 +272,7 @@ Added blank native canvas, new text objects, ten original geometric seed symbols
 ## V3.0c reviewed native replacement and Windows DB fix
 
 V3.0a Windows regression (47589941740) found SQLite handle cleanup error; explicitly close every connection after transaction. Added conservative single-root-object replacement, before/after preview, hidden retained original, outside-region RGBA guard and stale-plan/undo tests. Real user assets not available; region reconstruction and PPTX extraction remain open. Exact new head CI pending.
+
+## V3.1a PPTX asset extraction foundation
+
+Added local bounded PPTX ZIP extraction for original embedded SVG and explicit supported native basic shapes. Unsupported types counted, no raster fallback. Source untouched and no data sent. Asset viewport normalization precision fix; integration fixture tests. Real PowerPoint source/group fidelity remains pending. Exact head CI pending.
