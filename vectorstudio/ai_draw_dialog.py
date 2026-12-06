@@ -294,7 +294,7 @@ class AIDrawDialog:
             if provider not in ("codex","deepseek"):raise ValueError("未知模型渠道")
             binary=None
             if provider=="codex":
-                binary=simpledialog.askstring("Codex CLI","已登录的本地原生 Codex 程序路径，留空自动查找",parent=self.window)
+                binary=simpledialog.askstring("Codex CLI","已登录的本地原生 Codex 程序路径，留空自动查找",initialvalue=getattr(self,"configured_codex",""),parent=self.window)
                 if binary is None:return
             folder=self.semantic_folder("semantic-proposal")
             if folder is None:return
