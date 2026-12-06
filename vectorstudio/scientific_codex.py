@@ -64,8 +64,17 @@ def stage(work,scene,library,*,mode,canvas,brief="",reference=None,draft=None,tr
         trace_diagram(work/"input.png",traced,quality="fidelity")
         draft=traced
     if draft is not None:
-        normalized,_=normalize(read(draft,MAX_ASSET))
-        (work/"draft.svg").write_bytes(normalized)
+        if trace_first:
+            # The draft is produced by our own pinned local tracer, not
+            # downloaded artwork. Preserve non-scaling strokes and canvas.
+            data=read(draft,MAX_ASSET)
+            bridge.validate_result(draft,canvas)
+            doc=SVGDocument(draft)
+            if sum(1 for _ in doc.root.iter())>5000:raise ValueError("Local trace exceeds agent draft element limit")
+            (work/"draft.svg").write_bytes(xml(doc.root))
+        else:
+            normalized,_=normalize(read(draft,MAX_ASSET))
+            (work/"draft.svg").write_bytes(normalized)
     assets=work/"assets";assets.mkdir()
     from .ai_asset_first import QUERIES
     records=[];seen=set();total=0
