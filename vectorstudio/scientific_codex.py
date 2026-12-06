@@ -6,7 +6,7 @@ No credential copying, automatic network asset retrieval, or paid fallback.
 """
 import argparse,json,hashlib,tempfile,os,sys
 from copy import deepcopy
-from PIL import ImageChops
+from PIL import Image,ImageChops
 from pathlib import Path
 from xml.etree import ElementTree as ET
 from . import codex_skill as bridge
@@ -102,13 +102,33 @@ def visible_groups(doc,keys):
     root.set("width",str(max(1,round(w*scale))))
     root.set("height",str(max(1,round(h*scale))))
     base=white(render(root));missing=[]
-    for key in keys:
+    for entry in keys:
+        key,ids=entry if isinstance(entry,tuple) else (entry,[entry])
+        ids=set(ids)
         copy=deepcopy(root)
         for parent in copy.iter():
             for child in list(parent):
-                if child.get("id")==key:parent.remove(child)
+                if child.get("id") in ids:parent.remove(child)
         if ImageChops.difference(base,white(render(copy))).getbbox() is None:missing.append(key)
     return missing
+
+def comparisons(task,work,doc):
+    if task.get("mode")!="reconstruct" or task.get("reference")!="input.png":return {}
+    from .engine import read_diagram
+    ref=read_diagram(work/"input.png")
+    report={"reference_comparison":similarity(ref,doc.preview())}
+    if task.get("draft")=="draft.svg":
+        initial=SVGDocument(work/"draft.svg")
+        root=deepcopy(initial.root)
+        _,_,w,h=initial.viewbox
+        W,H=ref.size
+        if abs(w/h-W/H)>1e-5:
+            report["draft_comparison_skipped"]="Draft aspect ratio differs from reference"
+        else:
+            root.set("width",str(W));root.set("height",str(H))
+            report["draft_comparison"]=similarity(ref,render(root))
+            report["ssim_change"]=report["reference_comparison"]["ssim"]-report["draft_comparison"]["ssim"]
+    return report
 
 def similarity(reference,preview):
     import numpy as np
@@ -116,7 +136,7 @@ def similarity(reference,preview):
     a=white(reference);b=white(preview)
     if a.size!=b.size:raise ValueError("Cannot compare unequal canvases")
     # Bound metric memory/time and keep both images at the same proof scale.
-    a.thumbnail((1600,1600));b=b.resize(a.size)
+    a.thumbnail((1600,1600));b=b.resize(a.size,resample=Image.Resampling.LANCZOS)
     x=np.asarray(a);y=np.asarray(b)
     return {"ssim":float(structural_similarity(x,y,data_range=255,channel_axis=2)),
             "mae_rgb":float(np.abs(x.astype("float32")-y.astype("float32")).mean()),
@@ -135,7 +155,7 @@ def inspect_result(path,task):
     path.write_bytes(xml(root))
     audit=bridge.validate_result(path,size)
     doc=SVGDocument(path)
-    missing=[];required=[];label_keys=[]
+    missing=[];required=[];label_keys=[];geometry_keys=[]
     for kind,items in (("node",task["scene"]["nodes"]),("edge",task["scene"]["edges"])):
         for item in items:
             key=kind+"-"+item["id"];node=doc.nodes.get(key)
@@ -144,13 +164,14 @@ def inspect_result(path,task):
             required.append(key)
             leaves=[x for x in node.iter() if tag(x) in {"path","rect","circle","ellipse","line","polygon","polyline"}]
             if not leaves:missing.append(key+":geometry")
+            else:geometry_keys.append((key+":geometry",[x.get("id") for x in leaves]))
             labels=["".join(x.itertext()).strip() for x in node.iter() if tag(x)=="text"]
             if item["label"]:
                 matches=[x.get("id") for x in node.iter() if tag(x)=="text" and "".join(x.itertext()).strip()==item["label"]]
                 if not matches:missing.append(key+":live_label")
                 else:label_keys.append(matches[0])
     if missing:raise ValueError("Missing required group/geometry/live label: "+", ".join(missing[:20]))
-    hidden=visible_groups(doc,required+label_keys)
+    hidden=visible_groups(doc,required+label_keys+geometry_keys)
     if hidden:raise ValueError("Required groups or labels not visible in proof render: "+", ".join(hidden[:20]))
     return doc,{"audit":audit,"scene_groups_verified":True,"visible_group_and_label_check":True,"scientific_identity_verified":False,
                 "reference_fidelity_verified":False,"publication_ready":False,"human_review_required":True}
@@ -168,14 +189,7 @@ def execute(scene,output,*,library,binary=None,mode="original",canvas=(1600,1100
             p=work/relative
             if p.is_symlink() or not p.is_file() or bridge.digest(p)!=digest:raise ValueError("Task input changed; refuse candidate")
         path=work/"result.svg";doc,report=inspect_result(path,task)
-        if mode=="reconstruct":
-            from .engine import read_diagram
-            ref=read_diagram(work/"input.png")
-            report["reference_comparison"]=similarity(ref,doc.preview())
-            if task["draft"]:
-                initial=SVGDocument(work/"draft.svg")
-                root=deepcopy(initial.root);root.set("width",str(task["canvas"][0]));root.set("height",str(task["canvas"][1]))
-                report["draft_comparison"]=similarity(ref,render(root))
+        report.update(comparisons(task,work,doc))
         report.update({"mode":mode,"codex_version":cap["version"],"live_agent_requested":True,"asset_candidates":len(task["assets"])})
         output.mkdir(exist_ok=False)
         doc.export(output/"drawing.svg");doc.preview().save(output/"preview.png")
@@ -195,6 +209,7 @@ def main(argv=None):
         if not isinstance(size,list) or len(size)!=2 or any(type(x) is not int or not 64<=x<=8000 for x in size) or size[0]*size[1]>16_000_000:raise ValueError("Invalid task canvas")
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)/"check.svg";p.write_bytes(read(a.svg,MAX_ASSET));doc,report=inspect_result(p,task)
+            report.update(comparisons(task,a.task.parent,doc))
             if a.preview:
                 with a.preview.open("xb") as f:doc.preview().save(f,format="PNG")
         print(json.dumps(report,ensure_ascii=True));return 0
