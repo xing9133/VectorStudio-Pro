@@ -1,0 +1,46 @@
+name: V3.5.33 reference fidelity acceptance
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/reference-acceptance.yml"
+      - "vectorstudio/reference_acceptance.py"
+      - "tests/test_reference_acceptance.py"
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install .
+      - run: python -m unittest discover -s tests -p test_reference_acceptance.py -v
+      - name: Download existing public SCI benchmark reference
+        run: |
+          python - <<'PY'
+          from urllib.request import Request,urlopen
+          from PIL import Image
+          import io,json
+          url="https://mdpi-res.com/pharmaceuticals/pharmaceuticals-14-00416/article_deploy/html/images/pharmaceuticals-14-00416-g002-550.jpg"
+          with urlopen(Request(url,headers={"User-Agent":"VectorStudio research benchmark/1.0"}),timeout=35) as response:
+              data=response.read(20_000_001)
+          if len(data)>20_000_000:raise ValueError("Reference too large")
+          with Image.open(io.BytesIO(data)) as im:
+              if im.size!=(550,332):raise ValueError("Published reference changed; do not reuse region coordinates")
+              im.convert("RGBA").save("reference.png")
+          with open("regions.json","w") as f:
+              json.dump([{"name":"Mitochondrion review region","box":[236,190,306,225]}],f)
+          PY
+      - name: Trace and measure actual published reference
+        run: |
+          python -m vectorstudio.reference_acceptance reference.png --input-kind diagram --offline --regions regions.json --pending Codex-direct --pending Codex-hybrid --output reference-results --credit "Moraes et al., Pharmaceuticals 14(5), 416 (2021), Fig. 2; doi:10.3390/ph14050416; CC BY 4.0; derived reconstructions."
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: measured-reference-candidates
+          path: reference-results/
+          if-no-files-found: warn
