@@ -69,7 +69,7 @@ class EditorDialog:
             ttk.Button(bar,text=title,command=fn).pack(side="left",padx=2)
         menu("对象 ▾",(("移动",self.move_dialog),("缩放/旋转",self.transform_dialog),("组合",self.group),("确认为独立科研对象…",self.confirm_object),("导出所选对象 SVG…",self.export_selected_object),("取消组合",self.ungroup),("隐藏/显示",self.toggle),("锁定/解锁",self.toggle_lock),("前移",lambda:self.order(1)),("后移",lambda:self.order(-1)),("复制对象",self.duplicate_selected),("复制 Ctrl+C",self.copy_selected),("粘贴 Ctrl+V",self.paste_selected),("删除 Delete",self.delete_selected),("对齐/等距…",self.layout_dialog)))
         menu("外观 ▾",(("填充",lambda:self.paint("fill")),("边框",lambda:self.paint("stroke")),("不透明度",self.opacity),("线宽",self.line_width),("字体",self.font_family),("重建渐变…",self.reconstruct_gradient),("渐变色标…",self.gradient_editor),("渐变候选…",self.gradient_candidates)))
-        menu("精修 ▾",(("局部重建…",self.rebuild_region),("清除选区",self.clear_region),("质量分析…",self.open_quality),("空间拆分…",self.spatial_split),("简化路径…",self.simplify_paths),("曲线拟合…",self.fit_curves),("区域候选",self.select_region_candidates),("轮廓套索…",self.lasso_candidates),("切分选中路径…",self.cut_lasso),("导入AI候选…",self.import_proposals),("AI定位…",self.request_proposals)))
+        menu("精修 ▾",(("局部重建…",self.rebuild_region),("清除选区",self.clear_region),("质量分析…",self.open_quality),("空间拆分…",self.spatial_split),("简化路径…",self.simplify_paths),("曲线拟合…",self.fit_curves),("区域候选",self.select_region_candidates),("轮廓套索…",self.lasso_candidates),("轮廓提取独立科研对象…",self.extract_scientific_object),("切分选中路径…",self.cut_lasso),("导入AI候选…",self.import_proposals),("AI定位…",self.request_proposals)))
         menu("科研组件 ▾",(("箭头/抑制符号…",self.connector_dialog),("生物组件…",self.bio_component_dialog),("动态连接…",self.bio_link_dialog),("SMILES…",self.chemical_dialog),("素材署名清单…",self.export_attribution)))
         ttk.Button(bar,text="素材库…",command=self.toggle_assets).pack(side="left",padx=3)
 
@@ -1207,6 +1207,52 @@ class EditorDialog:
             self.execute(action)
             if result:self.status.set(f"局部择优 {result['fusion']['winner']}：视觉损失 {result['before_loss']:.5f} → {result['after_loss']:.5f}；选区外像素一致。请复核。")
         finally:self.window.configure(cursor="")
+
+    def extract_scientific_object(self):
+        if not self.region:
+            self.status.set("先在左侧原图框选对象所在区域；可使用 AI 定位提供候选框。");return
+        if tuple(self.doc.viewbox)!=(0,0,*self.preview.size) or self.preview.size!=self.original.size:
+            self.status.set("需要原图与当前矢量画布保持相同像素坐标。");return
+        from .mask_picker import PolygonPicker
+        from .scientific_objects import propose_contour, apply_contour
+        name=simpledialog.askstring("提取科研对象","请输入对象名称，例如线粒体 1。",parent=self.window)
+        if not name:return
+        state=xml(self.doc.root)
+        def evaluate(points):
+            try:
+                if xml(self.doc.root)!=state:raise ValueError("画布已改变，请重新框选")
+                proposal=propose_contour(self.doc,points,name)
+            except Exception as exc:
+                self.status.set("提取未完成："+str(exc));return
+            row=proposal["report"]
+            if row["status"]!="partial_group":
+                self.status.set("未能独立提取："+row.get("reason","未知原因"));return
+            dlg=tk.Toplevel(self.window);dlg.title("审阅科研对象提取");dlg.transient(self.window)
+            prior=self.window.grab_current()
+            pane=ttk.Frame(dlg,padding=10);pane.pack(fill="both",expand=True)
+            photos=[]
+            for col,(label,im) in enumerate((("当前图",proposal["before"]),("隔离对象",proposal["isolated"]),("移除对象后",proposal["removed"]))):
+                crop=im.crop(proposal["box"]);crop.thumbnail((290,280),Image.Resampling.LANCZOS)
+                photo=ImageTk.PhotoImage(white(crop),master=dlg);photos.append(photo)
+                ttk.Label(pane,text=label).grid(row=0,column=col)
+                ttk.Label(pane,image=photo).grid(row=1,column=col,padx=5,pady=6)
+            dlg.photos=photos
+            note=f"候选路径 {row['child_count']} 条；跨界候选 {row['crossing_path_candidates']} 条。分组前后像素一致，但不代表对象完整。请检查隔离图和移除后是否有残留或误选。"
+            ttk.Label(pane,text=note,wraplength=760).grid(row=2,column=0,columnspan=3,pady=6)
+            def close():
+                dlg.destroy()
+                if prior is not None and prior.winfo_exists():prior.grab_set()
+            def approve():
+                try:key=apply_contour(self.doc,proposal,confirmed=True)
+                except Exception as exc:
+                    messagebox.showerror("未应用",str(exc),parent=dlg);return
+                close();self.preview=self.doc.preview();self.refresh_tree()
+                self.tree.selection_set(key);self.tree.see(key);self.select();self.selection_box()
+                self.status.set("已应用人工审阅的候选组合，可整体操作；未验证生物对象完整性。")
+            ttk.Button(pane,text="取消",command=close).grid(row=3,column=0,pady=6)
+            ttk.Button(pane,text="确认候选组合",command=approve).grid(row=3,column=2,pady=6)
+            dlg.protocol("WM_DELETE_WINDOW",close);dlg.grab_set()
+        PolygonPicker(self.window,self.preview,self.region,evaluate)
 
     def confirm_object(self):
         keys=tuple(self.tree.selection())

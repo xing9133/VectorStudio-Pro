@@ -117,3 +117,91 @@ def export_selection(doc, keys, destination):
             raise ValueError("Crop changes rendering; object export not written")
         os.link(staged,p)
     return p
+
+
+def _neutral_graphics_copy(doc):
+    """Unwrap only the known neutral Graphics container on a trial copy."""
+    from .semantic_regions import refs, same
+    from .svg_document import SVGDocument
+    root = deepcopy(doc.root)
+    used = refs(root)
+    for node in list(root):
+        if (tag(node) == "g" and node.get("data-name") == "Graphics"
+            and node.get("id","").startswith("vs-graphics-layer")
+            and not (set(node.attrib)-{"id","data-name","data-structure-kind"})
+            and node.get("id") not in used
+            and all(tag(child) not in DEFS for child in node)):
+            pos = list(root).index(node)
+            root.remove(node)
+            for offset,child in enumerate(list(node)):
+                root.insert(pos+offset,child)
+    if not same(doc.preview(),render(root)):
+        raise ValueError("Graphics wrapper cannot be safely flattened")
+    with tempfile.TemporaryDirectory() as tmp:
+        p=Path(tmp)/"trial.svg"
+        p.write_bytes(xml(root))
+        return SVGDocument(p)
+
+
+def propose_contour(doc, points, name):
+    """Plan on a copy of the current document; no mutation before review."""
+    from .semantic_regions import plan, same
+    from PIL import Image
+    name=name.strip()
+    if not 1<=len(name)<=80 or any(ord(c)<32 for c in name):
+        raise ValueError("Invalid object name")
+    before=doc.preview()
+    if tuple(doc.viewbox)!=(0,0,*before.size):
+        raise ValueError("Native registered viewport required")
+    w,h=before.size
+    polygon=[[max(0,min(w-1,round(x))),max(0,min(h-1,round(y)))] for x,y in points]
+    polygon=[p for i,p in enumerate(polygon) if i==0 or p!=polygon[i-1]]
+    if len(polygon)>1 and polygon[0]==polygon[-1]:polygon.pop()
+    trial=_neutral_graphics_copy(doc)
+    root,report=plan(trial,[{"id":"editor-object","label":name,"polygon":polygon}])
+    row=report["regions"][0]
+    result={"state":xml(doc.root),"root":root,"report":row,"before":before}
+    if row["status"]!="partial_group":return result
+    key=row["group_id"]
+    group=next(n for n in root if n.get("id")==key)
+    group.set("data-vs-scientific-object","candidate")
+    isolated=deepcopy(root)
+    for node in list(isolated):
+        if node.get("id")!=key and tag(node) not in DEFS:
+            isolated.remove(node)
+    removed=deepcopy(root)
+    removed.remove(next(n for n in removed if n.get("id")==key))
+    result["isolated"]=render(isolated)
+    result["removed"]=render(removed)
+    box=result["isolated"].getchannel("A").getbbox()
+    if box is None or not same(before,render(root)):
+        raise ValueError("Object preview failed")
+    xs,ys=zip(*polygon)
+    result["box"]=(max(0,min(box[0],min(xs))-8),max(0,min(box[1],min(ys))-8),
+                   min(w,max(box[2],max(xs)+1)+8),min(h,max(box[3],max(ys)+1)+8))
+    return result
+
+
+def apply_contour(doc, proposal, *, confirmed=False):
+    """Apply only the exact reviewed candidate to the unchanged document."""
+    from .semantic_regions import same
+    if confirmed is not True:
+        raise ValueError("Explicit candidate review required")
+    if proposal["state"]!=xml(doc.root):
+        raise ValueError("Stale proposal; current document changed")
+    row=proposal["report"]
+    if row["status"]!="partial_group":
+        raise ValueError("No independent candidate")
+    root=deepcopy(proposal["root"])
+    before=doc.preview()
+    if not same(before,render(root)):
+        raise ValueError("Candidate changes rendering")
+    def action():
+        doc.root=root
+        doc._index()
+        from .bio_links import sync
+        sync(doc)
+        if not same(before,render(doc.root)):
+            raise ValueError("Dynamic links changed rendering")
+    doc.change(action)
+    return row["group_id"]

@@ -42,3 +42,25 @@ class ScientificObjectsTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 confirm(doc,["outer"],"Incomplete")
             self.assertEqual(xml(doc.root),before)
+
+
+class ContourExtractionTests(unittest.TestCase):
+    def test_current_editor_contour_review_with_graphics_wrapper(self):
+        from vectorstudio.scientific_objects import propose_contour, apply_contour
+        svg='<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100" viewBox="0 0 160 100"><g id="vs-graphics-layer" data-name="Graphics"><path id="mixed" d="M 10 10 L 50 10 L 50 50 L 10 50 Z M 90 10 L 120 10 L 120 40 L 90 40 Z" fill="#aa8844"/><circle id="inner" cx="30" cy="30" r="10" fill="#eeeecc"/></g></svg>'
+        with TemporaryDirectory() as tmp:
+            p=Path(tmp)/"source.svg";p.write_text(svg)
+            d=SVGDocument(p);before=xml(d.root)
+            proposal=propose_contour(d,[(5,5),(55,5),(55,55),(5,55)],"Mitochondrion")
+            self.assertEqual(xml(d.root),before)
+            self.assertEqual(proposal["report"]["status"],"partial_group")
+            self.assertEqual(proposal["isolated"].getpixel((100,20))[3],0)
+            self.assertEqual(proposal["removed"].getpixel((100,20)),d.preview().getpixel((100,20)))
+            self.assertEqual(proposal["removed"].getpixel((30,30))[3],0)
+            with self.assertRaises(ValueError):apply_contour(d,proposal)
+            key=apply_contour(d,proposal,confirmed=True)
+            self.assertEqual(d.nodes[key].get("data-vs-scientific-object"),"candidate")
+            self.assertEqual(d.preview().tobytes(),proposal["before"].tobytes())
+            d.undo();self.assertEqual(xml(d.root),before)
+            d.move_many(["inner"],1,0)
+            with self.assertRaises(ValueError):apply_contour(d,proposal,confirmed=True)
