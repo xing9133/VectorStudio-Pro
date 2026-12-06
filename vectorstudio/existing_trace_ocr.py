@@ -15,6 +15,7 @@ from .fusion import sha
 from . import ocr
 
 def propose_rows(doc,rows):
+    if len(rows)>200:raise ValueError("保留底稿模式最多200条批准文字；请分批核对或使用普通回填")
     image=np.asarray(white(doc.preview()));H,W=image.shape[:2]
     candidates=[];skipped=[]
     for row in rows:
