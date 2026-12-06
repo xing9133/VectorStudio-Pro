@@ -109,6 +109,7 @@ class EditorDialog:
         ttk.Button(nav,text="素材署名清单…",command=self.export_attribution).pack(side="right",padx=3)
         ttk.Button(sets,text="素材库…",command=self.toggle_assets).pack(side="left",padx=3)
         ttk.Button(sets,text="生物组件…",command=self.bio_component_dialog).pack(side="left",padx=3)
+        ttk.Button(sets,text="动态连接…",command=self.bio_link_dialog).pack(side="left",padx=3)
         ttk.Button(sets,text="对齐/等距…",command=self.layout_dialog).pack(side="left",padx=3)
         ttk.Button(sets,text="复制对象",command=self.duplicate_selected).pack(side="left",padx=3)
         editmenu=tk.Menu(w,tearoff=False)
@@ -234,6 +235,7 @@ class EditorDialog:
             if self.doc.is_locked(key):suffix+=" [锁定]"
             if node.get("data-vs-object-set"):suffix+=" ["+node.get("data-vs-object-set")+"]"
             if node.get("data-vs-bio-component"):suffix+=" [生物组件]"
+            if node.get("data-vs-link-start"):suffix+=" [动态连接]"
             content=(node.text or "")[:25] if tag(node)=="text" else ""
             self.tree.insert(parent,"end",iid=key,text=f"{tag(node)} {key} {content}{suffix}",open=False)
         kept=tuple(k for k in selected if k in self.doc.nodes)
@@ -739,6 +741,45 @@ class EditorDialog:
             self.tree.selection_set(new);self.tree.see(new);self.select();self.selection_box()
             self.status.set("已保存原生生物组件；可移动、缩放、改色和撤销。手工编辑子对象后不会自动覆盖。")
         ttk.Button(pane,text="应用",command=apply).pack(pady=8)
+        dlg.protocol("WM_DELETE_WINDOW",close);dlg.grab_set()
+
+    def bio_link_dialog(self):
+        from .bio_components import KEY
+        from .bio_links import SIDES,is_link,insert,detach
+        from .manual_connector import KINDS
+        keys=self.tree.selection()
+        if len(keys)==1 and is_link(self.doc.nodes[keys[0]]):
+            if messagebox.askyesno("解除动态绑定","保留当前箭头为普通可编辑路径，之后不再跟随组件。解除？",parent=self.window):
+                self.execute(lambda:detach(self.doc,keys[0]))
+            return
+        if len(keys)!=2 or not all(self.doc.nodes[k].get(KEY) for k in keys):
+            self.status.set("请选择两个完整生物组件；选择一个动态箭头可解除绑定。");return
+        dlg=tk.Toplevel(self.window);dlg.title("动态生物连接符");dlg.transient(self.window)
+        prior=self.window.grab_current()
+        pane=ttk.Frame(dlg,padding=12);pane.pack(fill="both",expand=True)
+        ttk.Label(pane,text="锚点对应组件局部包围框；箭头/抑制关系由你指定，不自动推断。",wraplength=420).grid(row=0,column=0,columnspan=2,sticky="w")
+        fields={}
+        for i,(name,label,value,options) in enumerate((
+            ("start","起始组件",keys[0],keys),("end","目标组件",keys[1],keys),
+            ("start_side","起点锚位","right",SIDES),("end_side","终点锚位","left",SIDES),
+            ("kind","连接类型","arrow",KINDS),("gap","边缘间距","4",None),
+            ("color","线色","#333333",None),("width","线宽","2",None),("head","符号大小","10",None)),1):
+            fields[name]=tk.StringVar(dlg,value)
+            ttk.Label(pane,text=label).grid(row=i,column=0,sticky="w",pady=2)
+            widget=ttk.Combobox(pane,textvariable=fields[name],values=options,state="readonly") if options else ttk.Entry(pane,textvariable=fields[name])
+            widget.grid(row=i,column=1,sticky="ew",padx=6)
+        def close():
+            dlg.destroy()
+            if prior is not None and prior.winfo_exists():prior.grab_set()
+        def apply():
+            try:
+                values={k:v.get() for k,v in fields.items()}
+                for k in ("gap","width","head"):values[k]=float(values[k])
+                new=insert(self.doc,**values)
+            except Exception as exc:messagebox.showerror("未修改",str(exc),parent=dlg);return
+            close();self.preview=self.doc.preview();self.refresh_tree();self.tree.selection_set(new);self.tree.see(new);self.select();self.selection_box()
+            self.status.set("已建立动态连接；移动或修改组件参数后自动更新。")
+        ttk.Button(pane,text="建立连接",command=apply).grid(row=10,column=0,columnspan=2,pady=8)
         dlg.protocol("WM_DELETE_WINDOW",close);dlg.grab_set()
 
     def connector_dialog(self):
