@@ -18,6 +18,8 @@ class AssetPanel:
         bar=ttk.Frame(self.frame);bar.pack(fill="x")
         self.import_button=ttk.Button(bar,text="导入目录…",command=self.import_folder);self.import_button.pack(side="left")
         self.ppt_button=ttk.Button(self.frame,text="导入 PPT / PPTX 素材…",command=self.import_pptx);self.ppt_button.pack(fill="x",pady=2)
+        self.pack_button=ttk.Button(self.frame,text="下载 Bioicons 素材包…",command=self.download_pack);self.pack_button.pack(fill="x",pady=2)
+        self.zip_button=ttk.Button(self.frame,text="导入 Bioicons ZIP…",command=self.import_pack);self.zip_button.pack(fill="x",pady=2)
         ttk.Button(bar,text="搜索",command=lambda:self.refresh(reset=True)).pack(side="left")
         self.tree=ttk.Treeview(self.frame,show="tree",selectmode="browse",height=9)
         style=ttk.Style(self.frame);style.configure("AssetHub.Treeview",rowheight=64)
@@ -32,6 +34,7 @@ class AssetPanel:
         ttk.Button(self.frame,text="插入选中素材",command=self.insert_center).pack(fill="x",pady=2)
         ttk.Button(self.frame,text="替换画布选中对象…",command=self.replace_selected).pack(fill="x",pady=2)
         ttk.Button(self.frame,text="分类 / 标签 / 收藏…",command=self.metadata).pack(fill="x",pady=2)
+        ttk.Button(self.frame,text="素材来源及许可…",command=self.show_sources).pack(fill="x",pady=2)
         ttk.Label(self.frame,textvariable=self.notice,wraplength=190).pack(anchor="w")
         self.refresh()
         self.start(lambda:{"starter_added":seed(self.library)})
@@ -103,9 +106,28 @@ class AssetPanel:
         from .asset_legacy_ppt import import_deck
         self.start(lambda:import_deck(path,self.library,trusted=legacy))
 
+    def show_sources(self):
+        key=self.selected()
+        if not key:return
+        rows=self.library.sources(key)
+        messagebox.showinfo("来源与许可","\n\n".join(r["provenance"]+"\n"+r["license"] for r in rows) or "未登记来源",parent=self.editor.window)
+
+    def download_pack(self):
+        if self.future is not None:return
+        if not messagebox.askyesno("Bioicons 官方素材包","从固定版本 GitHub 源下载一次官方 ZIP（最大384 MiB）；只导入940个核心分类中的兼容 CC0/CC BY 素材。实际成功数以报告为准。下载缓存保留本机，绘图不需联网。不上传个人素材。开始下载？",parent=self.editor.window):return
+        from .asset_store import download
+        self.start(lambda:download(self.library,consent=True))
+
+    def import_pack(self):
+        if self.future is not None:return
+        path=filedialog.askopenfilename(parent=self.editor.window,title="选择固定版本 Bioicons ZIP",filetypes=[("ZIP","*.zip")])
+        if not path:return
+        from .asset_store import import_archive
+        self.start(lambda:import_archive(path,self.library))
+
     def start(self,fn):
         if self.future is not None:return
-        self.import_button.configure(state="disabled");self.ppt_button.configure(state="disabled");self.notice.set("正在本地索引素材…")
+        self.import_button.configure(state="disabled");self.ppt_button.configure(state="disabled");self.pack_button.configure(state="disabled");self.zip_button.configure(state="disabled");self.notice.set("正在本地索引素材…")
         self.future=self.pool.submit(fn);self.timer=self.frame.after(80,self.poll)
     def poll(self):
         self.timer=None
@@ -118,7 +140,7 @@ class AssetPanel:
                 self.notice.set(f"扫描 {r['scanned']}，新增 {r['added']}，重复 {r['duplicates']}，拒绝 {r['rejected']}"+("（达到上限）" if r["truncated"] else ""))
                 if r["errors"]:messagebox.showinfo("导入报告",self.notice.get()+"\n"+"\n".join(f"{a['name']}: {a['reason']}" for a in r["errors"][:8]),parent=self.editor.window)
         except Exception as exc:self.notice.set("索引未完成："+str(exc))
-        finally:self.import_button.configure(state="normal");self.ppt_button.configure(state="normal")
+        finally:self.import_button.configure(state="normal");self.ppt_button.configure(state="normal");self.pack_button.configure(state="normal");self.zip_button.configure(state="normal")
     def close(self):
         if self.future is not None and not self.future.done():
             self.notice.set("本地导入尚未结束。");return False

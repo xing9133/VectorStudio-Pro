@@ -284,3 +284,7 @@ Extend Windows build path filters to all application source/dependencies. Actual
 ## V3.1 native groups and legacy PPT
 
 Preceding exact head 45d9974 all regression, real figure and portable smoke passed (47590469668/714/633). Native group adapter developed using real local medical decks: 151/152 rendered, eight independent comparisons seven >.99 and one .937. Integrated guarded library import and optional local legacy conversion, generated regression fixtures. Local actual native geometry test only; full integrated library import, packaging and Windows legacy conversion still need tests. No private source assets uploaded. Latest CI pending.
+
+## V3.1.4 pinned Bioicons local Asset Store
+
+Verified upstream tree at 30f1dd7: 2,830 SVG candidates, core permissive-license selection 940 (before format validation). Added explicit one-time download/cache, ZIP import, individual source/license metadata, dedup provenance table and GUI. Generated fixtures and actual upstream import CI. No private assets uploaded and no new third-party icon corpus committed. Actual pack count and latest package/CI pending; unsupported SVG features still require review.

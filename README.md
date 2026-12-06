@@ -349,3 +349,7 @@ AssetHub can import a local .pptx (up to 256 MiB), extracting the original embed
 ## V3.1.1–2 native medical PowerPoint import
 
 AssetHub supports trusted legacy `.ppt` through locally installed LibreOffice (or manual Save As PPTX), nested native groups, explicit freeform Béziers and simple RGB paint with rotation/flip. Reject entire unsupported group, no raster substitution. See [native importer limitations](docs/PPT_NATIVE_IMPORT.md). Personal source files remain local. The independent sample comparison is not proof of all PowerPoint rendering parity.
+
+## V3.1.4 Bioicons Asset Store
+
+Opt-in fixed-version public ZIP download/cache or local ZIP import, restricted initial CC0/CC BY science core selection. Candidate count 940 at pin, accepted count requires actual run. Browse and reuse locally; duplicate assets preserve each recorded source/author/license. See [Asset Store](docs/ASSET_STORE.md). No bundled external icon pack; source dialog records provenance. Actual import acceptance uses public upstream only.

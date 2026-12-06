@@ -15,9 +15,14 @@ class Library:
         self.assets=self.root/"svg";self.thumbs=self.root/"thumb"
         self.assets.mkdir(exist_ok=True);self.thumbs.mkdir(exist_ok=True)
         self.db=self.root/"index.sqlite3"
-        with self.connect() as c:c.execute("""CREATE TABLE IF NOT EXISTS assets(
-            id TEXT PRIMARY KEY,name TEXT NOT NULL,category TEXT NOT NULL,tags TEXT NOT NULL,
-            provenance TEXT NOT NULL,license TEXT NOT NULL, favorite INTEGER DEFAULT 0)""")
+        with self.connect() as c:
+            c.execute("""CREATE TABLE IF NOT EXISTS assets(
+                id TEXT PRIMARY KEY,name TEXT NOT NULL,category TEXT NOT NULL,tags TEXT NOT NULL,
+                provenance TEXT NOT NULL,license TEXT NOT NULL, favorite INTEGER DEFAULT 0)""")
+            c.execute("""CREATE TABLE IF NOT EXISTS sources(
+                id TEXT NOT NULL,provenance TEXT NOT NULL,license TEXT NOT NULL,
+                PRIMARY KEY(id,provenance,license))""")
+            c.execute("INSERT OR IGNORE INTO sources SELECT id,provenance,license FROM assets")
     @contextmanager
     def connect(self):
         c=sqlite3.connect(self.db,timeout=10);c.row_factory=sqlite3.Row
@@ -38,14 +43,20 @@ class Library:
         if any(not isinstance(x,str) or len(x)>512 or any(ord(c)<32 for c in x) for x in fields) or not name.strip():raise ValueError("Invalid asset metadata")
         normalized,im=normalize(data);key=digest(normalized)
         with self.connect() as c:
-            if c.execute("SELECT 1 FROM assets WHERE id=?",(key,)).fetchone():return key,False
+            if c.execute("SELECT 1 FROM assets WHERE id=?",(key,)).fetchone():
+                c.execute("INSERT OR IGNORE INTO sources VALUES(?,?,?)",(key,provenance,license))
+                return key,False
             # Stage each immutable cache file atomically; no original path stored.
             with tempfile.TemporaryDirectory(dir=self.root,prefix=".vs-asset-") as tmp:
                 svg=Path(tmp)/"asset.svg";svg.write_bytes(normalized)
                 png=Path(tmp)/"thumb.png";im.thumbnail((128,128));im.save(png,format="PNG")
                 os.replace(svg,self._path(key,".svg",self.assets));os.replace(png,self.thumbnail(key))
             c.execute("INSERT OR IGNORE INTO assets(id,name,category,tags,provenance,license) VALUES(?,?,?,?,?,?)",(key,*fields))
+            c.execute("INSERT OR IGNORE INTO sources VALUES(?,?,?)",(key,provenance,license))
         return key,True
+    def sources(self,key):
+        self._path(key,".svg",self.assets)
+        with self.connect() as c:return [dict(r) for r in c.execute("SELECT provenance,license FROM sources WHERE id=? ORDER BY provenance,license",(key,))]
     def scan(self,folder):
         folder=Path(folder).resolve(strict=True)
         if not folder.is_dir():raise ValueError("Choose a folder")

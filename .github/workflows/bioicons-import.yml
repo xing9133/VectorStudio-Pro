@@ -1,0 +1,37 @@
+name: Bioicons pinned source import acceptance
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'vectorstudio/asset_store.py'
+      - 'vectorstudio/asset_svg.py'
+      - 'vectorstudio/asset_library.py'
+      - '.github/workflows/bioicons-import.yml'
+permissions:
+  contents: read
+jobs:
+  public-core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -c requirements-stage1.lock .
+      - name: Download actual pinned public source and import to runner only
+        run: |
+          python -m vectorstudio.asset_store --library "$RUNNER_TEMP/AssetHub" --download > "$RUNNER_TEMP/report.json"
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          r=json.loads((Path(os.environ["RUNNER_TEMP"])/"report.json").read_text())
+          print("BIOICONS_IMPORT_RESULT",json.dumps({k:v for k,v in r.items() if k!="errors"}))
+          print("BIOICONS_REJECTIONS",json.dumps(r["errors"][:12]))
+          assert r["scanned"]>=900 and r["added"]+r["duplicates"]>=100
+          assert len(r["categories"])>=5
+          PY
