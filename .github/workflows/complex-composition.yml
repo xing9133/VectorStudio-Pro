@@ -1,0 +1,31 @@
+name: Complex scientific composition acceptance
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/complex-composition.yml"
+      - "vectorstudio/complex_*.py"
+      - "vectorstudio/orthogonal_router.py"
+      - "vectorstudio/siwc_complex.py"
+      - "tests/test_complex_composition.py"
+permissions:
+  contents: read
+jobs:
+  composition:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install .
+      - run: python -m unittest discover -s tests -p test_complex_composition.py -v
+      - run: python -m vectorstudio.complex_draw example --output example.json
+      - run: python -m vectorstudio.complex_draw render example.json --native-only --output complex-figure
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: complex-native-scientific-composition
+          path: complex-figure/
+          if-no-files-found: warn
