@@ -48,6 +48,7 @@ class AIDrawDialog:
         self.subscription_picker.pack(side="left");self.controls.append(self.subscription_picker)
         button=ttk.Button(subscription_bar,text="生成素材仓库",command=self.open_vault);button.pack(side="left",padx=3);self.controls.append(button)
         review_bar=ttk.Frame(p);review_bar.pack(fill="x",pady=3)
+        button=ttk.Button(review_bar,text="复杂场景工作台",command=self.complex_workbench);button.pack(side="left",padx=3);self.controls.append(button)
         for label,fn in (("ChatGPT 素材视觉筛选",self.visual_asset_review),("恢复待生成批次",self.resume_manual_batch)):
             button=ttk.Button(review_bar,text=label,command=fn);button.pack(side="left",padx=3);self.controls.append(button)
         image_bar=ttk.Frame(p);image_bar.pack(fill="x",pady=3)
@@ -167,6 +168,9 @@ class AIDrawDialog:
         revised,report=result
         self.display(revised)
         self.status.set("已生成待审阅构图；布局提示 "+str(len(report["warnings"]))+" 项。科学关系未修改。")
+    def complex_workbench(self):
+        from .complex_dialog import ComplexDialog
+        ComplexDialog(self.window,self.on_open,self.chatgpt_session,self.subscription_model.get())
     def visual_asset_review(self):
         from tkinter import simpledialog
         from .ai_asset_first import QUERIES
