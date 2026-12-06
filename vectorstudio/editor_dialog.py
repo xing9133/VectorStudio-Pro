@@ -64,7 +64,12 @@ class EditorDialog:
         ttk.Checkbutton(nav,text="直接选择",variable=self.direct_pick).pack(side="left",padx=3)
         self.snap_grid=tk.BooleanVar(w,False)
         self.grid_step=10.
+        self.smart_snap=tk.BooleanVar(w,False)
+        self.guide_targets=[];self.guide_lines=(None,None)
+        self.pan_offsets=[(0.,0.),(0.,0.)];self.pan_drag=None
         ttk.Checkbutton(nav,text="网格吸附",variable=self.snap_grid).pack(side="left",padx=3)
+        ttk.Checkbutton(nav,text="智能参考线",variable=self.smart_snap).pack(side="left",padx=3)
+        ttk.Button(nav,text="适合窗口",command=self.reset_view).pack(side="left",padx=2)
         ttk.Button(nav,text="网格…",command=self.grid_dialog).pack(side="left",padx=2)
         ttk.Label(nav,text="缩放").pack(side="left",padx=4)
         ttk.Scale(nav,from_=.5,to=3,variable=self.zoom,command=lambda _:self.draw(),length=150).pack(side="left")
@@ -132,6 +137,13 @@ class EditorDialog:
         self.views[1].bind("<ButtonPress-1>",self.press)
         self.views[1].bind("<B1-Motion>",self.transform_motion)
         self.views[1].bind("<ButtonRelease-1>",self.release)
+        for i,canvas in enumerate(self.views):
+            canvas.bind("<ButtonPress-2>",lambda e,j=i:self.pan_start(e,j))
+            canvas.bind("<B2-Motion>",self.pan_move)
+            canvas.bind("<ButtonRelease-2>",self.pan_end)
+            canvas.bind("<MouseWheel>",lambda e,j=i:self.wheel_zoom(e,j))
+            canvas.bind("<Button-4>",lambda e,j=i:self.wheel_zoom(e,j))
+            canvas.bind("<Button-5>",lambda e,j=i:self.wheel_zoom(e,j))
         for widget in (self.views[1],self.tree):
             widget.bind("<Control-c>",lambda _:self.copy_selected())
             widget.bind("<Control-v>",lambda _:self.paste_selected())
@@ -261,7 +273,8 @@ class EditorDialog:
             s=min(fit*self.zoom.get(),4096/max(im.size))
             size=(max(1,round(im.width*s)),max(1,round(im.height*s)))
             shown=im.resize(size,Image.Resampling.LANCZOS)
-            x=(c.winfo_width()-size[0])/2;y=(c.winfo_height()-size[1])/2
+            ox,oy=self.pan_offsets[i]
+            x=(c.winfo_width()-size[0])/2+ox;y=(c.winfo_height()-size[1])/2+oy
             self.photos[i]=ImageTk.PhotoImage(shown,master=self.window)
             c.create_image(x,y,image=self.photos[i],anchor="nw")
             if i==0:
@@ -284,6 +297,61 @@ class EditorDialog:
                     xx=x+(px-vx)*size[0]/vw;yy=y+(py-vy)*size[1]/vh
                     if kind=="handle":c.create_oval(xx-3,yy-3,xx+3,yy+3,fill="#fbbf24",outline="#92400e")
                     else:c.create_rectangle(xx-3,yy-3,xx+3,yy+3,fill="white",outline="#2563eb")
+
+    def reset_view(self):
+        self.cancel_transform();self.point_drag=None
+        self.pan_offsets=[(0.,0.),(0.,0.)];self.zoom.set(1.);self.draw()
+
+    def pan_start(self,event,index):
+        self.cancel_transform();self.point_drag=None
+        self.pan_drag=(index,event.x,event.y,self.pan_offsets[index])
+        return "break"
+
+    def pan_move(self,event):
+        if self.pan_drag:
+            i,x,y,(ox,oy)=self.pan_drag
+            dx,dy=event.x-x,event.y-y
+            old=self.pan_offsets[i];new=(ox+dx,oy+dy)
+            self.pan_offsets[i]=new
+            # Move existing preview items without rerendering SVG or raster.
+            self.views[i].move("all",new[0]-old[0],new[1]-old[1])
+            name="source_mapping" if i==0 else "mapping"
+            m=getattr(self,name)
+            if m:setattr(self,name,(m[0]+new[0]-old[0],m[1]+new[1]-old[1],m[2],m[3]))
+            if i==1:self.handle_points={k:(p[0]+new[0]-old[0],p[1]+new[1]-old[1]) for k,p in self.handle_points.items()}
+        return "break"
+
+    def pan_end(self,event):
+        self.pan_drag=None
+        self.draw()
+        return "break"
+
+    def wheel_zoom(self,event,index):
+        if self.pan_drag:return "break"
+        self.cancel_transform();self.point_drag=None
+        direction=1 if getattr(event,"num",0)==4 or getattr(event,"delta",0)>0 else -1
+        canvas=self.views[index]
+        mapping=self.source_mapping if index==0 else self.mapping
+        if not mapping:return "break"
+        im=self.original if index==0 else self.preview
+        dimensions=im.size if index==0 else self.doc.viewbox[2:]
+        old_size=(mapping[2]*dimensions[0],mapping[3]*dimensions[1])
+        z=max(.5,min(3.,self.zoom.get()*1.15**direction))
+        fit=max(.01,min((canvas.winfo_width()-12)/im.width,(canvas.winfo_height()-12)/im.height))
+        factor=min(fit*z,4096/max(im.size))
+        new_size=tuple(max(1,round(v*factor)) for v in im.size)
+        from .smart_guides import zoom_anchor
+        self.pan_offsets[index]=zoom_anchor(mapping[:2],old_size,new_size,(canvas.winfo_width()/2,canvas.winfo_height()/2),(event.x,event.y),self.pan_offsets[index])
+        self.zoom.set(z);self.draw()
+        return "break"
+
+    def prepare_guides(self,keys):
+        self.guide_targets=[];self.guide_lines=(None,None)
+        if self.smart_snap.get() and self.box:
+            try:
+                from .smart_guides import candidates
+                self.guide_targets=candidates(self.doc,keys,self.preview.size)
+            except Exception as exc:self.status.set("智能参考线不可用："+str(exc))
 
     def screen_point(self,point):
         x,y,sx,sy=self.mapping;vx,vy,_,_=self.doc.viewbox
@@ -328,6 +396,11 @@ class EditorDialog:
                 a,b,A,B=self.box;left,top=self.screen_point((a+dx,b+dy));right,bottom=self.screen_point((A+dx,B+dy))
                 canvas=self.views[1];canvas.delete("transform-ghost")
                 canvas.create_rectangle(left,top,right,bottom,outline="#2563eb",width=2,dash=(5,3),tags="transform-ghost")
+                gx,gy=self.guide_lines
+                if gx is not None:
+                    px,_=self.screen_point((gx,0));canvas.create_line(px,0,px,canvas.winfo_height(),fill="#0d9488",dash=(4,3),tags="transform-ghost")
+                if gy is not None:
+                    _,py=self.screen_point((0,gy));canvas.create_line(0,py,canvas.winfo_width(),py,fill="#0d9488",dash=(4,3),tags="transform-ghost")
                 self.status.set(f"移动预览 Δx={dx:.1f}, Δy={dy:.1f}")
             return
         canvas=self.views[1];canvas.delete("transform-ghost")
@@ -410,6 +483,7 @@ class EditorDialog:
             if event.state & 0x0005:
                 self.status.set(f"已选择 {len(chosen)} 个对象；此处有 {len(keys)} 个命中对象。");return
             self.drag=(event.x,event.y,sx,sy,chosen)
+            self.prepare_guides(chosen)
             return
         if self.selected and self.doc.is_locked(self.selected):
             self.status.set("对象已锁定，请先解锁。");return
@@ -418,6 +492,7 @@ class EditorDialog:
             a,b,d,e=self.box
             if a-3<=vx+(event.x-x)/sx<=d+3 and b-3<=vy+(event.y-y)/sy<=e+3:
                 self.drag=(event.x,event.y,sx,sy,tuple(self.tree.selection()))
+                self.prepare_guides(self.drag[-1])
 
     def release(self,event):
         if self.handle_drag:
@@ -455,9 +530,18 @@ class EditorDialog:
 
     def drag_delta(self,event,x,y,sx,sy):
         dx,dy=(event.x-x)/sx,(event.y-y)/sy
-        if self.snap_grid.get() and self.box and not (event.state&0x0008):
-            from .grid_snap import snap_delta
-            dx,dy=snap_delta(self.box,dx,dy,self.doc.viewbox[:2],self.grid_step)
+        self.guide_lines=(None,None)
+        if self.box and not (event.state&0x0008):
+            rawx,rawy=dx,dy
+            if self.snap_grid.get():
+                from .grid_snap import snap_delta
+                dx,dy=snap_delta(self.box,dx,dy,self.doc.viewbox[:2],self.grid_step)
+            if self.smart_snap.get() and self.guide_targets:
+                from .smart_guides import snap
+                ax,ay,gx,gy=snap(self.box,rawx,rawy,self.guide_targets,6/sx,6/sy)
+                if gx is not None:dx=ax
+                if gy is not None:dy=ay
+                self.guide_lines=(gx,gy)
         return dx,dy
 
     def copy_selected(self):
