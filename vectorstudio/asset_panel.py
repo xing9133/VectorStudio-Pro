@@ -20,6 +20,7 @@ class AssetPanel:
         self.ppt_button=ttk.Button(self.frame,text="导入 PPT / PPTX 素材…",command=self.import_pptx);self.ppt_button.pack(fill="x",pady=2)
         self.pack_button=ttk.Button(self.frame,text="下载 Bioicons 素材包…",command=self.download_pack);self.pack_button.pack(fill="x",pady=2)
         self.zip_button=ttk.Button(self.frame,text="导入 Bioicons ZIP…",command=self.import_pack);self.zip_button.pack(fill="x",pady=2)
+        self.manifest_button=ttk.Button(self.frame,text="导入通用科研素材包…",command=self.import_manifest);self.manifest_button.pack(fill="x",pady=2)
         ttk.Button(bar,text="搜索",command=lambda:self.refresh(reset=True)).pack(side="left")
         self.tree=ttk.Treeview(self.frame,show="tree",selectmode="browse",height=9)
         style=ttk.Style(self.frame);style.configure("AssetHub.Treeview",rowheight=64)
@@ -125,9 +126,17 @@ class AssetPanel:
         from .asset_store import import_archive
         self.start(lambda:import_archive(path,self.library))
 
+    def import_manifest(self):
+        if self.future is not None:return
+        path=filedialog.askopenfilename(parent=self.editor.window,title="选择包含 manifest.json 的科研素材 ZIP",filetypes=[("ZIP","*.zip")])
+        if not path:return
+        if not messagebox.askyesno("素材来源与许可","仅导入你已核实来源及许可的素材包。当前支持 CC0、CC BY 3.0、CC BY 4.0；软件无法自行证明授权真实性。全部处理在本机进行。继续？",parent=self.editor.window):return
+        from .asset_manifest_pack import import_manifest_pack
+        self.start(lambda:import_manifest_pack(path,self.library,reviewed=True))
+
     def start(self,fn):
         if self.future is not None:return
-        self.import_button.configure(state="disabled");self.ppt_button.configure(state="disabled");self.pack_button.configure(state="disabled");self.zip_button.configure(state="disabled");self.notice.set("正在本地索引素材…")
+        self.import_button.configure(state="disabled");self.ppt_button.configure(state="disabled");self.pack_button.configure(state="disabled");self.zip_button.configure(state="disabled");self.manifest_button.configure(state="disabled");self.notice.set("正在本地索引素材…")
         self.future=self.pool.submit(fn);self.timer=self.frame.after(80,self.poll)
     def poll(self):
         self.timer=None
@@ -140,7 +149,7 @@ class AssetPanel:
                 self.notice.set(f"扫描 {r['scanned']}，新增 {r['added']}，重复 {r['duplicates']}，拒绝 {r['rejected']}"+("（达到上限）" if r["truncated"] else ""))
                 if r["errors"]:messagebox.showinfo("导入报告",self.notice.get()+"\n"+"\n".join(f"{a['name']}: {a['reason']}" for a in r["errors"][:8]),parent=self.editor.window)
         except Exception as exc:self.notice.set("索引未完成："+str(exc))
-        finally:self.import_button.configure(state="normal");self.ppt_button.configure(state="normal");self.pack_button.configure(state="normal");self.zip_button.configure(state="normal")
+        finally:self.import_button.configure(state="normal");self.ppt_button.configure(state="normal");self.pack_button.configure(state="normal");self.zip_button.configure(state="normal");self.manifest_button.configure(state="normal")
     def close(self):
         if self.future is not None and not self.future.done():
             self.notice.set("本地导入尚未结束。");return False
