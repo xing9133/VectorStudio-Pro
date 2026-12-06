@@ -6,6 +6,8 @@ on:
       - ".github/workflows/modern-desktop.yml"
       - "scripts/capture_desktop_preview.py"
       - "vectorstudio/ui_theme.py"
+      - "vectorstudio/runtime_settings.py"
+      - "tests/test_runtime_settings.py"
       - "vectorstudio/desktop.py"
       - "vectorstudio/editor_dialog.py"
       - "vectorstudio/ocr_dialog.py"
@@ -29,6 +31,7 @@ jobs:
       - run: xvfb-run -a -s "-screen 0 1600x1000x24" python scripts/capture_desktop_preview.py desktop-screens
       - run: xvfb-run -a python -m unittest discover -s tests -p test_focused_desktop.py -v
       - run: xvfb-run -a python -m unittest discover -s tests -p test_text_table.py -v
+      - run: xvfb-run -a -s "-screen 0 1600x1000x24" python -m unittest discover -s tests -p test_runtime_settings.py -v
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -47,3 +50,4 @@ jobs:
       - run: python -m compileall -q vectorstudio
       - run: python -m unittest discover -s tests -p test_focused_desktop.py -v
       - run: python -m unittest discover -s tests -p test_text_table.py -v
+      - run: python -m unittest discover -s tests -p test_runtime_settings.py -v
