@@ -6,6 +6,9 @@ on:
       - ".github/workflows/bio-export-acceptance.yml"
       - "vectorstudio/bio_export_acceptance.py"
       - "vectorstudio/bio_pro_geometry.py"
+      - "vectorstudio/bio_pro_gallery.py"
+      - "vectorstudio/bio_palette.py"
+      - "tests/test_bio_components.py"
 permissions:
   contents: read
 jobs:
@@ -21,9 +24,12 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y inkscape
       - run: python -m unittest discover -s tests -p test_bio_components.py -v
       - run: python -m vectorstudio.bio_export_acceptance --output mechanism --inkscape /usr/bin/inkscape
+      - run: python -m vectorstudio.bio_pro_gallery --output professional --inkscape /usr/bin/inkscape
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: editable-mechanism-export
-          path: mechanism/
+          path: |
+            mechanism/
+            professional/
           if-no-files-found: warn
