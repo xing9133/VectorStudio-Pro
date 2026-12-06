@@ -27,6 +27,7 @@ class Desktop:
         self.ocr_dialog = None
         self.pptx_dialog = None
         self.editor_dialog = None
+        self.ai_draw_dialog = None
         self.quality_dialog = None
         self.timer = None
         self.images = [None, None]
@@ -69,6 +70,8 @@ class Desktop:
         self.project_button.pack(side="left",padx=2)
         self.new_button=ttk.Button(toolbar,text="新建绘图…",command=self.new_drawing)
         self.new_button.pack(side="left",padx=2)
+        self.ai_button=ttk.Button(toolbar,text="AI 绘图…",command=self.open_ai_drawing)
+        self.ai_button.pack(side="left",padx=2)
         self.quality_button=ttk.Button(toolbar,text="质量分析…",command=self.open_quality,state="disabled")
         self.quality_button.pack(side="left",padx=2)
         self.confirm = ttk.Checkbutton(root, text="我确认这是示意图或流程图，不是原始实验或临床影像",
@@ -343,6 +346,20 @@ class Desktop:
             else:self.quality_dialog.window.lift()
         except Exception as exc:messagebox.showerror("质量分析失败",str(exc),parent=self.root)
 
+    def open_ai_drawing(self):
+        if self.timer is not None:return
+        if self.ai_draw_dialog is not None and self.ai_draw_dialog.window.winfo_exists():
+            self.ai_draw_dialog.window.lift();return
+        if self.editor_dialog is not None and self.editor_dialog.window.winfo_exists():
+            self.editor_dialog.window.lift();return
+        from .ai_draw_dialog import AIDrawDialog
+        def open_result(doc):
+            if self.editor_dialog is not None and self.editor_dialog.window.winfo_exists():
+                raise ValueError("请先关闭已有编辑器，保留其手工修改")
+            from .editor_dialog import EditorDialog
+            self.editor_dialog=EditorDialog(self.root,Image.new("RGBA",doc.preview().size,"white"),None,"AI-Scene",document=doc,blank=True)
+        self.ai_draw_dialog=AIDrawDialog(self.root,open_result)
+
     def new_drawing(self):
         if self.timer is not None:return
         if self.editor_dialog is not None and self.editor_dialog.window.winfo_exists():
@@ -410,6 +427,7 @@ class Desktop:
             self.status.set(f"已保存：{destination.name}")
 
     def close(self):
+        if self.ai_draw_dialog is not None and self.ai_draw_dialog.window.winfo_exists() and not self.ai_draw_dialog.close():return
         if self.editor_dialog is not None and self.editor_dialog.window.winfo_exists() and not self.editor_dialog.close():return
         if self.region_ocr_dialog is not None and self.region_ocr_dialog.window.winfo_exists():
             self.region_ocr_dialog.close()
