@@ -228,7 +228,7 @@ class EditorDialog:
             self.text_restore_dialog.window.lift();return
         if self.blank:
             messagebox.showinfo("需要参考图","请通过“打开已有 SVG”同时加载对齐的原始图。路径化旧字不能直接作为文字编辑。",parent=self.window);return
-        if not messagebox.askyesno("恢复原生文字","从参考图进行 OCR 识别、人工校对和去字后重新矢量化，生成新的 SVG。不会覆盖当前编辑；已做的图形修改不会自动转移。仅处理科研示意图。继续？",parent=self.window):return
+        if not messagebox.askyesno("恢复原生文字","从参考图 OCR 识别后校对文字；可尝试保留现有平坦 SVG 底稿的局部回填，也可重新矢量化生成新图。不会覆盖当前编辑，需核对两张图。仅处理科研示意图。继续？",parent=self.window):return
         try:
             from .ocr_dialog import OCRDialog
             from .runtime_settings import load,status
@@ -238,7 +238,7 @@ class EditorDialog:
                 engine="cell-precision-64" if ready["cell"] and any(n.get("data-structure-kind")=="color_cluster" for n in self.doc.nodes.values()) else "free-svg"
                 self.text_restore_dialog=OCRDialog(self.window,p,self.original,"fidelity",engine=engine,
                     cell_checkout=values.get("cell_checkout"),cell_python=values.get("cell_python"),
-                    free_checkout=values.get("free_checkout"),free_home=values.get("free_home"),copy_source=True)
+                    free_checkout=values.get("free_checkout"),free_home=values.get("free_home"),copy_source=True,base_svg=xml(self.doc.root))
             self.text_restore_dialog.window.grab_set()
         except Exception as exc:messagebox.showerror("无法启动 OCR",str(exc)[:400],parent=self.window)
 
