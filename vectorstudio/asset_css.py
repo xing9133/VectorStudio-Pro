@@ -13,7 +13,7 @@ NAME=r"[A-Za-z_][A-Za-z0-9_-]{0,127}"
 SELECTOR=re.compile(r"(?P<tag>[A-Za-z][A-Za-z0-9]*|\*)?(?P<qual>(?:[.#]"+NAME+r")*)\Z")
 QUAL=re.compile(r"([.#])("+NAME+r")")
 LOCAL=re.compile(r"url\(\s*#[A-Za-z_][A-Za-z0-9_.:-]{0,127}\s*\)\Z")
-IGNORABLE={"enable-background","vector-effect"}
+
 
 def declarations(raw,paint):
     if len(raw)>100_000 or any(c in raw for c in ("\\","@","{","}","/*","!")):
@@ -26,6 +26,7 @@ def declarations(raw,paint):
         if k=="enable-background" and re.fullmatch(r"(?:new|accumulate)(?:\s+[-+0-9.eE]+\s+[-+0-9.eE]+\s+[-+0-9.eE]+\s+[-+0-9.eE]+)?",v):
             continue # no filter/effect permitted; render gate checks
         if k=="vector-effect" and v=="none":continue
+        if k=="isolation" and v in {"auto","isolate"}:continue # no blend modes or filters permitted
         if k not in paint:raise ValueError("Unsupported inline CSS property: "+k[:60])
         if re.search(r"(?i)(?:url\s*\(|https?:|data:|javascript:)",v):
             if k not in {"fill","stroke","clip-path"} or not LOCAL.fullmatch(v):

@@ -31,3 +31,14 @@ class CssImportTests(unittest.TestCase):
     def test_inert_metadata_only(self):
         raw=b'<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" viewBox="0 0 10 10"><defs><inkscape:path-effect id="e"/></defs><path d="M1 1 L9 1 L9 9 Z" inkscape:path-effect="#e"/></svg>'
         data,_=normalize(raw);self.assertNotIn(b"path-effect",data)
+
+
+class LegacySvgCompatibilityTests(unittest.TestCase):
+    def test_standard_dtd_not_resolved_and_metadata(self):
+        raw=b"""<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 80" data-name="Illustrator label"><path data-name="Shape" d="M10 10 L90 10 L90 70 Z" style="fill:#445566;stroke:#111;stroke-width:4;paint-order:stroke fill;isolation:isolate"/></svg>"""
+        data,im=normalize(raw)
+        self.assertNotIn(b"DOCTYPE",data);self.assertNotIn(b"data-name",data)
+        self.assertEqual(ET.fromstring(data).find(T("path")).get("paint-order"),"stroke fill")
+        self.assertEqual(normalize(data)[1].tobytes(),im.tobytes())
+        for unsafe in (raw.replace(b"www.w3.org",b"invalid.example"),raw.replace(b'svg11.dtd">',b'svg11.dtd" [<!ENTITY x SYSTEM "file:///secret">]>'),raw.replace(b"paint-order:stroke fill",b"mix-blend-mode:multiply")):
+            with self.assertRaises(ValueError):normalize(unsafe)

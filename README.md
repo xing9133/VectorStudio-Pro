@@ -361,3 +361,7 @@ Static local simple CSS selectors (tag/class/id, combined/comma selectors), inli
 ## V3.2a independent native object alignment
 
 Align selected root-level objects/groups by isolated actual rendered alpha bounds: left/center/right, top/center/bottom, equal horizontal/vertical gaps. Atomic undo, original object size, z-order and editable vector retained. Refuses locked/hidden/referenced/named-set and edge-clipped selections; max 24 and 96MP aggregate render budget. Not a semantic layout or automatic overlap resolver. Added regression tests; updated old CSS rejection fixture to reject unsupported descendant selectors and guard masked unsafe original references.
+
+### V3.1 compatibility pass 2
+
+Verified first CSS pass on same Bioicons archive SHA256: 555 new + 2 duplicates / 940, 383 rejected (47593349898). Add bounded presentation properties, drop known nonvisual Illustrator `data-name`, strip only exact W3C SVG 1.1 legacy public DTD without resolution, retain strict rejection of all entity declarations/other DTDs, and allow inert isolation only when blend/effect features are absent. Actual render gate still required for CSS. Next pinned corpus acceptance pending.

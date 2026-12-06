@@ -296,3 +296,7 @@ Previous Bioicons actual import passed 521 new, 1 duplicate, 418 rejected / 940 
 ## V3.2a native alignment and CSS guard follow-up
 
 Added root-level isolated render-based alignment/equal-gap distribution with atomic transform and undo, bounded render budget and lock/reference guards. Old blanket stylesheet rejection regression changed to unsupported descendant selector; new unsafe-original-attribute test. Latest CI pending; no new third-party source reuse.
+
+## V3.1 compatibility pass 2
+
+Actual first CSS pass 557/940 compatible, 555 unique (+34 vs baseline), 383 rejected; same archive SHA256 ebee303b160c900ab713acf884a98bb8613771fb36857df8e27f5928303857c0. Full rejection histogram informed this targeted pass: Illustrator metadata, strict known standard DTD removal, preserved paint/text properties. No entity expansion, external DTD resolution, arbitrary CSS, image support or relaxed reference gates. New CI pending. Alignment exact head ebc4d13 CI pending.

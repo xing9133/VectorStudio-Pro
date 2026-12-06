@@ -10,13 +10,16 @@ T=lambda s:"{"+NS+"}"+s
 ID=re.compile(r"[A-Za-z_][A-Za-z0-9_.:-]{0,127}\Z")
 NUM=r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
 REF=re.compile(r"url\(\s*#([A-Za-z_][A-Za-z0-9_.:-]{0,127})\s*\)\Z")
-PAINT={"fill","stroke","fill-opacity","stroke-opacity","stroke-width","stroke-linecap","stroke-linejoin","stroke-miterlimit","stroke-dasharray","stroke-dashoffset","fill-rule","clip-rule","opacity","display","visibility","color","font-family","font-size","font-weight","font-style","text-anchor","dominant-baseline","letter-spacing","word-spacing","stop-color","stop-opacity","clip-path"}
+PAINT={"fill","stroke","fill-opacity","stroke-opacity","stroke-width","stroke-linecap","stroke-linejoin","stroke-miterlimit","stroke-dasharray","stroke-dashoffset","fill-rule","clip-rule","opacity","display","visibility","color","font-family","font-size","font-weight","font-style","text-anchor","dominant-baseline","letter-spacing","word-spacing","stop-color","stop-opacity","clip-path","paint-order","line-height","font-variant","font-stretch","text-decoration"}
 GEOM={"d","x","y","x1","y1","x2","y2","width","height","rx","ry","cx","cy","r","fx","fy","fr","points","dx","dy","rotate","textLength","lengthAdjust","gradientUnits","gradientTransform","spreadMethod","offset","clipPathUnits","transform"}
 SHAPES=OBJECTS-{"use"}
 DEFS={"defs","linearGradient","radialGradient","clipPath","stop"}
 ALLOWED=SHAPES|DEFS|{"svg","tspan"}
 SPACE="{http://www.w3.org/XML/1998/namespace}space"
 ROOT_ATTR=PAINT|{"viewBox","width","height","version","preserveAspectRatio","id",SPACE,"x","y"}
+# Only these exact legacy SVG DTD names/locations may be removed. Never
+# resolve an external DTD, allow internal subsets, or expand entities.
+STANDARD_DTD=re.compile(r"""<!DOCTYPE\s+svg\s+PUBLIC\s+(?:"-//W3C//DTD SVG 1\.1//EN"|'-//W3C//DTD SVG 1\.1//EN')\s+(?:"https?://www\.w3\.org/Graphics/SVG/1\.1/DTD/svg11\.dtd"|'https?://www\.w3\.org/Graphics/SVG/1\.1/DTD/svg11\.dtd')\s*>""")
 def digest(data):return hashlib.sha256(data).hexdigest()
 def scalar(raw):
     if raw is None:return None
@@ -30,6 +33,7 @@ def normalize(data):
     if not isinstance(data,bytes) or not 0<len(data)<=MAX_ASSET:raise ValueError("SVG asset exceeds 2 MiB")
     try:raw=data.decode("utf-8-sig")
     except UnicodeError as exc:raise ValueError("SVG must be UTF-8") from exc
+    raw=STANDARD_DTD.sub("",raw,count=1)
     if re.search(r"<!DOCTYPE|<!ENTITY|<\?xml-stylesheet",raw,re.I):raise ValueError("Unsupported XML declarations")
     root=ET.fromstring(raw)
     if root.tag!=T("svg"):raise ValueError("Expected an SVG root")
@@ -41,6 +45,10 @@ def normalize(data):
             elif node.tag==T("defs") and child.tag=="{http://www.inkscape.org/namespaces/inkscape}path-effect":node.remove(child)
             else:clean(child,depth+1)
     clean(root)
+    # Remove only known nonvisual labels, not arbitrary data-* attributes.
+    for n in root.iter():
+        n.attrib.pop("data-name",None)
+        if n.get("enable-background") in {"new","accumulate"}:n.attrib.pop("enable-background")
     # Only inert, already materialized Inkscape path-effect metadata is removed.
     # Do not allow a stylesheet to mask an unsafe original presentation value.
     for original in root.iter():
