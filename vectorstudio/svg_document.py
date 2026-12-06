@@ -530,6 +530,58 @@ class SVGDocument:
         from .object_layout import apply
         return apply(self,keys,mode)
 
+    def duplicate_objects(self,keys,dx=12.,dy=12.):
+        """Duplicate root objects in painter order, retaining native geometry and source records."""
+        keys=list(dict.fromkeys(keys))
+        if not keys or len(keys)>500:raise ValueError("Select 1–500 root objects")
+        if not all(math.isfinite(v) for v in (dx,dy)) or max(abs(dx),abs(dy))>max(self.viewbox[2:])*4:
+            raise ValueError("Invalid duplicate offset")
+        for key in keys:self.require_editable(key)
+        selected={self.nodes[key] for key in keys}
+        if any(self.parents[n] is not self.root for n in selected):
+            raise ValueError("Select complete root-level objects or groups")
+        originals=[n for n in self.root if n in selected]
+        clones=[deepcopy(n) for n in originals]
+        nodes=[n for clone in clones for n in clone.iter()]
+        if len(nodes)>20000:raise ValueError("Duplicate exceeds element limit")
+        occupied={n.get("id") for n in self.root.iter() if n.get("id")}
+        global_defs={n.get("id") for d in self.root if tag(d)=="defs" for n in d.iter() if n.get("id")}
+        ids={};serial=0
+        for n in nodes:
+            old=n.get("id")
+            if old:
+                while True:
+                    serial+=1;new=f"vs-copy-{serial}"
+                    if new not in occupied:break
+                ids[old]=new;occupied.add(new);n.set("id",new)
+            # A duplicate must not silently join an existing logical selection.
+            n.attrib.pop("data-vs-object-set",None)
+        url=re.compile(r"url\(\s*(['\"]?)#([^\s'\"()]+)\1\s*\)",re.I)
+        def target(old):
+            if old in ids:return ids[old]
+            if old in global_defs:return old
+            raise ValueError("Duplicate contains an unsupported external object reference: "+old)
+        for n in nodes:
+            for k,v in list(n.attrib.items()):
+                name=k.rsplit("}",1)[-1]
+                if name in {"href","src"}:
+                    if not v.startswith("#"):raise ValueError("External reference")
+                    n.set(k,"#"+target(v[1:]))
+                elif name in {"style","fill","stroke","clip-path","mask","filter","marker","marker-start","marker-mid","marker-end"}:
+                    if re.search(r"(?i)url\s*\(",url.sub("",v)):
+                        raise ValueError("Unsupported reference syntax")
+                    n.set(k,url.sub(lambda m:"url(#"+target(m[2])+")",v))
+        for original,clone in zip(originals,clones):
+            p=self.parent_matrix(original.get("id"))
+            moved=multiply(multiply(inverse(p),(1,0,0,1,dx,dy)),p)
+            merged=multiply(moved,matrix(clone.get("transform")))
+            if not all(math.isfinite(v) and abs(v)<1e9 for v in merged):raise ValueError("Invalid duplicate transform")
+            clone.set("transform","matrix("+" ".join(f"{v:.10g}" for v in merged)+")")
+        def action():
+            for clone in clones:self.root.append(clone)
+        self.change(action)
+        return [n.get("id") for n in clones]
+
     def move_many(self,keys,dx,dy):
         self.transform_many(keys,dx=dx,dy=dy)
 
