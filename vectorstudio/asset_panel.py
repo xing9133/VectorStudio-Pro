@@ -23,6 +23,7 @@ class AssetPanel:
         self.manifest_button=ttk.Button(self.frame,text="导入任意科研 SVG ZIP…",command=self.import_manifest);self.manifest_button.pack(fill="x",pady=2)
         self.servier_button=ttk.Button(self.frame,text="下载 Servier 官方素材…",command=self.download_servier);self.servier_button.pack(fill="x",pady=2)
         ttk.Button(bar,text="搜索",command=lambda:self.refresh(reset=True)).pack(side="left")
+        self.catalog_button=ttk.Button(self.frame,text="BioCartoon 全来源素材目录…",command=self.open_catalog);self.catalog_button.pack(fill="x",pady=2)
         self.tree=ttk.Treeview(self.frame,show="tree",selectmode="browse",height=9)
         style=ttk.Style(self.frame);style.configure("AssetHub.Treeview",rowheight=64)
         self.tree.configure(style="AssetHub.Treeview")
@@ -143,6 +144,11 @@ class AssetPanel:
         from .asset_store import import_archive
         self.start(lambda:import_archive(path,self.library,core=False,include_unreviewed=True))
 
+    def open_catalog(self):
+        if self.future is not None:return
+        from .asset_catalog_browser import CatalogBrowser
+        CatalogBrowser(self)
+
     def download_servier(self):
         if self.future is not None:return
         if not messagebox.askyesno("Servier 官方素材","从 Servier Medical Art 官方网站下载整套 PPTX 素材（约170 MB），在本机提取可编辑矢量并保存 CC BY 4.0 署名；不上传个人素材。继续？",parent=self.editor.window):return
@@ -158,7 +164,7 @@ class AssetPanel:
 
     def start(self,fn):
         if self.future is not None:return
-        self.import_button.configure(state="disabled");self.ppt_button.configure(state="disabled");self.pack_button.configure(state="disabled");self.zip_button.configure(state="disabled");self.manifest_button.configure(state="disabled");self.servier_button.configure(state="disabled");self.notice.set("正在本地索引素材…")
+        self.import_button.configure(state="disabled");self.ppt_button.configure(state="disabled");self.pack_button.configure(state="disabled");self.zip_button.configure(state="disabled");self.manifest_button.configure(state="disabled");self.servier_button.configure(state="disabled");self.catalog_button.configure(state="disabled");self.notice.set("正在本地索引素材…")
         self.future=self.pool.submit(fn);self.timer=self.frame.after(80,self.poll)
     def poll(self):
         self.timer=None
@@ -167,12 +173,13 @@ class AssetPanel:
         future,self.future=self.future,None
         try:
             r=future.result();self.refresh(reset=True)
+            if "records" in r:self.notice.set(f"目录同步：{r['records']} 条记录，{r['svg_candidates']} 条 SVG 候选；重新打开 BioCartoon 目录浏览。")
             if "scanned" in r:
                 self.notice.set(f"扫描 {r['scanned']}，新增 {r['added']}，重复 {r['duplicates']}，拒绝 {r['rejected']}"+("（达到上限）" if r["truncated"] else ""))
                 if r.get("review_required_accepted"):self.notice.set(self.notice.get()+f"；待核实来源记录 {r['review_required_accepted']}")
                 if r["errors"]:messagebox.showinfo("导入报告",self.notice.get()+"\n"+"\n".join(f"{a['name']}: {a['reason']}" for a in r["errors"][:8]),parent=self.editor.window)
         except Exception as exc:self.notice.set("索引未完成："+str(exc))
-        finally:self.import_button.configure(state="normal");self.ppt_button.configure(state="normal");self.pack_button.configure(state="normal");self.zip_button.configure(state="normal");self.manifest_button.configure(state="normal");self.servier_button.configure(state="normal")
+        finally:self.import_button.configure(state="normal");self.ppt_button.configure(state="normal");self.pack_button.configure(state="normal");self.zip_button.configure(state="normal");self.manifest_button.configure(state="normal");self.servier_button.configure(state="normal");self.catalog_button.configure(state="normal")
     def close(self):
         if self.future is not None and not self.future.done():
             self.notice.set("本地导入尚未结束。");return False
