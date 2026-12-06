@@ -47,6 +47,9 @@ class AIDrawDialog:
         self.subscription_picker=ttk.Combobox(subscription_bar,textvariable=self.subscription_model,values=[],state="readonly",width=20)
         self.subscription_picker.pack(side="left");self.controls.append(self.subscription_picker)
         button=ttk.Button(subscription_bar,text="生成素材仓库",command=self.open_vault);button.pack(side="left",padx=3);self.controls.append(button)
+        review_bar=ttk.Frame(p);review_bar.pack(fill="x",pady=3)
+        for label,fn in (("ChatGPT 素材视觉筛选",self.visual_asset_review),("恢复待生成批次",self.resume_manual_batch)):
+            button=ttk.Button(review_bar,text=label,command=fn);button.pack(side="left",padx=3);self.controls.append(button)
         image_bar=ttk.Frame(p);image_bar.pack(fill="x",pady=3)
         from .image_svg import MODELS
         self.image_model=tk.StringVar(w,MODELS[0])
@@ -164,6 +167,61 @@ class AIDrawDialog:
         revised,report=result
         self.display(revised)
         self.status.set("已生成待审阅构图；布局提示 "+str(len(report["warnings"]))+" 项。科学关系未修改。")
+    def visual_asset_review(self):
+        from tkinter import simpledialog
+        from .ai_asset_first import QUERIES
+        from .siwc_asset_review import shortlist,recommend,contact_sheet,apply_choice
+        from .ai_patch import revision
+        from PIL import ImageTk
+        try:
+            scene=self.current()
+            options=[n for n in scene["nodes"] if n["kind"]=="asset" or (n["kind"] in QUERIES and not n.get("params"))]
+            if not options:raise ValueError("当前场景没有可替换的插图节点")
+            node_id=simpledialog.askstring("视觉筛选","请选择节点 ID：\n"+"\n".join(n["id"]+" · "+n["label"] for n in options),parent=self.window)
+            if node_id is None:return
+            node=next((n for n in options if n["id"]==node_id),None)
+            if node is None:raise ValueError("节点不存在")
+            query=simpledialog.askstring("素材检索","输入精确生物学对象及所需形态、视角",initialvalue=node.get("asset_query") or QUERIES.get(node["kind"],node["label"]),parent=self.window)
+            if not query:return
+            session=self.chatgpt_session;model=self.subscription_model.get()
+            use_ai=session is not None and messagebox.askyesno("ChatGPT 视觉筛选","是否发送候选缩略图和检索词到官方推理接口？选择否仅在本地手工选择。",parent=self.window)
+            def job():
+                lib=Library();rows=shortlist(lib,query)
+                if not rows:raise ValueError("未找到可验证本地 SVG；先从目录导入候选，不自动生图")
+                choice=recommend(query,rows,session,model,consent=True) if use_ai else {"choice":0,"reason":"本地手工选择","asset_id":None}
+                return rows,choice,contact_sheet(rows)
+            def done(result):
+                rows,choice,sheet=result
+                w=tk.Toplevel(self.window);w.title("候选素材审阅");w.transient(self.window);w.geometry("980x790")
+                sheet.thumbnail((940,610));photo=ImageTk.PhotoImage(sheet,master=w)
+                image_label=ttk.Label(w,image=photo);image_label.image=photo;image_label.pack()
+                ttk.Label(w,text="AI 推荐编号："+str(choice["choice"])+"；"+choice["reason"],wraplength=900).pack(pady=4)
+                ttk.Label(w,text="\n".join(str(r["slot"])+" · "+r["name"] for r in rows),wraplength=900).pack()
+                var=tk.StringVar(w,str(choice["choice"]) if choice["choice"] else "")
+                ttk.Combobox(w,textvariable=var,values=[str(r["slot"]) for r in rows],state="readonly").pack(pady=4)
+                def select():
+                    try:
+                        if revision(self.current())!=revision(scene):raise ValueError("场景已修改，请重新筛选")
+                        row=next(r for r in rows if str(r["slot"])==var.get())
+                        if not messagebox.askyesno("确认素材","已核对所选素材的生物学身份和使用权利？",parent=w):return
+                        revised=apply_choice(scene,node_id,Library(),rows,{"asset_id":row["asset_id"]},base_revision=revision(scene),confirmed=True)
+                        self.display(revised);w.destroy()
+                    except Exception as exc:messagebox.showerror("未替换",str(exc),parent=w)
+                ttk.Button(w,text="确认并替换节点",command=select).pack(pady=4)
+            self.start(job,done)
+        except Exception as exc:messagebox.showerror("未筛选",str(exc),parent=self.window)
+    def resume_manual_batch(self):
+        from .chatgpt_artwork_batch import resume_pending,instructions
+        try:
+            manifest=resume_pending(Library())
+            self.show_batch_prompt(instructions(manifest))
+        except Exception as exc:messagebox.showerror("未恢复",str(exc),parent=self.window)
+    def show_batch_prompt(self,prompt):
+        w=tk.Toplevel(self.window);w.title("ChatGPT 网页手动素材批次");w.geometry("800x550")
+        t=tk.Text(w,wrap="word");t.pack(fill="both",expand=True);t.insert("1.0",prompt)
+        def copy():
+            w.clipboard_clear();w.clipboard_append(prompt)
+        ttk.Button(w,text="复制提示词",command=copy).pack(pady=4)
     def open_vault(self):
         from .generated_ui import VaultDialog
         VaultDialog(self.window)
@@ -174,13 +232,7 @@ class AIDrawDialog:
             def job():
                 _,manifest=batch(scene,Library())
                 return instructions(manifest)
-            def done(prompt):
-                w=tk.Toplevel(self.window);w.title("ChatGPT 网页手动素材批次");w.geometry("800x550")
-                t=tk.Text(w,wrap="word");t.pack(fill="both",expand=True);t.insert("1.0",prompt)
-                def copy():
-                    w.clipboard_clear();w.clipboard_append(prompt)
-                ttk.Button(w,text="复制提示词",command=copy).pack(pady=4)
-            self.start(job,done)
+            self.start(job,self.show_batch_prompt)
         except Exception as exc:messagebox.showerror("未生成批次",str(exc),parent=self.window)
     def preview_assets(self):
         try:
