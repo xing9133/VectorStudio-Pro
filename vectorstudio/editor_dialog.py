@@ -110,6 +110,7 @@ class EditorDialog:
         ttk.Button(sets,text="素材库…",command=self.toggle_assets).pack(side="left",padx=3)
         ttk.Button(sets,text="生物组件…",command=self.bio_component_dialog).pack(side="left",padx=3)
         ttk.Button(sets,text="动态连接…",command=self.bio_link_dialog).pack(side="left",padx=3)
+        ttk.Button(sets,text="SMILES…",command=self.chemical_dialog).pack(side="left",padx=3)
         ttk.Button(sets,text="对齐/等距…",command=self.layout_dialog).pack(side="left",padx=3)
         ttk.Button(sets,text="复制对象",command=self.duplicate_selected).pack(side="left",padx=3)
         editmenu=tk.Menu(w,tearoff=False)
@@ -716,7 +717,7 @@ class EditorDialog:
         selected=tk.StringVar(dlg,kind)
         combo=ttk.Combobox(pane,textvariable=selected,values=list(DEFAULTS),state="disabled" if key else "readonly");combo.pack(fill="x",pady=5)
         body=ttk.Frame(pane);body.pack(fill="both",expand=True);fields={}
-        labels={"length":"膜长度","spacing":"磷脂间距","head_radius":"头部半径","tail_length":"脂肪酸尾长度","curvature":"弯曲程度（可负值）","head_color":"头部颜色","tail_color":"尾部颜色","width":"宽度","height":"高度","pore":"通道孔径","color":"填充颜色","outline":"轮廓颜色","cristae":"线粒体嵴数量","membrane":"膜颜色","matrix_color":"基质颜色","diameter":"直径","cargo_count":"腔内颗粒数量","cargo_color":"颗粒颜色","pore_count":"核孔数量","nucleolus_ratio":"核仁相对大小","nucleolus_color":"核仁颜色","layers":"内质网层数","ribosomes":"核糖体数量（0为光面示意）","ribosome_color":"核糖体颜色","heavy_color":"重链颜色","light_color":"轻链颜色","secondary_color":"第二结构颜色","detail":"细节级别（0简洁，1层次化）","subunits":"亚基数","turns":"螺旋圈数","base_pairs":"碱基对示意数","bases":"碱基示意数","branches":"主突起数量","branch_length":"相对突起长度","soma_ratio":"胞体/核大小比例","ruffles":"膜褶皱数量","organelles":"细胞器数量","nucleus_color":"细胞核颜色"}
+        labels={"length":"膜长度","spacing":"磷脂间距","head_radius":"头部半径","tail_length":"脂肪酸尾长度","curvature":"弯曲程度（可负值）","head_color":"头部颜色","tail_color":"尾部颜色","width":"宽度","height":"高度","pore":"通道孔径","color":"填充颜色","outline":"轮廓颜色","cristae":"线粒体嵴数量","membrane":"膜颜色","matrix_color":"基质颜色","diameter":"直径","cargo_count":"腔内颗粒数量","cargo_color":"颗粒颜色","pore_count":"核孔数量","nucleolus_ratio":"核仁相对大小","nucleolus_color":"核仁颜色","layers":"内质网层数","ribosomes":"核糖体数量（0为光面示意）","ribosome_color":"核糖体颜色","heavy_color":"重链颜色","light_color":"轻链颜色","secondary_color":"第二结构颜色","detail":"细节级别（0简洁，1层次化）","subunits":"亚基数","turns":"螺旋圈数","base_pairs":"碱基对示意数","bases":"碱基示意数","branches":"主突起数量","branch_length":"相对突起长度","soma_ratio":"胞体/核大小比例","ruffles":"膜褶皱数量","organelles":"细胞器数量","nucleus_color":"细胞核颜色","label":"节点名称","text_color":"文字颜色","mod_count":"修饰数量（示意）","mod_color":"修饰颜色"}
         def rebuild(values=None):
             for child in body.winfo_children():child.destroy()
             fields.clear();k=selected.get()
@@ -742,6 +743,18 @@ class EditorDialog:
             self.status.set("已保存原生生物组件；可移动、缩放、改色和撤销。手工编辑子对象后不会自动覆盖。")
         ttk.Button(pane,text="应用",command=apply).pack(pady=8)
         dlg.protocol("WM_DELETE_WINDOW",close);dlg.grab_set()
+
+    def chemical_dialog(self):
+        from tkinter import simpledialog
+        from .chem_depict import insert
+        smiles=simpledialog.askstring("SMILES 分子结构","输入明确的 SMILES 字符串（本地 RDKit 解析，不按名称猜测结构）。",parent=self.window)
+        if not smiles:return
+        try:
+            vx,vy,w,h=self.doc.viewbox
+            key,info=insert(self.doc,smiles.strip(),(vx+w*.32,vy+h*.32,vx+w*.68,vy+h*.68))
+            self.preview=self.doc.preview();self.refresh_tree();self.tree.selection_set(key);self.tree.see(key);self.select();self.selection_box()
+            self.status.set("已插入原生二维分子结构："+info["canonical_smiles"]+"；请核对分子身份与立体化学。")
+        except Exception as exc:messagebox.showerror("分子结构未插入",str(exc),parent=self.window)
 
     def bio_link_dialog(self):
         from .bio_components import KEY
