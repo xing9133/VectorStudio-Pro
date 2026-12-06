@@ -12,14 +12,25 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
       - name: Export exact tracked source for offline local evaluation
         run: |
           git rev-parse HEAD > source-commit.txt
           git archive --format=zip --output=vectorstudio-source.zip HEAD
+      - name: Bundle Linux offline native dependencies and pinned Cell source
+        run: |
+          python -m pip download --only-binary=:all: --no-deps -d wheels resvg-py==0.5.0 skia-pathops==0.9.2
+          git clone --quiet https://github.com/aka-num/cell-su7free.git "$RUNNER_TEMP/cell-su7free"
+          git -C "$RUNNER_TEMP/cell-su7free" checkout --quiet 79244920f94b127e87fb958ab1b7418b25e70500
+          git -C "$RUNNER_TEMP/cell-su7free" archive --format=zip --output="$GITHUB_WORKSPACE/cell-source.zip" HEAD
       - uses: actions/upload-artifact@v4
         with:
           name: vectorstudio-source-local
           path: |
             vectorstudio-source.zip
             source-commit.txt
+            cell-source.zip
+            wheels/
           retention-days: 1
