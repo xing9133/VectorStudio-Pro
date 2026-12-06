@@ -3,7 +3,7 @@
 Protect untouched XML, shared definitions and pixels outside an approved box.
 Operations reuse native editor validation and undo history.
 """
-import hashlib,json,math,tempfile
+import hashlib,json,math,re,tempfile
 from pathlib import Path
 from copy import deepcopy
 from PIL import ImageChops
@@ -35,6 +35,16 @@ def scope(doc,keys,*,padding=12,labels=None):
         while parent is not None:
             if parent in selected:raise ValueError("Select parent or child, not both")
             parent=doc.parents.get(parent)
+    # Editing a referenced object can change other instances even if their
+    # XML stays identical. Refuse cross-scope dependencies before proposing.
+    subtree={n for root in selected for n in root.iter()}
+    ids={n.get("id") for n in subtree if n.get("id")}
+    for n in doc.root.iter():
+        if n in subtree:continue
+        for k,v in n.attrib.items():
+            refs=re.findall(r"url\(\s*['\"]?#([^)'\"\s]+)",v)
+            if k.rsplit("}",1)[-1]=="href" and v.startswith("#"):refs.append(v[1:])
+            if ids.intersection(refs):raise ValueError("Unselected object references selected geometry")
     bounds=[doc.visible_box(k,base) for k in keys]
     if any(b is None for b in bounds):raise ValueError("Selection has no visible contribution")
     x,y,w,h=doc.viewbox
