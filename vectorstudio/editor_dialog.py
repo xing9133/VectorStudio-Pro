@@ -33,6 +33,8 @@ class EditorDialog:
         self.box=None
         self.drag=None
         self.point_drag=None
+        self.handle_drag=None
+        self.handle_points={}
         self.points=[]
         self.photos=[None,None]
         self.mapping=None
@@ -117,9 +119,11 @@ class EditorDialog:
         self.views[0].bind("<B1-Motion>",self.region_motion)
         self.views[0].bind("<ButtonRelease-1>",self.region_release)
         self.views[1].bind("<ButtonPress-1>",self.press)
+        self.views[1].bind("<B1-Motion>",self.transform_motion)
         self.views[1].bind("<ButtonRelease-1>",self.release)
         ttk.Label(w,textvariable=self.status,wraplength=1000,padding=6).pack(fill="x")
         w.bind("<Control-z>",lambda _:self.undo());w.bind("<Control-y>",lambda _:self.redo())
+        w.bind("<Escape>",self.cancel_transform,add="+")
         self.refresh_tree();w.grab_set()
         if blank:self.toggle_assets()
 
@@ -257,10 +261,67 @@ class EditorDialog:
                     c.create_rectangle(x+(a-vx)*size[0]/vw,y+(b-vy)*size[1]/vh,
                                        x+(d-vx)*size[0]/vw,y+(e-vy)*size[1]/vh,
                                        outline="#2563eb",width=2,dash=(4,3))
+                self.draw_handles(c)
                 for _,_,px,py,kind in self.points:
                     xx=x+(px-vx)*size[0]/vw;yy=y+(py-vy)*size[1]/vh
                     if kind=="handle":c.create_oval(xx-3,yy-3,xx+3,yy+3,fill="#fbbf24",outline="#92400e")
                     else:c.create_rectangle(xx-3,yy-3,xx+3,yy+3,fill="white",outline="#2563eb")
+
+    def screen_point(self,point):
+        x,y,sx,sy=self.mapping;vx,vy,_,_=self.doc.viewbox
+        return x+(point[0]-vx)*sx,y+(point[1]-vy)*sy
+
+    def world_point(self,x,y,mapping=None):
+        a,b,sx,sy=mapping or self.mapping;vx,vy,_,_=self.doc.viewbox
+        return vx+(x-a)/sx,vy+(y-b)/sy
+
+    def draw_handles(self,canvas):
+        self.handle_points={}
+        if not self.box or self.anchor_mode.get() or not self.mapping:return
+        keys=self.tree.selection()
+        if not keys:return
+        try:
+            for key in keys:self.doc.require_editable(key)
+        except (ValueError,KeyError):return
+        from .transform_handles import positions
+        points={k:self.screen_point(p) for k,p in positions(self.box).items()}
+        # Avoid overlapping handles on very small objects; zoom first.
+        a,b=points["nw"];A,B=points["se"]
+        if min(A-a,B-b)<20:return
+        cx,cy=points["n"];points["rotate"]=(cx,cy-24)
+        canvas.create_line(cx,cy,cx,cy-24,fill="#2563eb",tags="transform-handles")
+        for key,(x,y) in points.items():
+            if key=="rotate":canvas.create_oval(x-5,y-5,x+5,y+5,fill="white",outline="#2563eb",width=2,tags="transform-handles")
+            else:canvas.create_rectangle(x-3,y-3,x+3,y+3,fill="white",outline="#2563eb",tags="transform-handles")
+        self.handle_points=points
+
+    def handle_params(self,event):
+        from .transform_handles import resize,rotate
+        mode,box,start,mapping,keys,state=self.handle_drag
+        end=self.world_point(event.x,event.y,mapping)
+        if mode=="rotate":return rotate(box,start,end,bool(event.state&1))
+        return resize(box,mode,end[0]-start[0],end[1]-start[1],bool(event.state&1))
+
+    def transform_motion(self,event):
+        if not self.handle_drag:return
+        canvas=self.views[1];canvas.delete("transform-ghost")
+        try:
+            from .transform_handles import outline
+            mode,box,_,mapping,keys,state=self.handle_drag
+            if mapping!=self.mapping or keys!=tuple(self.tree.selection()):self.cancel_transform();return
+            params=self.handle_params(event)
+            pts=[coord for p in outline(box,params) for coord in self.screen_point(p)]
+            canvas.create_polygon(*pts,fill="",outline="#2563eb",width=2,dash=(5,3),tags="transform-ghost")
+            if mode=="rotate":self.status.set(f"旋转预览 {params['angle']:.1f}°；Shift 以 15° 为步长")
+            else:self.status.set(f"缩放预览 {params['sx']*100:.1f}% × {params['sy']*100:.1f}%；Shift 等比例")
+        except (ValueError,ArithmeticError) as exc:self.status.set(str(exc))
+
+    def cancel_transform(self,event=None):
+        if self.handle_drag:
+            self.handle_drag=None
+            self.views[1].delete("transform-ghost")
+            self.status.set("已取消变换，原 SVG 未修改。")
+            return "break"
 
     def execute(self,fn):
         try:
@@ -271,6 +332,7 @@ class EditorDialog:
         except Exception as exc:self.status.set(f"操作未完成：{exc}")
 
     def press(self,event):
+        self.cancel_transform()
         self.drag=None;self.point_drag=None
         if self.anchor_mode.get():
             if self.selected and self.doc.is_locked(self.selected):
@@ -282,6 +344,16 @@ class EditorDialog:
             if (x+(px-vx)*sx-event.x)**2+(y+(py-vy)*sy-event.y)**2<=64:
                 self.point_drag=(self.selected,i,j,event.x,event.y,px,py,sx,sy)
             return
+        if self.handle_points and self.box and self.mapping:
+            near=min(self.handle_points,key=lambda k:(self.handle_points[k][0]-event.x)**2+(self.handle_points[k][1]-event.y)**2)
+            hx,hy=self.handle_points[near]
+            if (hx-event.x)**2+(hy-event.y)**2<=49:
+                keys=tuple(self.tree.selection())
+                try:
+                    for key in keys:self.doc.require_editable(key)
+                except (ValueError,KeyError) as exc:self.status.set(str(exc));return
+                self.handle_drag=(near,self.box,self.world_point(event.x,event.y),self.mapping,keys,xml(self.doc.root))
+                return
         if self.direct_pick.get() and self.mapping:
             x,y,sx,sy=self.mapping;vx,vy,_,_=self.doc.viewbox
             from .canvas_pick import hits
@@ -321,6 +393,21 @@ class EditorDialog:
                 self.drag=(event.x,event.y,sx,sy,tuple(self.tree.selection()))
 
     def release(self,event):
+        if self.handle_drag:
+            try:
+                mode,box,start,mapping,keys,state=self.handle_drag
+                if mapping!=self.mapping or keys!=tuple(self.tree.selection()) or state!=xml(self.doc.root):
+                    raise ValueError("选择或画布已改变，请重新拖动")
+                end=self.world_point(event.x,event.y,mapping)
+                if abs(end[0]-start[0])*mapping[2]+abs(end[1]-start[1])*mapping[3]<=2:
+                    return
+                params=self.handle_params(event)
+                self.execute(lambda:self.doc.transform_many(keys,**params))
+            except (ValueError,ArithmeticError) as exc:self.status.set("变换未完成："+str(exc))
+            finally:
+                self.handle_drag=None
+                self.views[1].delete("transform-ghost")
+            return
         if self.point_drag:
             key,i,j,x,y,px,py,sx,sy=self.point_drag;self.point_drag=None
             if abs(event.x-x)+abs(event.y-y)>2:
