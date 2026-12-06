@@ -1,0 +1,27 @@
+name: Real SVG asset-first scientific figure benchmark
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/real-asset-benchmark.yml"
+      - "vectorstudio/real_asset_benchmark.py"
+      - "vectorstudio/complex_layout.py"
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install .
+      - run: python -m vectorstudio.real_asset_benchmark --library benchmark-library --output actual-figures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-asset-scientific-figures
+          path: actual-figures/
+          if-no-files-found: warn
