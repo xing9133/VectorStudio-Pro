@@ -14,12 +14,13 @@ def build(folder,*,inkscape=None,cell_checkout=None,cell_python=None):
     # claimed as experimental results.
     doc.add_text("Illustrative cellular signaling layout",50,45,size=27)
     doc.add_text("Extracellular space",50,100,size=19)
-    membrane=insert(doc,"bilayer",{"length":900,"spacing":18,"head_radius":5},(600,185))
+    membrane=insert(doc,"bilayer_pro",{"length":165,"spacing":14},(151,185))
+    membrane_right=insert(doc,"bilayer_pro",{"length":735,"spacing":14},(706,185))
     receptor=insert(doc,"receptor",{"height":115},(280,185))
     protein=insert(doc,"phosphoprotein",{"label":"Protein A"},(280,360))
     enzyme=insert(doc,"enzyme",{"label":"Enzyme B"},(580,360))
     product=insert(doc,"metabolite",{"label":"Metabolite C","width":165},(920,360))
-    mito=insert(doc,"mitochondrion",{},(880,595))
+    mito=insert(doc,"mitochondrion_pro",{},(880,595))
     for a,b,as_,bs_ in [(receptor,protein,"bottom","top"),(protein,enzyme,"right","left"),(enzyme,product,"right","left")]:
         connect(doc,a,b,start_side=as_,end_side=bs_)
     doc.add_text("Cytoplasm",50,280,size=19)
@@ -30,7 +31,7 @@ def build(folder,*,inkscape=None,cell_checkout=None,cell_python=None):
     editable=folder/"mechanism-illustrator.svg"
     info=illustrator_svg(src,editable)
     reopened=SVGDocument(editable)
-    keys=[membrane,receptor,protein,enzyme,product,mito]
+    keys=[membrane,membrane_right,receptor,protein,enzyme,product,mito]
     for k in keys:assert describe(reopened.nodes[k])==describe(doc.nodes[k])
     assert reopened.preview().tobytes()==doc.preview().tobytes()
     native=preflight(src.read_bytes())
