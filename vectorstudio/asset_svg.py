@@ -289,13 +289,23 @@ def normalize(data):
     if not im.getchannel("A").getbbox():raise ValueError("Asset has no visible pixels")
     return xml(root),im
 
-def build_group(data,document,box):
+def build_group(data,document,box,*,visible_fit=False):
     """Clone all source geometry and remap IDs and local paint refs per insertion."""
-    normalized,_=normalize(data);root=ET.fromstring(normalized)
+    normalized,im=normalize(data);root=ET.fromstring(normalized)
     x,y,X,Y=map(float,box)
     if not all(math.isfinite(v) for v in (x,y,X,Y)) or min(X-x,Y-y)<=0:raise ValueError("Invalid placement")
     vx,vy,vw,vh=map(float,root.get("viewBox").split())
-    s=min((X-x)/vw,(Y-y)/vh);tx=(x+X-vw*s)/2-vx*s;ty=(y+Y-vh*s)/2-vy*s
+    bx,by,bw,bh=vx,vy,vw,vh
+    if visible_fit:
+        # Fit actual alpha extent, preserving the full source viewport clip.
+        # Two pixels of safety margin include antialiasing and thin strokes.
+        left,top,right,bottom=im.getchannel("A").getbbox()
+        left=max(0,left-2);top=max(0,top-2);right=min(im.width,right+2);bottom=min(im.height,bottom+2)
+        bx=vx+left*vw/im.width;by=vy+top*vh/im.height
+        bw=(right-left)*vw/im.width;bh=(bottom-top)*vh/im.height
+        # Bound extreme zoom for tiny specks. Keep opaque backgrounds intact.
+        if min(bw/vw,bh/vh)<.025:bx,by,bw,bh=vx,vy,vw,vh
+    s=min((X-x)/bw,(Y-y)/bh);tx=(x+X-bw*s)/2-bx*s;ty=(y+Y-bh*s)/2-by*s
     occupied={n.get("id") for n in document.iter() if n.get("id")}
     serial=1
     while any(k.startswith(f"vs-ins-{serial}-") for k in occupied):serial+=1
