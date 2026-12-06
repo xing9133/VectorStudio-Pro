@@ -53,7 +53,9 @@ def endpoints(doc,start,end,start_side,end_side,gap):
     length=math.hypot(X-x,Y-y)
     if length<=2*gap+2:raise ValueError("Linked anchors are too close")
     u,v=(X-x)/length,(Y-y)/length
-    return (x+gap*u,y+gap*v),(X-gap*u,Y-gap*v)
+    # Canonicalize before building arrowheads, so metadata roundtrips exactly.
+    def rounded(a,b):return tuple(float(format(v,".8g")) for v in (a,b))
+    return rounded(x+gap*u,y+gap*v),rounded(X-gap*u,Y-gap*v)
 
 def metadata(node):
     if not all(k in node.attrib for k in FIELDS):raise ValueError("Incomplete dynamic link metadata")
@@ -80,6 +82,8 @@ def sync(doc,*,verify=False):
 def insert(doc,start,end,*,start_side="right",end_side="left",gap=4.,kind="arrow",color="#333333",width=2.,head=10.):
     if doc.root.get("data-vs-locked")=="1" or any(doc.root.get(k) is not None for k in ("transform","style","filter","mask","clip-path")):
         raise ValueError("Unsupported or locked canvas root")
+    if type(gap) not in (int,float):raise ValueError("Invalid gap")
+    gap=float(format(gap,".10g"));width=float(format(width,".10g"));head=float(format(head,".10g"))
     a,b=endpoints(doc,start,end,start_side,end_side,gap)
     attrs=attributes(a,b,kind,color,width,head)
     occupied={n.get("id") for n in doc.root.iter()}
