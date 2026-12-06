@@ -8,7 +8,7 @@ PALETTES={
 }
 def preset(kind,name):
     if kind not in DEFAULTS or name not in PALETTES:raise ValueError("Unknown palette or component")
-    return {k:v for k,v in PALETTES[name].items() if k in DEFAULTS[k]}
+    return {k:v for k,v in PALETTES[name].items() if k in DEFAULTS[kind]}
 
 def parameters(kind,name,params=None):
     return validate(kind,{**(params or {}),**preset(kind,name)})
