@@ -25,6 +25,9 @@ class AssetPackTests(unittest.TestCase):
             self.assertEqual(len(sources),2);self.assertTrue(all(PIN in x["provenance"] for x in sources))
             self.assertTrue((lib.root/"licenses"/PIN/"cc-by-3.0.txt").is_file())
             self.assertEqual(import_archive(z,lib)["duplicates"],2)
+            full=import_archive(z,lib,core=False,include_unreviewed=True)
+            self.assertEqual((full["scanned"],full["duplicates"],full["rejected"],full["review_required_accepted"]),(5,4,1,1))
+            self.assertTrue(any(r["license"].startswith("Review required: cc-by-sa-4.0") for r in lib.sources(key)))
             with patch("vectorstudio.asset_store.urlopen") as req:
                 with self.assertRaises(ValueError):download(lib)
                 req.assert_not_called()
