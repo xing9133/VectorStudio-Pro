@@ -43,6 +43,9 @@ def routed_path(doc,edge,points,color):
 def build(spec,library=None):
     spec=validate(spec);scene=spec["scene"];W,H=spec["canvas"]
     region_boxes,slots=boxes(spec)
+    # Scale typography to the default 180 mm proof width (6 pt target),
+    # while respecting each slot. Audit reports text that still cannot fit.
+    proof_font=max(16,math.ceil(6*25.4*W/(180*72)))
     # Sibling region overlaps are explicit composition errors, not hidden.
     warnings=[]
     for i,a in enumerate(spec["regions"]):
@@ -56,7 +59,7 @@ def build(spec,library=None):
         x,y,X,Y=region_boxes[r["id"]]
         key=add(doc,"vs-region-"+r["id"],"rect",{"x":fmt(x),"y":fmt(y),"width":fmt(X-x),"height":fmt(Y-y),"rx":12,
             "fill":r["fill"],"stroke":r["stroke"],"stroke-width":1.5,"data-vs-region-kind":r["kind"]})
-        label=text(doc,r["label"],x+12,y+24,min(18,(X-x-24)/(max(1,len(r["label"]))*1.05)),bold=True)
+        label=text(doc,r["label"],x+12,y+26,min(proof_font,(X-x-24)/(max(1,len(r["label"]))*0.78)),bold=True)
         regions[r["id"]]={"object":key,"label":label,"box":[x,y,X,Y],"parent":r["parent"],"kind":r["kind"]}
     nodes={n["id"]:n for n in scene["nodes"]}
     objects={};labels={};footprints={};assets=[];external=set()
@@ -64,7 +67,7 @@ def build(spec,library=None):
         key=p["node"];n=nodes[key];x,y,X,Y=slots[key]
         if X-x<38 or Y-y<42:raise ValueError("Node slot too small: "+key)
         label_needed=n["kind"]=="asset" or "label" not in DEFAULTS[n["kind"]]
-        image_box=(x,y,X,Y-24) if label_needed else (x,y,X,Y)
+        image_box=(x,y,X,Y-max(24,proof_font+7)) if label_needed else (x,y,X,Y)
         if image_box[3]-image_box[1]<18:raise ValueError("Insufficient image space: "+key)
         if n["kind"]=="asset":
             aid,data,sources=resolve(library,n)
@@ -84,7 +87,7 @@ def build(spec,library=None):
             objects[key]=obj
         if label_needed:
             external.add(key)
-            size=min(16,(X-x-4)/(max(1,len(n["label"]))*1.05))
+            size=min(proof_font,(X-x-4)/(max(1,len(n["label"]))*0.78))
             if size<8:warnings.append({"code":"small_label","node":key,"font_px":size})
             labels[key]=text(doc,n["label"],(x+X)/2,Y-5,max(4,size),center=True)
         footprints[key]=(fit[0],fit[1],fit[2],fit[3]) if not label_needed else (min(x,fit[0]),fit[1],max(X,fit[2]),Y)
@@ -102,20 +105,20 @@ def build(spec,library=None):
             item={"edge":e["id"],"object":key,"points":points,"dynamic":False,"evidence":e["evidence"],"routed":True,"clearance_px":gap}
             if e["label"]:
                 # Put text in a reserved clear space only; otherwise report.
-                placed=False;label=e["label"];tw=max(30,len(label)*7.5)
+                placed=False;label=e["label"];tw=max(30,len(label)*proof_font*.68)
                 segments=sorted(zip(points,points[1:]),key=lambda ab:-math.dist(*ab))
                 for u,v in segments:
-                    cx=(u[0]+v[0])/2;cy=(u[1]+v[1])/2-9
-                    box=(cx-tw/2,cy-14,cx+tw/2,cy+3)
+                    cx=(u[0]+v[0])/2;cy=(u[1]+v[1])/2-12
+                    box=(cx-tw/2,cy-proof_font,cx+tw/2,cy+proof_font*.25)
                     if box[0]>20 and box[2]<W-20 and box[1]>70 and not any(overlap(box,f) for f in [*footprints.values(),*edge_label_boxes]):
-                        item["label"]=text(doc,label,cx,cy,13,color,center=True);edge_label_boxes.append(box);placed=True;break
+                        item["label"]=text(doc,label,cx,cy,proof_font,color,center=True);edge_label_boxes.append(box);placed=True;break
                 if not placed:warnings.append({"code":"edge_label_unplaced","edge":e["id"],"label":label})
             edges.append(item)
         except ValueError as exc:
             warnings.append({"code":"route_unresolved","edge":e["id"],"reason":str(exc)})
             edges.append({"edge":e["id"],"routed":False,"evidence":e["evidence"]})
     if scene["note"]:text(doc,scene["note"],28,H-40,min(13,(W-56)/(max(1,len(scene["note"]))*1.05)))
-    text(doc,"Draft schematic | dark: supplied | amber: hypothesis | grey: illustrative",28,H-20,15)
+    text(doc,"Draft schematic | dark: supplied | amber: hypothesis | grey: illustrative",28,H-20,proof_font)
     return doc,{"mode":scene["mode"],"canvas":[W,H],"regions":regions,"nodes":objects,"labels":labels,"edges":edges,"assets":assets,
         "footprints":{k:list(v) for k,v in footprints.items()},"warnings":warnings,"publication_ready":False,"scientific_review_required":True,
         "layout":"hierarchical panel/compartment/inset; explicit painter order; orthogonal static routes"}
