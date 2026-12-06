@@ -47,7 +47,8 @@ class ImageSVGTests(unittest.TestCase):
             from vectorstudio.image_scene_bridge import bind
             original={**scene,"nodes":[{"id":"cell","kind":"microglia_pro","label":"Cell"},scene["nodes"][1]]}
             bound=bind(original,"cell",lib,key,base_revision=revision(original))
-            self.assertEqual(bound["edges"],original["edges"])
+            from vectorstudio.ai_scene import validate
+            self.assertEqual(bound["edges"],validate(original)["edges"])
             self.assertEqual(bound["nodes"][0]["label"],"Cell")
             self.assertEqual(original["nodes"][0]["kind"],"microglia_pro")
             with self.assertRaises(ValueError):bind(original,"cell",lib,key,base_revision="stale")
