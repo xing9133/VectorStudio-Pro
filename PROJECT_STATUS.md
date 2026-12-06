@@ -1,3 +1,19 @@
+# Current checkpoint — V3.5.35 source test build (2026-12-06)
+
+Default branch: main. Last audited functional snapshot: [b40df349](https://github.com/xing9133/VectorStudio-Pro/commit/b40df349b53f3f913063414875ad3b76924ea45a). Development checkpoint number is not a release or installed package version; pyproject still uses 0.1.0.dev1.
+
+Implemented: graphics-first reviewed label separation and non-text metrics; open-category Codex/DeepSeek proposals with reviewed polygon grouping; optional SAM 2.1 native mask adapter and removal diagnostics; focused desktop with original drawing hidden by default; unified OCR/native SVG text properties. See [README](README.md) and [local acceptance guide](docs/LOCAL_ACCEPTANCE_V3535.md).
+
+Verified at the functional snapshot: [text table Windows/Linux](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47645395675) passed. [Full regression](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47645395688) Windows, native PPTX visual and vector PDF jobs passed; Linux failed during external Cell runtime preparation. [Real SCI figure run](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47645395673) failed during external engine preparation. Both failures report GitHub HTTPS authentication error (exit 128). Full end-to-end acceptance remains open.
+
+Not delivered/verified: real authenticated Codex and DeepSeek inference in user's local environment, actual SAM weights/inference on private figures, full independent semantic extraction, custom DPI raster export, complex Office/Illustrator acceptance and final Windows installer. Prior actual figure measurements are case-specific, not general guarantees.
+
+Next: finish DPI raster export, resolve external runtime availability and conduct local acceptance. Do not declare a release based on the stage number.
+
+---
+
+Historical checkpoints below are retained for provenance; their status does not supersede the current checkpoint.
+
 # Integration V2.1 — candidate, not accepted
 
 This branch combines the V2 desktop PPTX line (2d1eafd26935e28709e5f6ca1ee89a9d028e82d2) and Stage 3 (b366aee3259f07d9f13fe97c0ade772336bc59c2). Prior branch-specific evidence below is historical, not evidence that the merged tree passes. Preserve both OCR workflows: RapidOCR full-image reviewed reconstruction and Tesseract region-based independent text layer. Preserve Stage 3 CLI primitives, connector suggestions and structured composition. No additional upstream code/model bundle, remote calls or release.
