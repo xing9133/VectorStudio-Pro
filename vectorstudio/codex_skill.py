@@ -82,7 +82,8 @@ def stage_skill(checkout,destination):
         raise ValueError("Pinned skill manifest missing")
 
 
-def run_codex(binary,work,home,python,*,prompt=PROMPT,reference=True,allow_api_keys=True):
+def run_codex(binary,work,home,python,*,prompt=PROMPT,reference=True,allow_api_keys=True,artifact="result.svg"):
+    if artifact not in ("result.svg","regions.json"):raise ValueError("Unsupported task artifact")
     # Preserve existing Codex authentication only, not arbitrary third-party keys.
     keep={"PATH","HOME","USERPROFILE","APPDATA","LOCALAPPDATA","SYSTEMROOT","WINDIR",
           "TMP","TEMP","LANG","LC_ALL","PATHEXT","COMSPEC","CODEX_HOME",
@@ -107,8 +108,8 @@ def run_codex(binary,work,home,python,*,prompt=PROMPT,reference=True,allow_api_k
         raise RuntimeError("Codex task timed out; no output published") from exc
     if result.returncode:
         raise RuntimeError(f"Codex task stopped ({result.returncode}); check local login, sandbox and runtime")
-    if not (work/"result.svg").is_file():
-        raise RuntimeError("Codex returned without the required SVG artifact")
+    if not (work/artifact).is_file() or (work/artifact).is_symlink():
+        raise RuntimeError("Codex returned without the required regular artifact")
 
 
 def validate_result(svg, size):
