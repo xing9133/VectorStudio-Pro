@@ -10,6 +10,7 @@ T=lambda s:"{"+NS+"}"+s
 ID=re.compile(r"[A-Za-z_][A-Za-z0-9_.:-]{0,127}\Z")
 NUM=r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
 REF=re.compile(r"url\(\s*#([A-Za-z_][A-Za-z0-9_.:-]{0,127})\s*\)\Z")
+QUOTED_REF=re.compile(r"""url\(\s*(['"])#([A-Za-z_][A-Za-z0-9_.:-]{0,127})\1\s*\)\Z""")
 PAINT={"fill","stroke","fill-opacity","stroke-opacity","stroke-width","stroke-linecap","stroke-linejoin","stroke-miterlimit","stroke-dasharray","stroke-dashoffset","fill-rule","clip-rule","opacity","display","visibility","color","font-family","font-size","font-weight","font-style","text-anchor","dominant-baseline","letter-spacing","word-spacing","stop-color","stop-opacity","clip-path","paint-order","line-height","font-variant","font-stretch","text-decoration"}
 GEOM={"d","x","y","x1","y1","x2","y2","width","height","rx","ry","cx","cy","r","fx","fy","fr","points","dx","dy","rotate","textLength","lengthAdjust","gradientUnits","gradientTransform","spreadMethod","offset","clipPathUnits","transform"}
 SHAPES=OBJECTS-{"use"}
@@ -133,6 +134,15 @@ def normalize(data):
         # Accessibility labels do not paint; avoid carrying arbitrary metadata into editable groups.
         for label in ("role","aria-label","aria-labelledby","aria-describedby"):n.attrib.pop(label,None)
         if n.get("enable-background") in {"new","accumulate"}:n.attrib.pop("enable-background")
+    # Normalize quoted local paint URLs only; keep a separate original tree
+    # for pixel equivalence checks. Never normalize external reference strings.
+    quoted_reference=None
+    for n in root.iter():
+        for k in ("fill","stroke","clip-path"):
+            m=QUOTED_REF.fullmatch(n.get(k,""))
+            if m:
+                if quoted_reference is None:quoted_reference=deepcopy(root)
+                n.set(k,"url(#"+m[2]+")")
     # Only inert, already materialized Inkscape path-effect metadata is removed.
     # Do not allow a stylesheet to mask an unsafe original presentation value.
     for original in root.iter():
@@ -209,6 +219,10 @@ def normalize(data):
         for key in ("width","height","viewBox"):linked_reference.set(key,root.get(key))
         before=render(linked_reference)
         if before.size!=im.size or before.tobytes()!=im.tobytes():raise ValueError("Local reference expansion changed rendered pixels")
+    if quoted_reference is not None:
+        for key in ("width","height","viewBox"):quoted_reference.set(key,root.get(key))
+        before=render(quoted_reference)
+        if before.size!=im.size or before.tobytes()!=im.tobytes():raise ValueError("Quoted local paint normalization changed rendered pixels")
     if reference is not None:
         # The pre-flattened tree has only the already-validated static CSS subset.
         # Require identical rendering at the normalized viewport, no tolerance.
