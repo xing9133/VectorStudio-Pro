@@ -32,3 +32,19 @@ class SpatialTests(unittest.TestCase):
         self.assertEqual(split(root)["split_paths"],0)
         self.assertEqual(ET.tostring(root),before)
         self.assertIsNone(polygons("M0 0 C1 2 3 4 5 6 Z"))
+
+    def test_recovered_graphics_wrapper_and_whole_primitives(self):
+        fixture=SVG.replace('<path id="p"', '<g id="vs-graphics-layer" data-name="Graphics"><path id="p"').replace('</svg>', '<line id="arrow" x1="126" y1="36" x2="142" y2="36" stroke="#123456"/><line id="cross" x1="80" y1="55" x2="140" y2="55" stroke="#123456"/><rect id="shape" x="122" y="42" width="8" height="8" fill="#008855"/></g><text id="label" x="30" y="105" font-size="14">native</text></svg>')
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"wrapped.svg";p.write_text(fixture)
+            doc=SVGDocument(p);before=doc.preview();state=xml(doc.root)
+            report=doc.split_spatial(region=(110,10,160,60))
+            self.assertEqual(report["split_paths"],1)
+            self.assertEqual(report["native_primitives"],2)
+            self.assertEqual(report["crossing_primitives"],1)
+            self.assertIn("arrow",report["region_ids"]);self.assertIn("shape",report["region_ids"])
+            self.assertNotIn("cross",report["region_ids"]);self.assertNotIn("label",report["region_ids"])
+            self.assertEqual(before.tobytes(),doc.preview().tobytes())
+            doc.move_many(report["region_ids"],dx=0,dy=20)
+            self.assertEqual(doc.preview().getpixel((126,64))[:3],(0,136,85))
+            self.assertTrue(doc.undo());self.assertTrue(doc.undo());self.assertEqual(xml(doc.root),state)
