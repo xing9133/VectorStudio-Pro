@@ -42,3 +42,28 @@ class LegacySvgCompatibilityTests(unittest.TestCase):
         self.assertEqual(normalize(data)[1].tobytes(),im.tobytes())
         for unsafe in (raw.replace(b"www.w3.org",b"invalid.example"),raw.replace(b'svg11.dtd">',b'svg11.dtd" [<!ENTITY x SYSTEM "file:///secret">]>'),raw.replace(b"paint-order:stroke fill",b"mix-blend-mode:multiply")):
             with self.assertRaises(ValueError):normalize(unsafe)
+
+
+class AdditionalCompatibilityTests(unittest.TestCase):
+    def test_default_editor_hints_and_accessibility(self):
+        raw=b'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 80" role="img" aria-label="Cell"><rect x="10" y="10" width="70" height="50" style="fill:#88aacc;mix-blend-mode:normal;-inkscape-font-specification:Arial;text-align:center;font-variation-settings:normal;white-space:normal"/></svg>'''
+        data,im=normalize(raw)
+        self.assertNotIn(b"mix-blend-mode",data)
+        self.assertNotIn(b"aria-label",data)
+        self.assertEqual(normalize(data)[1].tobytes(),im.tobytes())
+        with self.assertRaises(ValueError):normalize(raw.replace(b"mix-blend-mode:normal",b"mix-blend-mode:multiply"))
+        with self.assertRaises(ValueError):normalize(raw.replace(b"font-variation-settings:normal",b"font-variation-settings:'wght' 800"))
+
+    def test_standard_svg10_dtd_only(self):
+        raw=b'''<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.0//EN" "http://www.w3.org/Graphics/SVG/1.0/DTD/svg10.dtd"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>'''
+        self.assertNotIn(b"DOCTYPE",normalize(raw)[0])
+        for bad in (raw.replace(b"www.w3.org",b"example.invalid"),raw.replace(b"SVG 1.0//EN",b"SVG 1.1 Basic//EN"),raw.replace(b'svg10.dtd">',b'svg10.dtd" [<!ENTITY x SYSTEM "file:///secret">]>')):
+            with self.assertRaises(ValueError):normalize(bad)
+
+    def test_quoted_local_paints_only(self):
+        for attr in ('fill="url(&apos;#g&apos;)"','style="fill:url(&quot;#g&quot;)"'):
+            raw=('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><linearGradient id="g"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient></defs><rect width="10" height="10" '+attr+'/></svg>').encode()
+            data,im=normalize(raw)
+            self.assertEqual(ET.fromstring(data).find(T("rect")).get("fill"),"url(#g)")
+            self.assertEqual(normalize(data)[1].tobytes(),im.tobytes())
+            with self.assertRaises(ValueError):normalize(raw.replace(b"#g",b"https://example.invalid/g"))
