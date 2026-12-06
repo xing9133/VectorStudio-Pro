@@ -99,7 +99,8 @@ class EditorDialog:
         self.views=[]
         compare=ttk.Frame(panes,width=260);panes.add(compare,weight=1)
         ttk.Label(compare,text="参考图",style="CardTitle.TLabel").pack(anchor="w",pady=(4,7))
-        ttk.Label(compare,text="原图（只读）").pack(anchor="w")
+        ttk.Label(compare,text="原图（拖动框选局部）").pack(anchor="w")
+        ttk.Button(compare,text="框选后拆分局部路径",command=self.split_selected_region).pack(fill="x",pady=3)
         source_canvas=tk.Canvas(compare,bg=theme.CANVAS,highlightthickness=0,height=220)
         source_canvas.pack(fill="both",expand=True)
         source_canvas.bind("<Configure>",lambda _:self.draw())
@@ -115,7 +116,8 @@ class EditorDialog:
         edit_canvas.pack(fill="both",expand=True);edit_canvas.bind("<Configure>",lambda _:self.draw());self.views.append(edit_canvas)
         right_tabs=ttk.Notebook(panes,width=365);panes.add(right_tabs,weight=1)
         panel=ttk.Frame(right_tabs);right_tabs.add(panel,text="对象图层")
-        ttk.Label(panel,text="对象 / SVG ID（非语义分组）").pack(anchor="w")
+        self.object_summary=tk.StringVar(w)
+        ttk.Label(panel,textvariable=self.object_summary,wraplength=270).pack(anchor="w",pady=3)
         self.tree=ttk.Treeview(panel,show="tree",selectmode="extended")
         scroll=ttk.Scrollbar(panel,orient="vertical",command=self.tree.yview)
         self.tree.configure(yscrollcommand=scroll.set)
@@ -272,6 +274,8 @@ class EditorDialog:
         self.set_picker.configure(values=names)
         if self.set_name.get() not in names:self.set_name.set(names[0] if names else "")
         self.text_table.refresh()
+        texts=sum(tag(n)=="text" for n in self.doc.nodes.values())
+        self.object_summary.set(f"{len(self.doc.nodes)} 个矢量对象 · {texts} 条原生文字"+("；旧字为路径，请使用 OCR 恢复文字。" if not texts and not self.blank else ""))
         self.sync_properties()
 
     def select(self,_event=None):
@@ -1148,6 +1152,11 @@ class EditorDialog:
         self.execute(action)
         if result:self.status.set(f"减少 {result['removed_nodes']} 个节点；RGBA MAE {result['rgba_mae']:.4f}；"
                                   f"明显变化像素 {result['fraction_pixels_delta_gt16']:.2%}。请复核，可撤销。")
+
+    def split_selected_region(self):
+        if not self.region:
+            self.status.set("请先在左侧原图拖动框选需要编辑的细胞或局部对象。");return
+        self.spatial_split()
 
     def spatial_split(self):
         region=None
