@@ -127,13 +127,17 @@ class EditorDialog:
             canvas=tk.Canvas(pane,bg="#e5e8ed",highlightthickness=0)
             canvas.pack(fill="both",expand=True);self.views.append(canvas)
             canvas.bind("<Configure>",lambda _:self.draw())
-        panel=ttk.Frame(panes);panes.add(panel,weight=1)
+        right_tabs=ttk.Notebook(panes);panes.add(right_tabs,weight=1)
+        panel=ttk.Frame(right_tabs);right_tabs.add(panel,text="对象图层")
         ttk.Label(panel,text="对象 / SVG ID（非语义分组）").pack(anchor="w")
         self.tree=ttk.Treeview(panel,show="tree",selectmode="extended")
         scroll=ttk.Scrollbar(panel,orient="vertical",command=self.tree.yview)
         self.tree.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right",fill="y");self.tree.pack(fill="both",expand=True)
         self.tree.bind("<<TreeviewSelect>>",self.select)
+        from .text_table_ui import TextTable
+        self.text_table=TextTable(right_tabs,self);right_tabs.add(self.text_table.frame,text="文字属性")
+        self.right_tabs=right_tabs
         self.views[0].bind("<ButtonPress-1>",self.region_press)
         self.views[0].bind("<B1-Motion>",self.region_motion)
         self.views[0].bind("<ButtonRelease-1>",self.region_release)
@@ -246,6 +250,7 @@ class EditorDialog:
         names=list(self.doc.object_sets())
         self.set_picker.configure(values=names)
         if self.set_name.get() not in names:self.set_name.set(names[0] if names else "")
+        self.text_table.refresh()
 
     def select(self,_event=None):
         rows=self.tree.selection()
@@ -254,6 +259,7 @@ class EditorDialog:
         self.selected_keys=rows
         self.selected=key
         self.selection_box()
+        self.text_table.sync_selection()
 
     def selection_box(self):
         try:self.box=self.doc.visible_box_many(self.tree.selection(),self.preview)
