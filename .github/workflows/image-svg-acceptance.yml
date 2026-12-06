@@ -5,6 +5,7 @@ on:
     paths:
       - ".github/workflows/image-svg-acceptance.yml"
       - "vectorstudio/image_svg*.py"
+      - "vectorstudio/image_scene_bridge.py"
       - "tests/test_image_svg.py"
 permissions:
   contents: read
