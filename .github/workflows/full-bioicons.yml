@@ -4,6 +4,9 @@ on:
   push:
     paths:
       - ".github/workflows/full-bioicons.yml"
+      - "vectorstudio/asset_svg.py"
+      - "vectorstudio/asset_css.py"
+      - "tests/test_asset_css.py"
 permissions:
   contents: read
 jobs:
