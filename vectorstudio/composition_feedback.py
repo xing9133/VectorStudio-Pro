@@ -75,7 +75,8 @@ def optimize(spec,library,proposer,*,rounds=2,print_width_mm=180,min_font_pt=6):
             # A revision cannot trade missing relations/labels/nodes for a
             # prettier layout, even if another critical count improves.
             protected=("missing_relation","missing_relation_label","missing_node")
-            regress=any(q["counts"].get(k,0)>quality["counts"].get(k,0) for k in protected)
+            def missing(q):return {(x["code"],x.get("edge",x.get("node"))) for x in q["issues"] if x["code"] in protected}
+            regress=bool(missing(q)-missing(quality))
             accept=not regress and tuple(q["quality_rank"])<tuple(quality["quality_rank"])
             history.append({"round":i,"accepted":accept,"quality":q})
             if accept:current,doc,report,quality=candidate,trial,trial_report,q
