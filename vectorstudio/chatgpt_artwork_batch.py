@@ -23,14 +23,22 @@ def batch(scene,library,*,limit=10):
     prepared,report=plan(original,library,download=False)
     missing=[r for r in report["records"] if r.get("generation_needed") is True and r["decision"]=="no_match_in_index"]
     nodes={n["id"]:n for n in original["nodes"]}
-    jobs=[]
-    for r in missing[:limit]:
+    from .generated_vault import Vault
+    vault=Vault(library)
+    jobs=[];cached=0
+    for r in missing:
+        if len(jobs)>=limit:break
         node=nodes[r["node"]]
         brief="Draw a scientifically recognizable isolated "+r["query"]+". Requested illustration label: "+node["label"]+". Do not include the label in the artwork."
+        prompt=raster_prompt(brief,"asset")
+        reserved=vault.reserve(r["query"],prompt)
+        if not reserved["created"]:
+            cached+=1;continue
         jobs.append({"node":node["id"],"label":node["label"],"query":r["query"],
-                     "prompt":raster_prompt(brief,"asset"),"status":"awaiting_manual_image"})
+                     "prompt":prompt,"vault_job_id":reserved["id"],"status":"awaiting_manual_image"})
     return prepared,{"version":1,"mode":"manual_chatgpt","base_revision":revision(prepared),"jobs":jobs,
-                    "remaining_missing":max(0,len(missing)-len(jobs)),
+                    "remaining_missing":max(0,len(missing)-len(jobs)-cached),
+                    "cached_or_duplicate_jobs":cached+sum(r["decision"]=="cached_generation_review" for r in report["records"]),
                     "excluded_pending_review":sum(r["decision"] in {"catalog_download_pending","candidate_review_required","catalog_import_failed","catalog_not_available"} for r in report["records"]),
                     "network_requests":0,"generation_is_manual":True}
 
@@ -68,9 +76,17 @@ def bind_reviewed(scene,manifest,node_id,library,svg,*,reviewed=False):
     node=next(n for n in validate(scene)["nodes"] if n["id"]==node_id)
     with Path(svg).open("rb") as f:data=f.read(MAX_ASSET+1)
     accept_svg(data,purpose="asset")
-    aid,_=library.add(data,node["label"],category="User reviewed illustration",
-        provenance="User supplied artwork; source identity not independently verified",
-        license="Review required: user-provided illustration and target journal policy")
+    from .generated_vault import Vault
+    vault=Vault(library)
+    job=next(j for j in jobs if j["node"]==node_id)
+    jid=job.get("vault_job_id")
+    if type(jid) is not int:raise ValueError("Batch has no persistent vault job; import through vault")
+    if not any(r["id"]==jid for r in vault.lookup(job["query"])):raise ValueError("Vault job does not match query")
+    candidate=vault.add_file(jid,svg)
+    if candidate["state"]=="approved":
+        rows=vault.rows(job["query"],limit=500)
+        aid=next(r["asset_id"] for r in rows if r["candidate_id"]==candidate["id"])
+    else:aid=vault.review(candidate["id"],"approve",confirmed=True)["asset_id"]
     result=bind(scene,node_id,library,aid,base_revision=manifest["base_revision"])
     # Return updated manifest so subsequent imports can bind against the new scene.
     updated={**manifest,"base_revision":revision(result),"jobs":[{**j,"status":"bound_svg","asset_id":aid} if j["node"]==node_id else j for j in jobs]}
