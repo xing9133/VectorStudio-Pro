@@ -229,10 +229,15 @@ def fingerprint(group):
     # Ignore editor-assigned child IDs so copy/paste does not stale a component.
     from copy import deepcopy
     clone=ET.Element(T("g"))
-    for child in group:
-        node=deepcopy(child)
-        for n in node.iter():n.attrib.pop("id",None)
-        clone.append(node)
+    for child in group:clone.append(deepcopy(child))
+    # Canonicalize only component-local gradient references. Legacy components
+    # without paint servers retain exactly their old fingerprint.
+    paints={n.get("id"):"paint-"+str(i) for i,n in enumerate(n for n in clone.iter() if tag(n) in {"linearGradient","radialGradient"})}
+    for n in clone.iter():
+        n.attrib.pop("id",None)
+        for k in ("fill","stroke"):
+            m=re.fullmatch(r"url\(#([^()]+)\)",n.get(k,""))
+            if m and m[1] in paints:n.set(k,"url(#"+paints[m[1]]+")")
     return hashlib.sha256(xml(clone)).hexdigest()
 
 def describe(group):
@@ -250,13 +255,21 @@ def populate(group,kind,params,occupied):
     p,generated=native(kind,params)
     for child in list(group):group.remove(child)
     used=set(occupied);serial=0
+    paint_ids={}
     for node in generated:
         for part in node.iter():
+            if tag(part) in {"defs","stop"}:continue
             while True:
                 serial+=1;key=group.get("id")+"-part-"+str(serial)
                 if key not in used:break
+            if tag(part) in {"linearGradient","radialGradient"}:
+                paint_ids[part.get("id")]=key
             used.add(key);part.set("id",key)
         group.append(node)
+    for node in group.iter():
+        for k in ("fill","stroke"):
+            m=re.fullmatch(r"url\(#([^()]+)\)",node.get(k,""))
+            if m and m[1] in paint_ids:node.set(k,"url(#"+paint_ids[m[1]]+")")
     group.set(KEY,json.dumps({"version":VERSION,"kind":kind,"params":p,"fingerprint":fingerprint(group)},ensure_ascii=True,sort_keys=True,separators=(",",":")))
 
 def insert(doc,kind,params,center):
