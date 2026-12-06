@@ -59,7 +59,14 @@ def plan(scene,library,*,download=False):
           "catalog_shortlist":[{"id":r["id"],"name":r["title"],"source":r["source_name"],"license":r["license"]} for r in catalog[:8]],
           "catalog_available":catalog_ready}
         asset_id=None
-        if local_exact:
+        approved=[]
+        if (library.root/"generated_assets"/"vault.sqlite3").is_file():
+            from .generated_vault import Vault
+            approved=Vault(library).approved(query)
+        if approved:
+            asset_id=approved[0]
+            record["decision"]="reviewed_generated_svg";record["alternative_exact_count"]=len(approved)
+        elif local_exact:
             # Stable draft selection among exact title/alias matches, not a
             # quality ranking or verification of a specific molecular form.
             asset_id=local_exact[0]["asset_id"];library.get(asset_id)
