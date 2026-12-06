@@ -292,3 +292,7 @@ Verified upstream tree at 30f1dd7: 2,830 SVG candidates, core permissive-license
 ## V3.1 SVG compatibility pass
 
 Previous Bioicons actual import passed 521 new, 1 duplicate, 418 rejected / 940 candidates; archive 231509374 bytes; exact head 6dccd74 standard and EXE CI passed. Added bounded CSS cascade flattening, exact rendered-pixel guard, Inkscape inert metadata, root XML whitespace/zero offsets, full rejection histogram and fixture tests. Same pinned corpus rerun pending. No additional external library bundled; no claims of improved coverage before measurement.
+
+## V3.2a native alignment and CSS guard follow-up
+
+Added root-level isolated render-based alignment/equal-gap distribution with atomic transform and undo, bounded render budget and lock/reference guards. Old blanket stylesheet rejection regression changed to unsupported descendant selector; new unsafe-original-attribute test. Latest CI pending; no new third-party source reuse.

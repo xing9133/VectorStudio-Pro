@@ -92,6 +92,7 @@ class EditorDialog:
         ttk.Label(tools,textvariable=self.region_info).pack(side="left",padx=6)
         ttk.Button(nav,text="专业导出…",command=self.export_pptx).pack(side="right",padx=3)
         ttk.Button(sets,text="素材库…",command=self.toggle_assets).pack(side="left",padx=3)
+        ttk.Button(sets,text="对齐/等距…",command=self.layout_dialog).pack(side="left",padx=3)
         ttk.Button(bar,text="添加文字…",command=self.new_text).pack(side="left",padx=2)
         self.panes=panes=ttk.Panedwindow(w,orient="horizontal");panes.pack(fill="both",expand=True,padx=6)
         self.views=[]
@@ -293,6 +294,13 @@ class EditorDialog:
             x,y,sx,sy,keys=self.drag;self.drag=None
             if abs(event.x-x)+abs(event.y-y)>2:
                 self.execute(lambda:self.doc.move_many(keys,dx=(event.x-x)/sx,dy=(event.y-y)/sy))
+
+    def layout_dialog(self):
+        from .object_layout import MODES,LABELS
+        keys=self.tree.selection()
+        if len(keys)<2:self.status.set("请选择至少两个独立根级对象；等间距至少三个。");return
+        mode=simpledialog.askinteger("对象对齐与等间距","按独立对象的实际透明轮廓边界对齐；保留各自大小和绘制顺序。\n"+"\n".join(f"{i+1}. {label}" for i,label in enumerate(LABELS)),minvalue=1,maxvalue=len(MODES),initialvalue=1,parent=self.window)
+        if mode is not None:self.execute(lambda:self.doc.layout_objects(keys,MODES[mode-1]))
 
     def move_dialog(self):
         keys=self.tree.selection()

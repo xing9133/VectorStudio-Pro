@@ -524,6 +524,10 @@ class SVGDocument:
             for key in keys:self.nodes[key].attrib.pop("data-vs-object-set",None)
         self.change(action)
 
+    def layout_objects(self,keys,mode):
+        from .object_layout import apply
+        return apply(self,keys,mode)
+
     def move_many(self,keys,dx,dy):
         self.transform_many(keys,dx=dx,dy=dy)
 

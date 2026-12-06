@@ -26,7 +26,7 @@ class CssImportTests(unittest.TestCase):
             self.assertIn(key,d.nodes)
             d.export(Path(tmp)/"out.svg")
     def test_unknown_css_and_external_rejected(self):
-        for source in (SVG.replace("rect,.a","g rect"),SVG.replace("#ff0000","url(https://invalid.example/a)"),SVG.replace("fill:#ff0000","filter:blur(1px)"),SVG.replace("/* local only */","@import 'bad';"),SVG.replace("#ff0000","#ff0000!important"),SVG.replace('x="0px"','x="2px"')):
+        for source in (SVG.replace("rect,.a","g rect"),SVG.replace('class="a c"','class="a c" fill="url(https://invalid.example/a)"'),SVG.replace("#ff0000","url(https://invalid.example/a)"),SVG.replace("fill:#ff0000","filter:blur(1px)"),SVG.replace("/* local only */","@import 'bad';"),SVG.replace("#ff0000","#ff0000!important"),SVG.replace('x="0px"','x="2px"')):
             with self.assertRaises(ValueError):normalize(source.encode())
     def test_inert_metadata_only(self):
         raw=b'<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" viewBox="0 0 10 10"><defs><inkscape:path-effect id="e"/></defs><path d="M1 1 L9 1 L9 9 Z" inkscape:path-effect="#e"/></svg>'

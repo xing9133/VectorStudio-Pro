@@ -357,3 +357,7 @@ Opt-in fixed-version public ZIP download/cache or local ZIP import, restricted i
 ### V3.1 SVG compatibility pass
 
 Static local simple CSS selectors (tag/class/id, combined/comma selectors), inline cascade and inert Inkscape path-effect metadata now supported. CSS conversion is accepted only when actual normalized-viewport RGBA rendering is exactly unchanged. No external references, arbitrary CSS, filters, bitmap content or unvalidated selector syntax. Asset Store reports full rejection reason histogram; same pinned 940-icon core acceptance reruns. Baseline was 521 new + 1 duplicate / 940 scanned (run 47592747354); new results pending.
+
+## V3.2a independent native object alignment
+
+Align selected root-level objects/groups by isolated actual rendered alpha bounds: left/center/right, top/center/bottom, equal horizontal/vertical gaps. Atomic undo, original object size, z-order and editable vector retained. Refuses locked/hidden/referenced/named-set and edge-clipped selections; max 24 and 96MP aggregate render budget. Not a semantic layout or automatic overlap resolver. Added regression tests; updated old CSS rejection fixture to reject unsupported descendant selectors and guard masked unsafe original references.

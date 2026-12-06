@@ -36,5 +36,5 @@ class AssetsTests(unittest.TestCase):
             self.assertEqual(SVGDocument(q).preview().tobytes(),doc.preview().tobytes())
             doc.undo();doc.undo();self.assertEqual(doc.preview().tobytes(),original)
     def test_unsafe_refs_and_viewport(self):
-        for data in (SVG.replace(b'url(#g)',b'url(https://example.invalid/a)'),SVG.replace(b'url(#g)',b'url(#missing)'),SVG.replace(b'width="100"',b'width="100000000"'),SVG.replace(b'<ellipse',b'<image/><ellipse'),SVG.replace(b'<ellipse',b'<style>g{fill:red}</style><ellipse')):
+        for data in (SVG.replace(b'url(#g)',b'url(https://example.invalid/a)'),SVG.replace(b'url(#g)',b'url(#missing)'),SVG.replace(b'width="100"',b'width="100000000"'),SVG.replace(b'<ellipse',b'<image/><ellipse'),SVG.replace(b'<ellipse',b'<style>g ellipse{fill:red}</style><ellipse')):
             with self.assertRaises(ValueError):normalize(data)

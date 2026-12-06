@@ -42,6 +42,12 @@ def normalize(data):
             else:clean(child,depth+1)
     clean(root)
     # Only inert, already materialized Inkscape path-effect metadata is removed.
+    # Do not allow a stylesheet to mask an unsafe original presentation value.
+    for original in root.iter():
+        for k,v in original.attrib.items():
+            if k.startswith(("{http://www.inkscape.org/namespaces/inkscape}","{http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd}")) or k=="style":continue
+            if k.rsplit("}",1)[-1] in {"href","src"} or (re.search(r"(?i)(?:url\s*\(|https?:|data:|javascript:)",v) and not (k in {"fill","stroke","clip-path"} and REF.fullmatch(v))):
+                raise ValueError("Unsafe original reference")
     reference=flatten(root,PAINT)
     nodes=list(root.iter())
     if len(nodes)>5000:raise ValueError("SVG asset exceeds element limit")
