@@ -42,6 +42,14 @@
 - [密集 SVG 实际 Tk 点击、编辑与撤销双平台专项](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47672494442) 已通过；[保留底稿文字回填专项](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47673006936) 与 [最新手动录入整合回归](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47673089380) 仍需核实。真实科研图独立细胞提取和实际 OCR 推理仍待进一步验收。
 - 暂停 EXE 打包；旧 EXE 不会自动包含源码修复。
 
+### 文字恢复与局部编辑操作改进
+
+- [上一轮保留底稿文字回填与手动录入专项](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47673089380)：Windows/Linux 均通过。
+- 主窗口 OCR 恢复入口现在携带已经完成的复刻 SVG 快照。点击「框选录入文字」，在原图拖动选框并输入内容，人工批准后可尝试「保留底稿回填」。无需安装 OCR 或 Cell 即可尝试平坦 SVG 的手动局部恢复；自动 OCR 与整图重描仍依赖相应运行环境。取消框选不修改标签，复杂背景、旧字与图形重叠等必须核对。
+- 局部路径拆分支持受限的纯结构 Graphics 图层和框内完整的原生线段、矩形、圆形、椭圆；不自动切断跨界线段。几何拆分仍须通过全图像素一致性验证，之后才允许移动、改色。
+- [本轮专项源码测试](https://github.com/xing9133/VectorStudio-Pro/actions/runs/47715119001)：新增真实 Tk 鼠标框选到文字回填的测试及结构图层拆分测试，文档更新时尚未确认结果。不代表真实神经网络 OCR、完整语义对象提取已通过。
+- EXE 打包继续暂停（仅手动触发）。DPI 导出尚未完成。
+
 ### Windows 快速开始
 
 安装 Python 3.12（含 Tk）及 Git。首次克隆：
