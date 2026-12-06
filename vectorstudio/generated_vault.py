@@ -77,6 +77,19 @@ class Vault:
         with self.connect() as c:
             rows=c.execute("SELECT id,query,style,provider,state,task_id,cost FROM jobs WHERE concept_key=? ORDER BY id DESC",(key_for(query,style),))
             return [dict(r) for r in rows]
+    def approved(self,query,style="scientific"):
+        """Retrieve reviewed SVGs by exact concept/style identity, even if
+        AssetHub dedup kept a different display name for identical bytes."""
+        with self.connect() as c:
+            rows=c.execute("SELECT DISTINCT c.asset_id FROM candidates c JOIN jobs j ON j.id=c.job_id WHERE j.concept_key=? AND c.state='approved' AND c.asset_id IS NOT NULL ORDER BY c.asset_id",(key_for(query,style),)).fetchall()
+        out=[]
+        for row in rows:
+            key=row["asset_id"]
+            try:
+                self.library.get(key)
+                if self.library.sources(key):out.append(key)
+            except (ValueError,OSError):continue
+        return out
     def reserve(self,query,prompt,provider="chatgpt_web",style="scientific",*,retry=False):
         query=field(query);style=field(style,80)
         if not isinstance(prompt,str) or not prompt.strip() or len(prompt)>16000:raise ValueError("Invalid prompt")
