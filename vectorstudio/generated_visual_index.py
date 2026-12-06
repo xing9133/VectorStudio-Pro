@@ -7,7 +7,7 @@ import io,sqlite3
 from PIL import Image,ImageOps
 from .generated_vault import Vault
 
-VERSION="dhash-foreground-v1"
+VERSION="dhash-foreground-v2"
 
 def fingerprint(im):
     rgba=im.convert("RGBA")
@@ -18,12 +18,14 @@ def fingerprint(im):
     diff=ImageChops.difference(rgb,Image.new("RGB",rgb.size,"white")).convert("L").point(lambda v:255 if v>14 else 0)
     box=diff.getbbox()
     if not box:raise ValueError("Blank artwork")
-    crop=rgb.crop(box);crop.thumbnail((96,96))
+    crop=rgb.crop(box)
+    scale=96/max(crop.size)
+    crop=crop.resize(tuple(max(1,round(v*scale)) for v in crop.size),Image.Resampling.LANCZOS)
     canvas=Image.new("RGB",(96,96),"white");canvas.paste(crop,((96-crop.width)//2,(96-crop.height)//2))
     gray=canvas.convert("L").resize((9,8),Image.Resampling.LANCZOS)
-    px=list(gray.getdata());bits=0
+    px=list(gray.get_flattened_data()) if hasattr(gray,"get_flattened_data") else list(gray.getdata());bits=0
     for y in range(8):
-        for x in range(8):bits=(bits<<1)|int(px[y*9+x]>px[y*9+x+1])
+        for x in range(8):bits=(bits<<1)|int(px[y*9+x]>px[y*9+x+1]+8)
     return format(bits,"016x")
 
 def distance(a,b):return (int(a,16)^int(b,16)).bit_count()
