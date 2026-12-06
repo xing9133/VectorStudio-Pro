@@ -39,14 +39,14 @@ def inspect_editability(path,expected_labels):
             "semantic_groups_verified":False,"arrow_meaning_verified":False,
             "manual_edit_review_required":True,"rendered_size":list(before.size)}
 
-def run(source,folder,*,candidates=(),pending=(),regions=(),expected_labels=(),offline=False,credit=""):
+def run(source,folder,*,candidates=(),pending=(),regions=(),expected_labels=(),offline=False,credit="",cell_runtime=None):
     source=Path(source);folder=Path(folder);ref=read_diagram(source);digest=sha(source)
     if not isinstance(credit,str) or len(credit)>4000:raise ValueError("Credit text too large")
     regions=region_list(list(regions),ref.size)
     labels=list(expected_labels)
     if len(labels)>200 or any(not isinstance(s,str) or not s.strip() or len(s)>200 for s in labels) or len(set(labels))!=len(labels):raise ValueError("Invalid reviewed label list")
     candidates=list(candidates);pending=list(pending)
-    names=[name for name,_ in candidates]+pending+(["offline-style","offline-fidelity"] if offline else [])
+    names=[name for name,_ in candidates]+pending+(["offline-style","offline-fidelity"] if offline else [])+(["cell-precision","cell-precision-64","cell-contour"] if cell_runtime is not None else [])
     if not names or len(names)>16 or len(set(names))!=len(names):raise ValueError("Use distinct candidate names")
     if folder.exists() or folder.is_symlink() or not folder.parent.is_dir():raise ValueError("Choose new report folder")
     folder.mkdir()
@@ -57,6 +57,14 @@ def run(source,folder,*,candidates=(),pending=(),regions=(),expected_labels=(),o
             name="offline-"+mode;path=folder/(name+".svg")
             try:
                 trace_diagram(source,path,quality=mode);candidates.append((name,path))
+            except (ValueError,RuntimeError,OSError) as e:
+                attempts.append({"candidate":name,"status":"generation_failed","reason":str(e)[:250]})
+    if cell_runtime is not None:
+        from .cell_engine import trace_cell
+        for name in ("cell-precision","cell-precision-64","cell-contour"):
+            path=folder/(name+".svg")
+            try:
+                trace_cell(source,path,runtime=cell_runtime,engine=name);candidates.append((name,path))
             except (ValueError,RuntimeError,OSError) as e:
                 attempts.append({"candidate":name,"status":"generation_failed","reason":str(e)[:250]})
     if sha(source)!=digest:raise ValueError("Source changed")
@@ -99,9 +107,15 @@ def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("source",type=Path);p.add_argument("--output",type=Path,required=True);p.add_argument("--input-kind",choices=["diagram"],required=True)
     p.add_argument("--candidate",nargs=2,action="append",default=[]);p.add_argument("--pending",action="append",default=[])
+    p.add_argument("--cell-checkout",type=Path);p.add_argument("--cell-python",type=Path)
     p.add_argument("--offline",action="store_true");p.add_argument("--regions",type=Path);p.add_argument("--labels",type=Path);p.add_argument("--credit",default="")
     a=p.parse_args(argv)
     def load(p):return json.loads(p.read_text(encoding="utf-8")) if p else []
-    r=run(a.source,a.output,candidates=a.candidate,pending=a.pending,regions=load(a.regions),expected_labels=load(a.labels),offline=a.offline,credit=a.credit)
+    runtime=None
+    if bool(a.cell_checkout)!=bool(a.cell_python):raise ValueError("Provide both prepared Cell runtime paths")
+    if a.cell_checkout:
+        from .cell_engine import LocalCellRuntime
+        runtime=LocalCellRuntime(a.cell_checkout,a.cell_python)
+    r=run(a.source,a.output,candidates=a.candidate,pending=a.pending,regions=load(a.regions),expected_labels=load(a.labels),offline=a.offline,credit=a.credit,cell_runtime=runtime)
     print(json.dumps(r,ensure_ascii=True));return 0 if any(x["status"]=="measured" for x in r["rows"]) else 1
 if __name__=="__main__":raise SystemExit(main())
