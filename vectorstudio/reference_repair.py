@@ -110,6 +110,19 @@ def candidate_plan(doc,authorization,reference,candidate_path,*,trusted_trace=Fa
                 "scientific_review_required":True,"publication_ready":False}
         return {"source_state":xml(doc.root),"root":deepcopy(trial.root),"before":before,"after":after,"report":report}
 
+def semantic_group(doc,keys):
+    """Group contiguous siblings without changing a single rendered pixel."""
+    if len(keys)<2:raise ValueError("Select at least two contiguous siblings")
+    a=scope(doc,keys,padding=0);before=doc.preview()
+    with tempfile.TemporaryDirectory() as tmp:
+        p=Path(tmp)/"group.svg";p.write_bytes(xml(doc.root));trial=SVGDocument(p)
+        key=trial.group(keys);after=trial.preview()
+        if before.size!=after.size or before.tobytes()!=after.tobytes():raise ValueError("Grouping changes rendering")
+        if not set(doc.nodes).issubset(trial.nodes):raise ValueError("Grouping loses object IDs")
+        return {"source_state":xml(doc.root),"root":deepcopy(trial.root),"before":before,"after":after,
+                "report":{"mode":"semantic_group","targets":keys,"group_id":key,"pixel_exact":True,
+                          "outside_region_rgba_exact":True,"scientific_review_required":True,"publication_ready":False}}
+
 def repair(doc,key,reference,*,padding=4,provider="offline",binary=None,consent=False):
     if provider not in ("offline","codex"):raise ValueError("Unknown repair provider")
     if provider=="codex" and consent is not True:raise ValueError("Authorize sending the cropped reference to Codex")
