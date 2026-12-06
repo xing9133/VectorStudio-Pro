@@ -42,7 +42,7 @@ class EditorDialog:
         self.zoom=tk.DoubleVar(w,1)
         self.overlay=tk.BooleanVar(w,False)
         self.anchor_mode=tk.BooleanVar(w,False)
-        self.status=tk.StringVar(w,"在右侧对象列表选择，右图拖动已选对象。原图只读。")
+        self.status=tk.StringVar(w,"右图点击选取，Shift 多选，Ctrl 切换重叠对象；可关闭直接选择使用对象树。")
         w.title("VectorStudio Pro · SVG 对象编辑")
         w.geometry("1320x760");w.minsize(820,480)
         w.transient(parent);w.protocol("WM_DELETE_WINDOW",self.close)
@@ -56,6 +56,8 @@ class EditorDialog:
         nav=ttk.Frame(w,padding=6);nav.pack(fill="x")
         ttk.Checkbutton(nav,text="叠加原图",variable=self.overlay,command=self.draw).pack(side="left")
         ttk.Checkbutton(nav,text="路径锚点",variable=self.anchor_mode,command=self.selection_box).pack(side="left",padx=3)
+        self.direct_pick=tk.BooleanVar(w,True)
+        ttk.Checkbutton(nav,text="直接选择",variable=self.direct_pick).pack(side="left",padx=3)
         ttk.Label(nav,text="缩放").pack(side="left",padx=4)
         ttk.Scale(nav,from_=.5,to=3,variable=self.zoom,command=lambda _:self.draw(),length=150).pack(side="left")
         ttk.Button(nav,text="保存新 SVG",command=self.save).pack(side="right",padx=3)
@@ -270,9 +272,9 @@ class EditorDialog:
 
     def press(self,event):
         self.drag=None;self.point_drag=None
-        if self.selected and self.doc.is_locked(self.selected):
-            self.status.set("对象已锁定，请先解锁。");return
         if self.anchor_mode.get():
+            if self.selected and self.doc.is_locked(self.selected):
+                self.status.set("对象已锁定，请先解锁。");return
             if not self.mapping or not self.points:return
             x,y,sx,sy=self.mapping;vx,vy,_,_=self.doc.viewbox
             nearest=min(self.points,key=lambda p:(x+(p[2]-vx)*sx-event.x)**2+(y+(p[3]-vy)*sy-event.y)**2)
@@ -280,6 +282,38 @@ class EditorDialog:
             if (x+(px-vx)*sx-event.x)**2+(y+(py-vy)*sy-event.y)**2<=64:
                 self.point_drag=(self.selected,i,j,event.x,event.y,px,py,sx,sy)
             return
+        if self.direct_pick.get() and self.mapping:
+            x,y,sx,sy=self.mapping;vx,vy,_,_=self.doc.viewbox
+            from .canvas_pick import hits
+            try:
+                keys=hits(self.doc,vx+(event.x-x)/sx,vy+(event.y-y)/sy,self.preview.size,radius=0)
+            except Exception as exc:
+                self.status.set("直接选择未完成："+str(exc));return
+            current=tuple(self.tree.selection())
+            # Ctrl: cycle through overlapping painted root objects.
+            # Shift: toggle the frontmost hit in the selection.
+            if event.state & 0x0004 and keys:
+                target=keys[(keys.index(current[0])+1)%len(keys)] if len(current)==1 and current[0] in keys else keys[0]
+                chosen=(target,)
+            elif event.state & 0x0001:
+                if not keys:return
+                target=keys[0]
+                chosen=tuple(k for k in current if k!=target) if target in current else (*current,target)
+            elif keys:
+                chosen=current if keys[0] in current else (keys[0],)
+            else:
+                chosen=()
+            if chosen:self.tree.selection_set(chosen);self.tree.see(chosen[0])
+            else:self.tree.selection_remove(*current)
+            self.select()
+            if not chosen:
+                self.status.set("已清除选择。");return
+            if event.state & 0x0005:
+                self.status.set(f"已选择 {len(chosen)} 个对象；此处有 {len(keys)} 个命中对象。");return
+            self.drag=(event.x,event.y,sx,sy,chosen)
+            return
+        if self.selected and self.doc.is_locked(self.selected):
+            self.status.set("对象已锁定，请先解锁。");return
         if self.selected and self.box and self.mapping:
             x,y,sx,sy=self.mapping;vx,vy,_,_=self.doc.viewbox
             a,b,d,e=self.box
