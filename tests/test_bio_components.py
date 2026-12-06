@@ -81,4 +81,39 @@ class BioComponentTests(unittest.TestCase):
                 self.assertEqual(describe(opened.nodes[key])[0],kind)
                 for name,val in params.items():self.assertEqual(describe(opened.nodes[key])[1][name],val)
         with self.assertRaises(ValueError):edit(doc,keys[2],{"turns":6,"base_pairs":6})
+    def test_cell_morphology_composition_and_roundtrip(self):
+        doc=SVGDocument.blank(1000,600)
+        cases=[
+            ("microglia",(150,160),{"branches":8,"branch_length":.45}),
+            ("astrocyte",(500,160),{"branches":9}),
+            ("macrophage",(850,160),{"ruffles":12}),
+            ("neuron",(250,440),{"branches":7}),
+            ("cell_section",(700,440),{"organelles":4}),
+        ]
+        keys=[]
+        for kind,center,params in cases:
+            key=insert(doc,kind,{},center);keys.append(key)
+            before=doc.preview().tobytes()
+            edit(doc,key,params)
+            self.assertNotEqual(doc.preview().tobytes(),before)
+            self.assertEqual(describe(doc.nodes[key])[0],kind)
+            for name,val in params.items():self.assertEqual(describe(doc.nodes[key])[1][name],val)
+        from vectorstudio.svg_document import tag
+        group=doc.nodes[keys[-1]]
+        self.assertEqual(sum(tag(n)=="g" for n in group),4)
+        ids=[n.get("id") for n in doc.root.iter() if n.get("id")]
+        self.assertEqual(len(ids),len(set(ids)))
+        self.assertTrue(all(n.get("id") in doc.nodes for n in group.iter()))
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"cells.svg";path.write_bytes(xml(doc.root))
+            reopened=SVGDocument(path)
+            for key,(kind,_,params) in zip(keys,cases):
+                self.assertEqual(describe(reopened.nodes[key])[0],kind)
+                for name,val in params.items():self.assertEqual(describe(reopened.nodes[key])[1][name],val)
+        before=xml(doc.root)
+        with self.assertRaises(ValueError):edit(doc,keys[0],{"branches":11})
+        self.assertEqual(xml(doc.root),before)
+        child=next(n for n in group.iter() if tag(n)=="path")
+        doc.change(lambda:child.set("fill","#123456"))
+        with self.assertRaisesRegex(ValueError,"children were edited"):edit(doc,keys[-1],{"organelles":2})
 if __name__=="__main__":unittest.main()
