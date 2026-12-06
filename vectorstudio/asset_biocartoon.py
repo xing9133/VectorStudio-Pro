@@ -86,6 +86,28 @@ def search(path,query="",source="",limit=50,offset=0,*,svg_only=False):
     with closing(open_catalog(path)) as c:
         return [dict(r) for r in c.execute("SELECT "+",".join(FIELDS)+" FROM assets WHERE "+" AND ".join(conditions)+" ORDER BY id LIMIT ? OFFSET ?",(*params,limit,offset))]
 
+def exact_candidates(path,query,*,limit=200,source_limit=48):
+    """Search exact titles across the full catalog, not one keyword page.
+    Keep aliases conservative; distribute the bounded result across sources.
+    """
+    from .asset_synonyms import groups,norm
+    if not isinstance(query,str) or not query.strip() or len(query)>200 or not 1<=limit<=200 or not 1<=source_limit<=100:raise ValueError("Invalid exact search")
+    concepts=groups(query)
+    titles=sorted({norm(query),*(concepts[0] if len(concepts)==1 else ())})
+    with closing(open_catalog(path)) as c:
+        clause="lower(trim(title)) IN ("+",".join("?" for _ in titles)+") AND svg_key IS NOT NULL AND svg_key<>''"
+        sources=[r[0] for r in c.execute("SELECT DISTINCT source FROM assets WHERE "+clause+" ORDER BY source",titles)]
+        groups_by_source={}
+        for source in sources[:64]:
+            groups_by_source[source]=[dict(r) for r in c.execute("SELECT "+",".join(FIELDS)+" FROM assets WHERE "+clause+" AND source=? ORDER BY id LIMIT ?",(*titles,source,source_limit))]
+    priority={"bioicons":0,"bioart":1,"reactome":2,"togotv":3}
+    order=sorted(groups_by_source,key=lambda s:(priority.get(s,9),str(s)))
+    out=[]
+    while len(out)<limit and any(groups_by_source.values()):
+        for s in order:
+            if groups_by_source[s] and len(out)<limit:out.append(groups_by_source[s].pop(0))
+    return out
+
 def clean(value,limit,default="Unregistered"):
     return "".join(c for c in str(value or default) if ord(c)>=32)[:limit].replace("url(","url (")
 def cached_svg(library,key):
