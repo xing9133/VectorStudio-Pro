@@ -69,7 +69,9 @@ def build(scene,library=None):
     if cycle:warnings.append({"code":"cycle","message":"Directed cycle retained; inspect edge layout."})
     for i,key in enumerate(order):
         n=nodes[key];b=bounds[key]
-        gx=50+(i%cols+.5)*(W-100)/cols;gy=80+(i//cols+.5)*(H-180)/rows
+        row,col=divmod(i,cols)
+        if scene["mode"]=="workflow" and row%2:col=cols-1-col
+        gx=50+(col+.5)*(W-100)/cols;gy=80+(row+.5)*(H-180)/rows
         if "position" in n:
             u,v=n["position"];gx=50+u*(W-100);gy=80+v*(H-180)
         # position describes the visual bounding box center.
