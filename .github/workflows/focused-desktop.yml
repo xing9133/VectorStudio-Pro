@@ -9,6 +9,8 @@ on:
       - "tests/test_focused_desktop.py"
 permissions:
   contents: read
+env:
+  VECTORSTUDIO_REQUIRE_GUI: '1'
 jobs:
   focused:
     runs-on: ubuntu-latest
