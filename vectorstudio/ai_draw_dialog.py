@@ -46,6 +46,7 @@ class AIDrawDialog:
             button=ttk.Button(subscription_bar,text=label,command=fn);button.pack(side="left",padx=3);self.controls.append(button)
         self.subscription_picker=ttk.Combobox(subscription_bar,textvariable=self.subscription_model,values=[],state="readonly",width=20)
         self.subscription_picker.pack(side="left");self.controls.append(self.subscription_picker)
+        button=ttk.Button(subscription_bar,text="生成素材仓库",command=self.open_vault);button.pack(side="left",padx=3);self.controls.append(button)
         image_bar=ttk.Frame(p);image_bar.pack(fill="x",pady=3)
         from .image_svg import MODELS
         self.image_model=tk.StringVar(w,MODELS[0])
@@ -163,6 +164,9 @@ class AIDrawDialog:
         revised,report=result
         self.display(revised)
         self.status.set("已生成待审阅构图；布局提示 "+str(len(report["warnings"]))+" 项。科学关系未修改。")
+    def open_vault(self):
+        from .generated_ui import VaultDialog
+        VaultDialog(self.window)
     def chatgpt_batch(self):
         try:
             from .chatgpt_artwork_batch import batch,instructions
