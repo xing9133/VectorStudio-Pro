@@ -112,15 +112,22 @@ def propose(source,svg,*,provider="codex",binary=None,consent=False):
     if sha(source)!=binding["reference_sha256"] or sha(svg)!=binding["source_sha256"]:raise ValueError("Source changed")
     return {"version":1,**binding,"regions":rows,"unresolved":notes,"review_required":True},transport,overlay(im,rows)
 
-def apply_reviewed(source,svg,manifest,*,confirmed=False):
-    if confirmed is not True:raise ValueError("Review every polygon and explicitly confirm")
+def review_manifest(source,svg,manifest):
     im,doc,binding=prepare(source,svg)
     if not isinstance(manifest,dict) or set(manifest)!={"version","reference_sha256","source_sha256","canvas","regions","unresolved","review_required"} or type(manifest["version"]) is not int or manifest["version"]!=1 or manifest["review_required"] is not True:
         raise ValueError("Invalid proposal manifest")
     if any(manifest[k]!=v for k,v in binding.items()):raise ValueError("Stale source binding")
+    rows=manifest["regions"];notes=manifest["unresolved"]
+    if not isinstance(rows,list):raise ValueError("Invalid region list")
+    if not isinstance(notes,list) or len(notes)>48 or any(not isinstance(n,str) or not n.strip() or len(n)>200 or any(ord(c)<32 for c in n) for n in notes):raise ValueError("Invalid unresolved notes")
+    if rows:reviewed(rows,im.size)
+    return doc,binding,overlay(im,rows)
+
+def apply_reviewed(source,svg,manifest,*,confirmed=False):
+    if confirmed is not True:raise ValueError("Review every polygon and explicitly confirm")
+    doc,binding,_=review_manifest(source,svg,manifest)
     rows=manifest["regions"]
     if not rows:raise ValueError("No reviewed objects to group")
-    reviewed(rows,im.size)
     root,report=plan(doc,rows)
     if sha(source)!=binding["reference_sha256"] or sha(svg)!=binding["source_sha256"]:raise ValueError("Source changed")
     report.update({"human_review_confirmed":True,"precise_segmentation_verified":False,"complete_object_extraction_verified":False})
@@ -138,10 +145,15 @@ def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__);sub=p.add_subparsers(dest="action",required=True)
     a=sub.add_parser("propose");a.add_argument("reference",type=Path);a.add_argument("svg",type=Path);a.add_argument("--provider",choices=("codex","deepseek"),default="codex");a.add_argument("--codex",type=Path);a.add_argument("--consent",action="store_true",required=True);a.add_argument("--output",type=Path,required=True)
     b=sub.add_parser("apply");b.add_argument("reference",type=Path);b.add_argument("svg",type=Path);b.add_argument("manifest",type=Path);b.add_argument("--confirmed",action="store_true",required=True);b.add_argument("--output",type=Path,required=True)
+    check=sub.add_parser("review");check.add_argument("reference",type=Path);check.add_argument("svg",type=Path);check.add_argument("manifest",type=Path);check.add_argument("--output",type=Path,required=True)
     args=p.parse_args(argv)
     if args.output.exists() or args.output.is_symlink() or not args.output.parent.is_dir():raise ValueError("Choose new output directory")
     if args.action=="propose":
         m,t,im=propose(args.reference,args.svg,provider=args.provider,binary=args.codex,consent=args.consent);save_proposal(args.output,m,t,im);report=t
+    elif args.action=="review":
+        with args.manifest.open("rb") as f:manifest=parse(f.read(65537))
+        _,_,preview=review_manifest(args.reference,args.svg,manifest)
+        args.output.mkdir();preview.save(args.output/"review.png");report={"review_only":True,"regions":len(manifest["regions"]),"source_unchanged":True}
     else:
         with args.manifest.open("rb") as f:manifest=parse(f.read(65537))
         root,report=apply_reviewed(args.reference,args.svg,manifest,confirmed=args.confirmed)
