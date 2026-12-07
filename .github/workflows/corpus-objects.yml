@@ -1,0 +1,40 @@
+name: V3.5.50 new SCI figure object acceptance
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'benchmarks/corpus_objects.py'
+      - 'benchmarks/corpus_object_regions.json'
+      - '.github/workflows/corpus-objects.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  objects:
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [stroke-autophagy, ipf-fibroblast, sepsis-aki]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -c requirements-stage1.lock .
+      - name: Retrieve exact first-run diagnostic artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 47832283093 --name "corpus-${{ matrix.sample }}" --dir first-run
+      - run: python -m benchmarks.corpus_objects --sample ${{ matrix.sample }} --input first-run --output object-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: new-objects-${{ matrix.sample }}
+          path: object-results/
+          if-no-files-found: warn

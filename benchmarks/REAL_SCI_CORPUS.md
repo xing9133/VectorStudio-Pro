@@ -86,3 +86,18 @@ The first-run IPF result remains 0.96899 but is not a successful second-run
 reproduction. The corpus accepts a local exact original via --local-source
 and reports received/expected digests for mismatches; never repin silently.
 New default GUI and source changes still require regression verification.
+
+
+## V3.5.50.2 first object-level expansion
+
+Three of the first-batch actual source figures were visually inspected
+and nine rough development contours added (brain and microglia, two
+receptor glyphs and a pathway node, bacterial cluster, kidneys and a
+workflow node). The existing first-run Cell64 SVG bytes and publisher
+payloads are SHA256-pinned, retrieved from run 47832283093 artifacts
+rather than relying on a changing CDN. If artifacts expire, the job fails
+rather than replacing the source. For each object run the existing seven
+operation diagnostic and attempt same-canvas grouping. Correct source
+attribution is passed to the local collection test. Contours may include
+nearby connected paths and are not expert completeness truth. This batch
+does not yet run SAM on these new images or test ten unique figures.

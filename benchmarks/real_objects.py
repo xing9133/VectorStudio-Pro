@@ -27,7 +27,7 @@ def delta(a,b):
     return np.any(np.asarray(a.convert("RGBA"))!=np.asarray(b.convert("RGBA")),axis=2)
 
 
-def diagnostics(doc,points,out,*,label="Mitochondrion development contour"):
+def diagnostics(doc,points,out,*,label="Mitochondrion development contour",credit=CREDIT):
     """Execute isolated operations; record each failure, never certify completeness."""
     out=Path(out);out.mkdir(exist_ok=False)
     before=doc.preview();state=xml(doc.root)
@@ -121,7 +121,7 @@ def diagnostics(doc,points,out,*,label="Mitochondrion development contour"):
         return {"undo_exact":True,"replacement_asset":"original synthetic test symbol"}
     def collection():
         d=fresh();lib=Library(out/"local-library")
-        kw=dict(provenance=CREDIT,license="CC BY 4.0; verify figure-specific attribution",confirmed=True)
+        kw=dict(provenance=credit,license="CC BY 4.0; verify figure-specific attribution",confirmed=True)
         a=collect_selection(d,[key],lib,label,**kw)
         b=collect_selection(d,[key],lib,label,**kw)
         if a["id"]!=b["id"] or b["new"]:raise AssertionError("Deduplication failed")
