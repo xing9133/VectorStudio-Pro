@@ -1,7 +1,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from vectorstudio.svg_document import SVGDocument, xml
+from vectorstudio.svg_document import SVGDocument, xml, render
 from vectorstudio.scientific_objects import confirm, pick_units, export_selection
 
 SVG='<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100" viewBox="0 0 160 100"><rect id="outer" x="10" y="10" width="40" height="40" fill="#aa8844"/><rect id="keep" x="75" y="10" width="20" height="20" fill="#008855"/><circle id="inner" cx="30" cy="30" r="10" fill="#eeeecc"/></svg>'
