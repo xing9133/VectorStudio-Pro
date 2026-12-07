@@ -1,0 +1,62 @@
+[
+  {
+    "id": "baseline",
+    "split": "development",
+    "kind": "mechanism",
+    "credit": "Pharmaceuticals 14(5), 416 (2021), Figure 2; Moraes et al.",
+    "article": "https://doi.org/10.3390/ph14050416",
+    "license": "CC BY 4.0 (article; check figure-specific third-party exclusions before reuse)",
+    "download": "https://mdpi-res.com/pharmaceuticals/pharmaceuticals-14-00416/article_deploy/html/images/pharmaceuticals-14-00416-g002-550.jpg",
+    "sha256": "cdb3070ba5b1bbda35210bf7abd6dc4ef67426e61c7286708985cf8ee76138b5"
+  },
+  {
+    "id": "stroke-autophagy",
+    "split": "new",
+    "kind": "mechanism",
+    "credit": "Microglial Autophagy and Mitophagy in Ischemic Stroke: From Dual Roles to Therapeutic Modulation, Biology 14(9), 1269 (2025), Figure 2",
+    "article": "https://doi.org/10.3390/biology14091269",
+    "license": "CC BY 4.0 (article; check figure-specific third-party exclusions before reuse)",
+    "download": "https://mdpi-res.com/biology/biology-14-01269/article_deploy/html/images/biology-14-01269-g002-550.jpg",
+    "sha256": null
+  },
+  {
+    "id": "stroke-prisma",
+    "split": "new",
+    "kind": "workflow",
+    "credit": "Microglial Autophagy and Mitophagy in Ischemic Stroke: From Dual Roles to Therapeutic Modulation, Biology 14(9), 1269 (2025), Figure 1",
+    "article": "https://doi.org/10.3390/biology14091269",
+    "license": "CC BY 4.0 (article; check figure-specific third-party exclusions before reuse)",
+    "download": "https://mdpi-res.com/biology/biology-14-01269/article_deploy/html/images/biology-14-01269-g001-550.jpg",
+    "sha256": null
+  },
+  {
+    "id": "ipf-fibroblast",
+    "split": "new",
+    "kind": "mechanism",
+    "credit": "Cellular and Molecular Mechanisms in Idiopathic Pulmonary Fibrosis, Advances in Respiratory Medicine 91(1), 5 (2023), Figure 4",
+    "article": "https://doi.org/10.3390/arm91010005",
+    "license": "CC BY 4.0 (article; check figure-specific third-party exclusions before reuse)",
+    "download": "https://mdpi-res.com/arm/arm-91-00005/article_deploy/html/images/arm-91-00005-g004-550.jpg",
+    "sha256": null
+  },
+  {
+    "id": "sepsis-aki",
+    "split": "new",
+    "kind": "mechanism",
+    "credit": "Sepsis and Acute Kidney Injury: A Review Focusing on the Bidirectional Interplay, IJMS 23(16), 9159 (2022), Figure 1",
+    "article": "https://doi.org/10.3390/ijms23169159",
+    "license": "CC BY 4.0 (article; check figure-specific third-party exclusions before reuse)",
+    "download": "https://mdpi-res.com/ijms/ijms-23-09159/article_deploy/html/images/ijms-23-09159-g001-550.jpg",
+    "sha256": null
+  },
+  {
+    "id": "clinical-flow",
+    "split": "new",
+    "kind": "workflow",
+    "credit": "Early Renal Microcirculatory Perfusion Patterns in Sepsis: Associations with SA-AKI Trajectories in the Emergency Department, Diagnostics 16(8), 1153 (2026), Figure 1",
+    "article": "https://doi.org/10.3390/diagnostics16081153",
+    "license": "CC BY 4.0 (article; check figure-specific third-party exclusions before reuse)",
+    "download": "https://mdpi-res.com/diagnostics/diagnostics-16-01153/article_deploy/html/images/diagnostics-16-01153-g001-550.jpg",
+    "sha256": null
+  }
+]
