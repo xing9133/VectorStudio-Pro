@@ -71,3 +71,5 @@ must inspect the cleared and final previews. No blanket removal, no
 semantic completeness guarantee. This is not yet actual published-image
 replacement acceptance; synthetic fixture covers a shared path and
 independent new-object movement. New regression results pending.
+
+Real R4 acceptance reuses the exact first-run publisher/whole-trace bytes and the nine archived R1 local traces. Each case selects the earlier rough-polygon candidate group, tests exact-coordinate replacement, strict native audit, standalone export, independent movement and both undo transactions. Reports old cleared pixel counts, not the completeness of old removal. All failures retained. The synthetic shared-path test passed in the first R4 corpus job; real R4 and full regression still pending.

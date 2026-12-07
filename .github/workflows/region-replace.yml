@@ -1,0 +1,43 @@
+name: Region-first real registered replacement acceptance
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'vectorstudio/region_replace.py'
+      - 'benchmarks/region_replace_real.py'
+      - '.github/workflows/region-replace.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replacement:
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [stroke-autophagy, ipf-fibroblast, sepsis-aki]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -c requirements-stage1.lock .
+      - run: python -m unittest discover -s tests -p test_region_replace.py -v
+      - name: Retrieve exact previous original and local trace artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 47832283093 --name "corpus-${{ matrix.sample }}" --dir first-run
+          gh run download 47841234423 --name "region-first-${{ matrix.sample }}" --dir local-results
+      - run: python -m benchmarks.region_replace_real --sample ${{ matrix.sample }} --input first-run --local local-results --output replacement-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: replacement-${{ matrix.sample }}
+          path: replacement-results/
+          if-no-files-found: warn
