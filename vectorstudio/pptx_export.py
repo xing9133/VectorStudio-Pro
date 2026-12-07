@@ -398,7 +398,15 @@ def export(source, output, runtime):
         raise ValueError("output must end in .pptx")
     if output.exists() or output.is_symlink():
         raise FileExistsError(output)
-    data=_read(source)
+    original=_read(source)
+    data=original;clip_report={"materialized":False}
+    if b"clip-path" in original:
+        from .pptx_clip import materialize
+        try:data,clip_report=materialize(source)
+        except (ValueError,RuntimeError,TypeError) as exc:
+            # Existing pinned backend still handles its previously supported
+            # redundant full-canvas clips. Never remove an unverified clip.
+            clip_report["normalization_rejected"]=str(exc)[:300]
     info=preflight(data)
     with TemporaryDirectory(prefix=".vectorstudio-pptx-",dir=output.parent) as tmp:
         work=Path(tmp)
@@ -416,7 +424,8 @@ def export(source, output, runtime):
         result=audit_pptx(staged,expected)
         result["wide_text_boxes_adjusted"]=widened
         result["native_stroke_styles_restored"]=restored_strokes
-        if sha256(_read(source)).digest()!=sha256(data).digest():
+        result["clip_materialization"]=clip_report
+        if sha256(_read(source)).digest()!=sha256(original).digest():
             raise ValueError("source changed during export")
         os.link(staged,output)
     return {**result,"output":str(output)}
