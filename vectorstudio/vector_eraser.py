@@ -60,6 +60,20 @@ def propose_brush(doc,keys,points,radius):
     cut=brush_path(points,radius,before.size)
     return _propose(doc,keys,cut,_native_mask(doc.root,cut),before)
 
+def propose_strokes(doc,keys,strokes):
+    """Union independent strokes without joining their endpoints; one undo."""
+    if not 1<=len(strokes)<=16 or sum(len(s["points"]) for s in strokes)>512:
+        raise ValueError("Use 1–16 strokes and at most 512 total samples")
+    before=doc.preview()
+    cut=None
+    for stroke in strokes:
+        part=brush_path(stroke["points"],stroke["radius"],before.size)
+        cut=part if cut is None else pathops.op(cut,part,pathops.PathOp.UNION)
+    proposal=_propose(doc,keys,cut,_native_mask(doc.root,cut),before)
+    proposal["stroke_count"]=len(strokes)
+    return proposal
+
+
 def _propose(doc,keys,world_cut,mask,before):
     keys=list(dict.fromkeys(keys))
     if not 1<=len(keys)<=32:raise ValueError("Select 1–32 flat vector paths")

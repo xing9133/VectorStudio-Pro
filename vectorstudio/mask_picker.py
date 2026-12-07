@@ -79,39 +79,91 @@ def review(parent,result,callback):
     dlg.protocol("WM_DELETE_WINDOW",close);dlg.grab_set()
 
 
-class BrushPicker(PolygonPicker):
-    """One continuous brush stroke per preview; radius in source pixels."""
+class BrushPicker:
+    """Independent strokes with per-stroke radius; preview before one commit."""
     def __init__(self,parent,image,region,callback):
-        super().__init__(parent,image,region,callback)
-        self.window.title("自由笔刷矢量橡皮擦")
-        self.radius=tk.DoubleVar(self.window,8)
-        controls=ttk.Frame(self.window,padding=5);controls.pack(fill="x")
-        ttk.Label(controls,text="笔刷半径（原图像素）").pack(side="left")
+        self.callback=callback;self.region=tuple(region);self.strokes=[]
+        self.active=False;self.overflow=False;self.previous=parent.grab_current()
+        x,y,X,Y=self.region;crop=image.crop(self.region).convert("RGB")
+        if min(crop.size)<2:raise ValueError("Region too small")
+        scale=min(5.,740/crop.width,470/crop.height)
+        size=(max(1,round(crop.width*scale)),max(1,round(crop.height*scale)))
+        self.sx=size[0]/crop.width;self.sy=size[1]/crop.height
+        self.window=w=tk.Toplevel(parent);w.title("连续多笔矢量橡皮擦");w.transient(parent)
+        ttk.Label(w,text="拖动鼠标擦除，松开后可继续下一笔；[ / ] 调整下一笔半径，撤回仅删除最后一笔。",padding=8,wraplength=740).pack()
+        self.canvas=tk.Canvas(w,width=size[0],height=size[1],highlightthickness=0)
+        self.canvas.pack(padx=8)
+        self.photo=ImageTk.PhotoImage(crop.resize(size,Image.Resampling.LANCZOS),master=w)
+        self.canvas.create_image(0,0,image=self.photo,anchor="nw")
+        self.radius=tk.DoubleVar(w,8)
+        controls=ttk.Frame(w,padding=5);controls.pack(fill="x")
+        ttk.Label(controls,text="下一笔半径（原图像素）").pack(side="left")
         ttk.Scale(controls,from_=1,to=64,variable=self.radius,command=lambda _:self.draw()).pack(side="left",fill="x",expand=True)
+        bar=ttk.Frame(w,padding=8);bar.pack(fill="x")
+        ttk.Button(bar,text="撤回最后一笔",command=self.undo).pack(side="left")
+        ttk.Button(bar,text="清空",command=self.clear).pack(side="left",padx=3)
+        ttk.Button(bar,text="预览擦除",command=self.accept).pack(side="right")
+        self.status=tk.StringVar(w)
+        ttk.Label(w,textvariable=self.status,padding=6).pack()
         self.canvas.bind("<Button-1>",self.start)
         self.canvas.bind("<B1-Motion>",self.drag)
-        self.draw()
+        self.canvas.bind("<ButtonRelease-1>",self.release)
+        w.bind("<KeyPress-bracketleft>",lambda _:self.adjust(-2))
+        w.bind("<KeyPress-bracketright>",lambda _:self.adjust(2))
+        w.bind("<Control-z>",lambda _:self.undo())
+        w.protocol("WM_DELETE_WINDOW",self.close);w.grab_set();self.canvas.focus_set();self.draw()
+
+    def adjust(self,step):
+        self.radius.set(min(64,max(1,self.radius.get()+step)));self.draw()
 
     def start(self,event):
-        self.points=[];self.drag(event)
+        if self.overflow or len(self.strokes)>=16 or self.count()>=512:
+            self.status.set("达到笔迹上限，请撤回或清空后继续。");return
+        self.strokes.append({"points":[],"radius":float(self.radius.get())})
+        self.active=True;self.drag(event)
+
+    def count(self):
+        return sum(len(s["points"]) for s in self.strokes)
 
     def drag(self,event):
+        if not self.active:return
         x,y,X,Y=self.region
         p=(max(x,min(X,x+event.x/self.sx)),max(y,min(Y,y+event.y/self.sy)))
-        if len(self.points)>=256:return
-        if not self.points or (p[0]-self.points[-1][0])**2+(p[1]-self.points[-1][1])**2>=1:
-            self.points.append(p);self.draw()
+        points=self.strokes[-1]["points"]
+        if points and (p[0]-points[-1][0])**2+(p[1]-points[-1][1])**2<1:return
+        if len(points)>=256 or self.count()>=512:
+            self.overflow=True;self.active=False;self.draw();return
+        points.append(p);self.draw()
+
+    def release(self,event):
+        self.drag(event);self.active=False
+
+    def undo(self):
+        self.active=False;self.overflow=False
+        if self.strokes:self.strokes.pop()
+        self.draw()
+
+    def clear(self):
+        self.active=False;self.overflow=False;self.strokes=[];self.draw()
 
     def draw(self):
         self.canvas.delete("outline")
         x,y,_,_=self.region
-        pts=[((a-x)*self.sx,(b-y)*self.sy) for a,b in self.points]
-        radius=self.radius.get()*min(self.sx,self.sy)
-        if len(pts)>1:self.canvas.create_line(*[v for p in pts for v in p],fill="#ff8b00",width=max(2,2*radius),capstyle=tk.ROUND,joinstyle=tk.ROUND,stipple="gray50",tags="outline")
-        elif pts:
-            a,b=pts[0];self.canvas.create_oval(a-radius,b-radius,a+radius,b+radius,outline="#ff8b00",width=2,tags="outline")
-        self.status.set(f"拖动鼠标绘制一笔；半径 {self.radius.get():.1f}px；{len(pts)} / 256 采样点")
+        for stroke in self.strokes:
+            pts=[((a-x)*self.sx,(b-y)*self.sy) for a,b in stroke["points"]]
+            radius=stroke["radius"]*min(self.sx,self.sy)
+            if len(pts)>1:self.canvas.create_line(*[v for p in pts for v in p],fill="#ff8b00",width=max(2,2*radius),capstyle=tk.ROUND,joinstyle=tk.ROUND,stipple="gray50",tags="outline")
+            elif pts:
+                a,b=pts[0];self.canvas.create_oval(a-radius,b-radius,a+radius,b+radius,outline="#ff8b00",width=2,tags="outline")
+        suffix="；最后一笔超限，请撤回" if self.overflow else ""
+        self.status.set(f"{len(self.strokes)}/16 笔；{self.count()}/512 采样点；下一笔半径 {self.radius.get():.1f}px"+suffix)
 
     def accept(self):
-        if not self.points:self.status.set("请先绘制一笔");return
-        points=list(self.points);radius=self.radius.get();self.close();self.callback(points,radius)
+        if self.overflow or not self.strokes or self.active:
+            self.status.set("请先完成笔迹；超限时撤回最后一笔。");return
+        strokes=[{"points":list(s["points"]),"radius":s["radius"]} for s in self.strokes]
+        self.close();self.callback(strokes)
+
+    def close(self):
+        self.window.destroy()
+        if self.previous is not None and self.previous.winfo_exists():self.previous.grab_set()

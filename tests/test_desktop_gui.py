@@ -77,6 +77,27 @@ class DesktopGuiTests(unittest.TestCase):
         # starting background workers; Tcl interpreters are thread-affine.
         gc.collect()
 
+    def test_multistroke_brush_dialog(self):
+        import tkinter as tk
+        from types import SimpleNamespace
+        from PIL import Image
+        from vectorstudio.mask_picker import BrushPicker
+        root=tk.Tk();result=[]
+        try:
+            picker=BrushPicker(root,Image.new("RGBA",(160,100),"white"),(0,0,160,100),result.append)
+            root.update()
+            picker.start(SimpleNamespace(x=25,y=30));picker.release(SimpleNamespace(x=55,y=30))
+            picker.adjust(4)
+            picker.start(SimpleNamespace(x=110,y=60));picker.release(SimpleNamespace(x=145,y=60))
+            self.assertEqual(len(picker.strokes),2)
+            self.assertEqual([s["radius"] for s in picker.strokes],[8,12])
+            picker.undo();self.assertEqual(len(picker.strokes),1)
+            picker.start(SimpleNamespace(x=100,y=60));picker.release(SimpleNamespace(x=145,y=60))
+            picker.accept()
+            self.assertEqual(len(result),1);self.assertEqual(len(result[0]),2)
+            self.assertEqual([s["radius"] for s in result[0]],[8,12])
+        finally:root.destroy()
+
     def test_import_trace_compare_and_save(self):
         import tkinter as tk
         from vectorstudio.desktop import Desktop

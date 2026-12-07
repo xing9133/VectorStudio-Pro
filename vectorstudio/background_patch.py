@@ -13,7 +13,7 @@ from .polygon_cut import polygon,path_data
 from .vector_eraser import _native_mask
 S="{"+NS+"}"
 
-def propose(doc,anchor,points,color,*,end_color=None):
+def propose(doc,anchor,points,color,*,end_color=None,gradient_points=None):
     doc.require_editable(anchor)
     node=doc.nodes[anchor]
     if doc.parents.get(node) is not doc.root or tag(node) not in {"path","rect","ellipse","circle","polygon"} or node.get("data-vs-object-set"):
@@ -21,6 +21,11 @@ def propose(doc,anchor,points,color,*,end_color=None):
     if not re.fullmatch(r"#[0-9a-fA-F]{6}",color) or (end_color is not None and not re.fullmatch(r"#[0-9a-fA-F]{6}",end_color)):
         raise ValueError("Choose RGB hex colors")
     before=doc.preview();W,H=before.size
+    if gradient_points is not None:
+        import math
+        if end_color is None or len(gradient_points)!=2 or any(len(p)!=2 or not all(math.isfinite(v) for v in p) or not (0<=p[0]<=W and 0<=p[1]<=H) for p in gradient_points):
+            raise ValueError("Invalid gradient sample points")
+        if math.dist(*gradient_points)<2:raise ValueError("Gradient sample points are too close")
     if tuple(doc.viewbox)!=(0,0,W,H) or W*H>16_000_000 or set(doc.root.attrib)-{"viewBox","width","height","version","id","preserveAspectRatio"}:
         raise ValueError("Native registered canvas required")
     cut=polygon(points,(W,H))
@@ -39,7 +44,11 @@ def propose(doc,anchor,points,color,*,end_color=None):
     if end_color is not None:
         gid=f"vs-background-gradient-{serial}"
         defs=ET.Element(S+"defs")
-        g=ET.SubElement(defs,S+"linearGradient",{"id":gid,"x1":"0%","y1":"0%","x2":"100%","y2":"0%"})
+        attrs={"id":gid,"x1":"0%","y1":"0%","x2":"100%","y2":"0%"}
+        if gradient_points is not None:
+            (x,y),(X,Y)=gradient_points
+            attrs.update(gradientUnits="userSpaceOnUse",x1=str(x),y1=str(y),x2=str(X),y2=str(Y))
+        g=ET.SubElement(defs,S+"linearGradient",attrs)
         ET.SubElement(g,S+"stop",{"offset":"0%","stop-color":color})
         ET.SubElement(g,S+"stop",{"offset":"100%","stop-color":end_color})
         root.insert(index+1,defs);index+=1;fill="url(#"+gid+")"

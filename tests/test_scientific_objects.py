@@ -268,3 +268,37 @@ class BatchAndEraserTests(unittest.TestCase):
             apply(d,q,confirmed=True)
             self.assertEqual(d.preview().getpixel((30,30))[:3],(170,204,238))
             d.undo();self.assertEqual(xml(d.root),state)
+
+
+    def test_multistroke_no_bridge_and_atomic_undo(self):
+        from vectorstudio.vector_eraser import propose_strokes,apply
+        source='<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100" viewBox="0 0 160 100"><rect id="bg" width="160" height="100" fill="#aaccee"/><rect id="residue" x="10" y="20" width="140" height="60" fill="#cc8844"/><rect id="other" x="35" y="35" width="10" height="10" fill="#008855"/></svg>'
+        with TemporaryDirectory() as tmp:
+            p=Path(tmp)/"source.svg";p.write_text(source);d=SVGDocument(p);state=xml(d.root)
+            strokes=[{"points":[(25,40),(45,40)],"radius":6},{"points":[(110,50),(130,50)],"radius":12}]
+            q=propose_strokes(d,["residue"],strokes)
+            self.assertEqual(q["stroke_count"],2);self.assertEqual(q["outside_changed_pixels"],0)
+            self.assertEqual(xml(d.root),state)
+            apply(d,q,confirmed=True)
+            im=d.preview()
+            self.assertEqual(im.getpixel((28,40))[:3],(170,204,238))
+            self.assertEqual(im.getpixel((120,50))[:3],(170,204,238))
+            self.assertEqual(im.getpixel((80,45))[:3],(204,136,68))
+            self.assertEqual(im.getpixel((40,40))[:3],(0,136,85))
+            self.assertEqual(im.getpixel((120,59))[:3],(170,204,238))
+            d.undo();self.assertEqual(xml(d.root),state)
+            with self.assertRaises(ValueError):propose_strokes(d,["residue"],strokes*9)
+
+    def test_two_point_gradient_patch(self):
+        from vectorstudio.background_patch import propose,apply
+        source='<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100" viewBox="0 0 160 100"><rect id="bg" width="160" height="100" fill="#ffffff"/><rect id="residue" x="20" y="20" width="80" height="60" fill="#cc8844"/></svg>'
+        with TemporaryDirectory() as tmp:
+            p=Path(tmp)/"source.svg";p.write_text(source);d=SVGDocument(p);state=xml(d.root)
+            points=[(21,21),(99,21),(99,79),(21,79)]
+            q=propose(d,"residue",points,"#000000",end_color="#ffffff",gradient_points=[(60,20),(60,80)])
+            self.assertEqual(q["outside_changed_pixels"],0)
+            apply(d,q,confirmed=True);im=d.preview()
+            self.assertLess(im.getpixel((60,30))[0],im.getpixel((60,70))[0])
+            self.assertEqual(im.getpixel((35,50)),im.getpixel((85,50)))
+            d.undo();self.assertEqual(xml(d.root),state)
+            with self.assertRaises(ValueError):propose(d,"residue",points,"#000000",end_color="#ffffff",gradient_points=[(60,20),(60,20)])

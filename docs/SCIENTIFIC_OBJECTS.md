@@ -233,3 +233,21 @@ the existing preview/undo/outside-pixel gate. New tests check sampling,
 mixed/transparent cases and the patch roundtrip. The OCR GUI mock now
 accepts the new protected preview keywords and acknowledges the intentionally
 incomplete-text save warning. Actual workflow results remain required.
+
+
+### V3.5.47 remaining precision tools
+
+At 776a976 all six triggered workflows passed, including the eyedropper
+and updated protected OCR GUI regression. The next increment adds a
+multi-stroke brush: at most 16 independent strokes, 512 total sampled
+points, radius stored per stroke, [ / ] changes the next brush size,
+Ctrl+Z inside the picker retracts the most recent stroke. Geometry uses
+one union of separate sweeps with no bridge between strokes. The final
+preview includes the full affected footprint, and applying is one undo
+transaction. Two-point sampled gradient patches use explicit opaque
+composite sample colors and native user-space gradient endpoints; this
+is user-directed visual repair, not automatic recovery of hidden anatomy.
+Tests exercise independent brush footprints, preserved unselected geometry,
+undo, gradient direction, and real Tk dialog construction and callbacks.
+The new tests must pass before stage completion. Actual published-figure
+manual retouch evaluation is still outstanding.

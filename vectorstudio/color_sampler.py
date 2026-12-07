@@ -12,7 +12,7 @@ def sample(image,x,y,*,radius=0):
     if not len(opaque):raise ValueError("No opaque color in sample")
     rgb=np.round(np.median(opaque,axis=0)).astype(int)
     spread=int(np.max(np.abs(opaque.astype(int)-rgb)))
-    return {"color":"#"+''.join(f"{v:02x}" for v in rgb),"opaque_samples":len(opaque),"spread":spread,"mixed":spread>20}
+    return {"color":"#"+''.join(f"{v:02x}" for v in rgb),"point":[x+.5,y+.5],"opaque_samples":len(opaque),"spread":spread,"mixed":spread>20}
 
 def pick(parent,image,region,callback):
     import tkinter as tk
