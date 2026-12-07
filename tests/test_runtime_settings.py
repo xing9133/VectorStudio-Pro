@@ -37,12 +37,16 @@ class CompactDesktopTests(unittest.TestCase):
             with patch("vectorstudio.runtime_settings.load",return_value={}):
                 d=Desktop(root)
             root.geometry("1024x640+0+0");root.update()
-            for w in (d.open_button,d.start_button,d.editor_button,d.pptx_button,d.engine_config,d.ocr_button):
+            for w in (d.open_button,d.start_button,d.editor_button,d.pptx_button,d.engine_config,d.region_trace_button,d.objects_button):
                 self.assertTrue(w.winfo_ismapped())
                 self.assertGreaterEqual(w.winfo_rootx(),root.winfo_rootx())
                 self.assertLessEqual(w.winfo_rootx()+w.winfo_width(),root.winfo_rootx()+root.winfo_width()+1)
                 self.assertLessEqual(w.winfo_rooty()+w.winfo_height(),root.winfo_rooty()+root.winfo_height()+1)
             self.assertEqual(d.engine_choice.get(),"cell-precision-64")
+            self.assertFalse(d.preset.winfo_ismapped())
+            d.engine_choice.set("free-svg");d.engine_changed();root.update()
+            self.assertTrue(d.preset.winfo_ismapped())
+            d.engine_choice.set("cell-precision-64");d.engine_changed()
             self.assertEqual(str(d.objects_button["state"]),"disabled")
             d.configure_engine();root.update()
             self.assertIsInstance(d.runtime_dialog,RuntimeDialog)

@@ -16,14 +16,17 @@ class AssetPanel:
         search=ttk.Entry(self.frame,textvariable=self.query,width=22);search.pack(fill="x",pady=3)
         search.bind("<Return>",lambda _:self.refresh(reset=True))
         bar=ttk.Frame(self.frame);bar.pack(fill="x")
-        self.import_button=ttk.Button(bar,text="导入目录…",command=self.import_folder);self.import_button.pack(side="left")
-        self.ppt_button=ttk.Button(self.frame,text="导入 PPT / PPTX 素材…",command=self.import_pptx);self.ppt_button.pack(fill="x",pady=2)
-        self.pack_button=ttk.Button(self.frame,text="下载完整 Bioicons 素材包…",command=self.download_pack);self.pack_button.pack(fill="x",pady=2)
-        self.zip_button=ttk.Button(self.frame,text="导入 Bioicons ZIP…",command=self.import_pack);self.zip_button.pack(fill="x",pady=2)
-        self.manifest_button=ttk.Button(self.frame,text="导入任意科研 SVG ZIP…",command=self.import_manifest);self.manifest_button.pack(fill="x",pady=2)
-        self.servier_button=ttk.Button(self.frame,text="下载 Servier 官方素材…",command=self.download_servier);self.servier_button.pack(fill="x",pady=2)
+        self.import_button=ttk.Menubutton(bar,text="导入素材 ▾")
+        imports=tk.Menu(self.import_button,tearoff=False)
+        for title,fn in (("本地 SVG 目录…",self.import_folder),("PPT / PPTX 素材…",self.import_pptx),("Bioicons ZIP…",self.import_pack),("科研 SVG ZIP…",self.import_manifest)):
+            imports.add_command(label=title,command=fn)
+        self.import_button.configure(menu=imports);self.import_button.pack(side="left")
         ttk.Button(bar,text="搜索",command=lambda:self.refresh(reset=True)).pack(side="left")
-        self.catalog_button=ttk.Button(self.frame,text="BioCartoon 全来源素材目录…",command=self.open_catalog);self.catalog_button.pack(fill="x",pady=2)
+        self.catalog_button=ttk.Menubutton(self.frame,text="公共素材 ▾")
+        public=tk.Menu(self.catalog_button,tearoff=False)
+        for title,fn in (("Bioicons 素材包…",self.download_pack),("Servier 官方素材…",self.download_servier),("BioCartoon 素材目录…",self.open_catalog)):
+            public.add_command(label=title,command=fn)
+        self.catalog_button.configure(menu=public);self.catalog_button.pack(fill="x",pady=2)
         self.tree=ttk.Treeview(self.frame,show="tree",selectmode="browse",height=9)
         style=ttk.Style(self.frame);style.configure("AssetHub.Treeview",rowheight=64)
         self.tree.configure(style="AssetHub.Treeview")
@@ -38,6 +41,7 @@ class AssetPanel:
         ttk.Button(self.frame,text="替换画布选中对象…",command=self.replace_selected).pack(fill="x",pady=2)
         ttk.Button(self.frame,text="分类 / 标签 / 收藏…",command=self.metadata).pack(fill="x",pady=2)
         ttk.Button(self.frame,text="素材来源及许可…",command=self.show_sources).pack(fill="x",pady=2)
+        ttk.Button(self.frame,text="导出素材署名清单…",command=self.editor.export_attribution).pack(fill="x",pady=2)
         ttk.Label(self.frame,textvariable=self.notice,wraplength=190).pack(anchor="w")
         self.refresh()
         self.start(lambda:{"starter_added":seed(self.library)})
@@ -164,7 +168,7 @@ class AssetPanel:
 
     def start(self,fn):
         if self.future is not None:return
-        self.import_button.configure(state="disabled");self.ppt_button.configure(state="disabled");self.pack_button.configure(state="disabled");self.zip_button.configure(state="disabled");self.manifest_button.configure(state="disabled");self.servier_button.configure(state="disabled");self.catalog_button.configure(state="disabled");self.notice.set("正在本地索引素材…")
+        self.import_button.configure(state="disabled");self.catalog_button.configure(state="disabled");self.notice.set("正在本地索引素材…")
         self.future=self.pool.submit(fn);self.timer=self.frame.after(80,self.poll)
     def poll(self):
         self.timer=None
@@ -179,7 +183,7 @@ class AssetPanel:
                 if r.get("review_required_accepted"):self.notice.set(self.notice.get()+f"；待核实来源记录 {r['review_required_accepted']}")
                 if r["errors"]:messagebox.showinfo("导入报告",self.notice.get()+"\n"+"\n".join(f"{a['name']}: {a['reason']}" for a in r["errors"][:8]),parent=self.editor.window)
         except Exception as exc:self.notice.set("索引未完成："+str(exc))
-        finally:self.import_button.configure(state="normal");self.ppt_button.configure(state="normal");self.pack_button.configure(state="normal");self.zip_button.configure(state="normal");self.manifest_button.configure(state="normal");self.servier_button.configure(state="normal");self.catalog_button.configure(state="normal")
+        finally:self.import_button.configure(state="normal");self.catalog_button.configure(state="normal")
     def close(self):
         if self.future is not None and not self.future.done():
             self.notice.set("本地导入尚未结束。");return False

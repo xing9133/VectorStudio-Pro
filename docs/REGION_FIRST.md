@@ -164,3 +164,5 @@ decoding are deliberately retained; this is product surface reduction,
 not destructive deletion of old data or shared algorithms.
 Tests still exercise retired services by direct calls for compatibility.
 No EXE rebuild. New desktop visual and regression acceptance required.
+
+Asset panel imports/public downloads are grouped into two menus; keep attribution export in the library, not the reconstruction toolbar. The compact desktop regression previously referred to the retired OCR button (47852806960); update it to require the actual region trace and object recognition buttons and test conditional Free-Svg presets. Do not reinstate obsolete controls.
