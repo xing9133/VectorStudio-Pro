@@ -60,7 +60,7 @@ class CellContract(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)
             rt=object.__new__(LocalCellRuntime)
-            rt.checkout=root;rt.python=Path(sys.executable);rt.env={}
+            rt.checkout=root;rt.python=Path(sys.executable);rt.env={};rt.recovered=False
             with patch.object(rt,"run") as run:
                 rt.render(root/"source.png",root/"result.svg","precision-64")
                 args=run.call_args.args[0]
