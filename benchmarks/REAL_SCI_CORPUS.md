@@ -101,3 +101,28 @@ operation diagnostic and attempt same-canvas grouping. Correct source
 attribution is passed to the local collection test. Contours may include
 nearby connected paths and are not expert completeness truth. This batch
 does not yet run SAM on these new images or test ten unique figures.
+
+
+## V3.5.50.2 first object results and official SAM expansion
+
+Run 47835603962 passed all three jobs: 9/9 candidate groups, 63/63
+operation checks and 3/3 same-canvas grouping/delete checks. Sampled
+topmost hits were 104/108 (not 108/108; old diagnostic passes if at least
+one hit). Original polygon visible-change fractions were brain 79.60%,
+M0 28.22%, M1 41.73%, TGF-beta receptor 52.60%, Fas 72.88%, Caveolin-1
+78.36%, bacteria 66.07%, kidneys 84.32%, tissue swelling 84.75%.
+These figures demonstrate partial object editing, not complete cells.
+The default desktop workflow commit bf602e6 passed full Windows/Linux,
+PPTX and vector PDF regression (47835143793).
+
+The new three-job official SAM2.1 Tiny CPU workflow reuses the exact first
+run archived source and SVG, the pinned model/weights, and the same nine
+manual development polygons. Reports both predicted-mask visible-change
+coverage and change INSIDE the original polygon (fixed denominator);
+records changes outside that original polygon separately, not as a
+verified biological false positive. No masks are silently cropped.
+Each grouped candidate gets delete, strict 12/12 sampled topmost click,
+move/scale, duplicate/delete and native standalone export checks.
+Every test starts from the immutable grouped SVG. Unresolved prompts
+and operation failures stay in the denominator. No claim of semantic
+accuracy or actual SAM success until workflow results are available.
