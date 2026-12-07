@@ -1,0 +1,42 @@
+name: Actual SCI SVG preview performance
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'vectorstudio/svg_document.py'
+      - 'vectorstudio/preview_surface.py'
+      - 'benchmarks/preview_performance.py'
+      - '.github/workflows/preview-performance.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [stroke-autophagy, ipf-fibroblast, sepsis-aki]
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -c requirements-stage1.lock .
+      - run: python -m unittest discover -s tests -p test_preview_perf.py -v
+      - name: Retrieve exact archived whole-image SVG
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 47832283093 --name "corpus-${{ matrix.sample }}" --dir first-run
+      - run: python -m benchmarks.preview_performance --sample ${{ matrix.sample }} --input first-run --output perf-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preview-perf-${{ matrix.sample }}
+          path: perf-results/
+          if-no-files-found: warn
