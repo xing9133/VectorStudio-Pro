@@ -20,6 +20,7 @@ class PreviewPerfTests(unittest.TestCase):
                 self.assertEqual(spy.call_count,2);self.assertEqual(actual.tobytes(),render(d.root).tobytes())
                 self.assertTrue(d.undo());self.assertEqual(xml(d.root),before);self.assertEqual(d.preview().tobytes(),expected)
                 self.assertTrue(d.redo());self.assertEqual(d.preview().tobytes(),actual.tobytes())
+                self.assertEqual(spy.call_count,2)
                 # Direct XML mutation also invalidates the exact-byte key.
                 d.nodes["a"].set("fill","#ff0000");self.assertEqual(d.preview().tobytes(),render(d.root).tobytes())
                 self.assertNotEqual(d.preview().tobytes(),actual.tobytes())
@@ -48,3 +49,18 @@ class PreviewPerfTests(unittest.TestCase):
         for _ in range(20):r.request()
         self.assertEqual(r.pending,"after1");w.fn();self.assertEqual(calls,[1])
         r.request();r.destroy(SimpleNamespace(widget=w));self.assertIsNone(r.pending);self.assertEqual(w.cancelled,"after1")
+
+    def test_large_frame_and_bounded_two_frame_cache(self):
+        from vectorstudio.svg_document import RENDER_CACHE_BUDGET
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"large.svg";p.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="3300" height="2808" viewBox="0 0 3300 2808"><rect id="a" x="10" y="20" width="300" height="150" fill="#4488aa"/></svg>')
+            with patch("vectorstudio.svg_document.render",wraps=render) as spy:
+                d=SVGDocument(p);first=d.preview();self.assertEqual(spy.call_count,1)
+                d.move_many(["a"],10,0);second=d.preview()
+                self.assertEqual(spy.call_count,2)
+                self.assertTrue(d.undo());self.assertEqual(d.preview().tobytes(),first.tobytes())
+                self.assertTrue(d.redo());self.assertEqual(d.preview().tobytes(),second.tobytes())
+                self.assertEqual(spy.call_count,2)
+                self.assertLessEqual(d.render_cache_bytes(),RENDER_CACHE_BUDGET)
+                d.clear_render_cache();self.assertEqual(d.render_cache_bytes(),0);d.preview()
+                self.assertEqual(spy.call_count,3)

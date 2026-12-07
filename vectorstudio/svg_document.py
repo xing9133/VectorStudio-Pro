@@ -19,6 +19,8 @@ ET.register_namespace("xlink","http://www.w3.org/1999/xlink")
 OBJECTS={"g","path","rect","circle","ellipse","line","polyline","polygon","text","use"}
 DEFS={"defs","clipPath","mask","linearGradient","radialGradient","pattern","marker","symbol","filter"}
 IDENT=(1.,0.,0.,1.,0.,0.)
+# Combined retained pixel buffers and exact XML cache keys, per document.
+RENDER_CACHE_BUDGET=80*1024*1024
 NUM=r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
 
 def tag(node):
@@ -134,6 +136,7 @@ class SVGDocument:
         self._revision=0
         self._pick_bounds_cache=None
         self._render_cache=None
+        self._render_previous=None
         self._index()
         from .bio_links import sync
         sync(self,verify=True)
@@ -165,18 +168,36 @@ class SVGDocument:
         # directly before validating a candidate. Never return a mutable cache.
         data=xml(self.root)
         cached=self._render_cache
-        if cached is not None and cached[0]==data:
+        if cached is None:
+            self._render_previous=None
+        elif cached[0]==data:
             return cached[1].copy()
+        elif self._render_previous is not None and self._render_previous[0]==data:
+            self._render_cache,self._render_previous=self._render_previous,cached
+            return self._render_cache[1].copy()
         result=render(self.root)
         # Limit the supported canvas mapping to the full source viewBox.
         if result.width*result.height>16_000_000:
             raise ValueError("Editor canvas exceeds pixel limit")
         if abs(result.width/result.height-self.viewbox[2]/self.viewbox[3])>0.005:
             raise ValueError("Editor requires matching canvas and viewBox aspect ratios")
-        # One frame only; at most 32 MiB of retained RGBA pixels. Large
-        # documents continue to use the original uncached renderer.
-        self._render_cache=(data,result.copy()) if result.width*result.height<=8_000_000 else None
+        # Full-resolution frames only. Keep the preceding state when both
+        # frames plus their exact XML keys fit the per-document budget.
+        # Discard the older frame before allocating the new cached copy.
+        self._render_previous=None
+        cost=len(data)+result.width*result.height*4
+        if cost<=RENDER_CACHE_BUDGET:
+            if cached is not None and cost+len(cached[0])+cached[1].width*cached[1].height*4<=RENDER_CACHE_BUDGET:
+                self._render_previous=cached
+            self._render_cache=(data,result.copy())
+        else:self._render_cache=None
         return result
+
+    def render_cache_bytes(self):
+        return sum(len(k)+im.width*im.height*4 for k,im in (entry for entry in (self._render_cache,self._render_previous) if entry is not None))
+
+    def clear_render_cache(self):
+        self._render_cache=self._render_previous=None
 
     def _record(self,before):
         self.history.append(before)

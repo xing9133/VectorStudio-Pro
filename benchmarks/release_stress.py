@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
 from PIL import Image
-from vectorstudio.svg_document import SVGDocument,xml,tag
+from vectorstudio.svg_document import SVGDocument,xml,tag,RENDER_CACHE_BUDGET
 from vectorstudio.project_file import save_project,load_project
 from vectorstudio._free_svg.validate_vector_svg import audit_svg
 from vectorstudio.fusion import sha
@@ -39,7 +39,7 @@ def exercise(svg,source,out,scale,cycles):
     # Exercise bounded history separately, without retaining unbounded snapshots.
     for i in range(35 if scale==1 else 6):d.move_many([key],1,0)
     if len(d.history)>30 or d._history_bytes>96*1024*1024:raise ValueError("Undo history exceeds budget")
-    if d._render_cache is not None and d._render_cache[1].width*d._render_cache[1].height>8_000_000:raise ValueError("Preview cache exceeds budget")
+    if d.render_cache_bytes()>RENDER_CACHE_BUDGET:raise ValueError("Preview cache exceeds budget")
     final=out/f"edited-{scale}.svg";d.export(final);facts=audit_svg(final,strict_ids=True,allow_raster=False)
     if facts["status"]!="PASS" or facts["raster_node_count"]:raise ValueError("SVG audit failed")
     # Original registered reference remains native source pixels, even for the enlarged render viewport.
@@ -48,7 +48,7 @@ def exercise(svg,source,out,scale,cycles):
     if pixel_hash(ref)!=pixel_hash(source) or pixel_hash(reloaded.preview())!=pixel_hash(d.preview()):raise ValueError("Project roundtrip differs")
     row={"viewport":list(size),"scale":scale,"cycles":cycles,"edit_undo_redo_undo_operations":cycles*4,
          "median_cycle_ms":statistics.median(elapsed),"max_cycle_ms":max(elapsed),"peak_rss_mib_before":peak_before,"peak_rss_mib_after":rss(),
-         "history_entries":len(d.history),"history_bytes":d._history_bytes,"raster_nodes":facts["raster_node_count"],"project_roundtrip":True,"native_audit":True}
+         "history_entries":len(d.history),"history_bytes":d._history_bytes,"render_cache_bytes":d.render_cache_bytes(),"raster_nodes":facts["raster_node_count"],"project_roundtrip":True,"native_audit":True}
     del d,reloaded,ref;gc.collect()
     return row
 
