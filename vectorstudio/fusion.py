@@ -27,7 +27,7 @@ from .engine import read_diagram, trace_diagram
 from .cell_engine import trace_cell,safe_svg
 from ._free_svg.validate_vector_svg import audit_svg
 
-ENGINE="auto-fusion"
+from .engine_ids import FUSION_ENGINE as ENGINE
 MAX_METRIC_SIDE=1200
 MAX_HEATMAP_SIDE=1800
 

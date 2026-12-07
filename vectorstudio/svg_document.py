@@ -152,6 +152,15 @@ class SVGDocument:
         visit(self.root)
 
     def _validate_render(self):
+        # Reject oversized dimensions before invoking the native renderer.
+        # Transactions and programmatic callers may mutate root attributes.
+        dims=[]
+        for key,default in zip(("width","height"),self.viewbox[2:]):
+            raw=self.root.get(key,str(default)).strip()
+            if not re.fullmatch(NUM+r"(?:px)?",raw):raise ValueError("Editor requires numeric pixel canvas dimensions")
+            dims.append(float(raw.removesuffix("px")))
+        if not all(math.isfinite(v) and 0<v<=16000 for v in dims) or math.ceil(dims[0])*math.ceil(dims[1])>16_000_000:
+            raise ValueError("Editor canvas exceeds pixel limit")
         # Key by exact XML, not revision: callers also edit root attributes
         # directly before validating a candidate. Never return a mutable cache.
         data=xml(self.root)

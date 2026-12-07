@@ -16,8 +16,7 @@ from PIL import Image
 
 from .engine import PRESETS
 from .cell_engine import ENGINES
-from .codex_skill import ENGINE as CODEX_ENGINE
-from .fusion import ENGINE as FUSION_ENGINE
+from .engine_ids import CODEX_ENGINE,FUSION_ENGINE
 
 
 def worker_command(module,args):

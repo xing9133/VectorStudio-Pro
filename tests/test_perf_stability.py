@@ -63,3 +63,11 @@ class PerfStabilityTests(unittest.TestCase):
         self.assertEqual(window_size((1920,1080),(1420,850),(1024,640)),(1420,850))
         self.assertEqual(window_size((800,600),(1420,850),(1024,640)),(800,600))
         self.assertEqual(window_size((1280,800),(1420,850),(1024,640)),(1232,700))
+
+    def test_oversized_edit_rejected_before_render(self):
+        from unittest.mock import patch
+        from vectorstudio.svg_document import SVGDocument,xml
+        d=SVGDocument.blank(100,100);before=xml(d.root)
+        with patch("vectorstudio.svg_document.render",side_effect=AssertionError("oversized render called")):
+            with self.assertRaises(ValueError):d.change(lambda:d.root.set("width","100000"))
+        self.assertEqual(xml(d.root),before);self.assertFalse(d.history)

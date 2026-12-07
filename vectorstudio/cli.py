@@ -26,7 +26,7 @@ def main() -> int:
     trace.add_argument("--quality", choices=PRESETS, default="style")
     trace.add_argument("--overwrite", action="store_true")
     from .cell_engine import ENGINES
-    from .fusion import ENGINE as FUSION_ENGINE
+    from .engine_ids import FUSION_ENGINE
     trace.add_argument("--engine", choices=(*ENGINES,FUSION_ENGINE), default="free-svg")
     trace.add_argument("--cell-checkout", type=Path)
     trace.add_argument("--cell-python", type=Path)

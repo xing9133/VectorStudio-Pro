@@ -23,7 +23,7 @@ from .cell_engine import safe_svg
 from .engine import read_diagram, _supply_missing_ids
 from ._free_svg.validate_vector_svg import audit_svg
 
-ENGINE = "codex-skill"
+from .engine_ids import CODEX_ENGINE as ENGINE
 FLAGS = ("--sandbox","--skip-git-repo-check","--image","--ephemeral","--ignore-user-config")
 PROMPT = """Use the $free-svg skill staged at .agents/skills/free-svg/SKILL.md.
 Reconstruct only the attached schematic input.png as result.svg in this working directory.

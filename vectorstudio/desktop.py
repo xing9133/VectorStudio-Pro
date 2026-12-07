@@ -10,13 +10,11 @@ from tkinter import filedialog, messagebox, ttk, simpledialog
 
 from PIL import Image, ImageTk
 
-from .batch_dialog import BatchDialog
 from .desktop_job import TraceJob
 from .engine import PRESETS, read_diagram
 from .labels import _digest
 from .cell_engine import ENGINES
-from .codex_skill import ENGINE as CODEX_ENGINE
-from .fusion import ENGINE as FUSION_ENGINE
+from .engine_ids import CODEX_ENGINE,FUSION_ENGINE
 
 DEFAULT_ENGINE = "cell-precision-64"
 
@@ -385,6 +383,7 @@ class Desktop:
     def open_batch(self):
         if self.timer is not None:return
         if self.batch_dialog is None or not self.batch_dialog.window.winfo_exists():
+            from .batch_dialog import BatchDialog
             self.batch_dialog = BatchDialog(self.root, self.quality.get())
         self.batch_dialog.window.lift()
 
