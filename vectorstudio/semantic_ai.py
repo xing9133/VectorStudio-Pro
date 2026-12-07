@@ -112,6 +112,20 @@ def propose(source,svg,*,provider="codex",binary=None,consent=False):
     if sha(source)!=binding["reference_sha256"] or sha(svg)!=binding["source_sha256"]:raise ValueError("Source changed")
     return {"version":1,**binding,"regions":rows,"unresolved":notes,"review_required":True},transport,overlay(im,rows)
 
+def import_reply(source,svg,path):
+    """Import untrusted external model JSON; no network or auto approval."""
+    im,doc,binding=prepare(source,svg)
+    path=Path(path)
+    if path.is_symlink() or not path.is_file() or path.stat().st_size>65536:
+        raise ValueError("Choose a local JSON reply of at most 64 KiB")
+    digest=sha(path)
+    with path.open("rb") as stream:raw=parse(stream.read(65537))
+    rows,notes=normalize_reply(raw,im.size)
+    if sha(path)!=digest or sha(source)!=binding["reference_sha256"] or sha(svg)!=binding["source_sha256"]:
+        raise ValueError("Input changed")
+    return {"version":1,**binding,"regions":rows,"unresolved":notes,"review_required":True},{"provider":"external_json_import","reply_sha256":digest,"actual_model_requested":False,"model_provenance_verified":False},overlay(im,rows)
+
+
 def review_manifest(source,svg,manifest):
     im,doc,binding=prepare(source,svg)
     if not isinstance(manifest,dict) or set(manifest)!={"version","reference_sha256","source_sha256","canvas","regions","unresolved","review_required"} or type(manifest["version"]) is not int or manifest["version"]!=1 or manifest["review_required"] is not True:
@@ -147,12 +161,15 @@ def save_proposal(folder,manifest,transport,preview):
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__);sub=p.add_subparsers(dest="action",required=True)
     a=sub.add_parser("propose");a.add_argument("reference",type=Path);a.add_argument("svg",type=Path);a.add_argument("--provider",choices=("codex","deepseek"),default="codex");a.add_argument("--codex",type=Path);a.add_argument("--consent",action="store_true",required=True);a.add_argument("--output",type=Path,required=True)
+    imp=sub.add_parser("import-reply");imp.add_argument("reference",type=Path);imp.add_argument("svg",type=Path);imp.add_argument("reply",type=Path);imp.add_argument("--output",type=Path,required=True)
     b=sub.add_parser("apply");b.add_argument("reference",type=Path);b.add_argument("svg",type=Path);b.add_argument("manifest",type=Path);b.add_argument("--confirmed",action="store_true",required=True);b.add_argument("--output",type=Path,required=True)
     check=sub.add_parser("review");check.add_argument("reference",type=Path);check.add_argument("svg",type=Path);check.add_argument("manifest",type=Path);check.add_argument("--output",type=Path,required=True)
     args=p.parse_args(argv)
     if args.output.exists() or args.output.is_symlink() or not args.output.parent.is_dir():raise ValueError("Choose new output directory")
     if args.action=="propose":
         m,t,im=propose(args.reference,args.svg,provider=args.provider,binary=args.codex,consent=args.consent);save_proposal(args.output,m,t,im);report=t
+    elif args.action=="import-reply":
+        m,t,im=import_reply(args.reference,args.svg,args.reply);save_proposal(args.output,m,t,im);report=t
     elif args.action=="review":
         with args.manifest.open("rb") as f:manifest=parse(f.read(65537))
         _,_,preview=review_manifest(args.reference,args.svg,manifest)

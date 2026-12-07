@@ -21,7 +21,7 @@ class AIDrawDialog:
         ttk.Label(core,text="科研图形语义重建",font=("TkDefaultFont",14,"bold")).pack(anchor="w",pady=(0,8))
         ttk.Label(core,text="从已有高保真 SVG 开始。AI 提出对象位置，本地分组并检查；当前只保证候选，不保证完整分割。",wraplength=720).pack(anchor="w")
         for title,items in (
-            ("1 识别与分组（Codex 默认）",(("AI 通用对象识别",self.semantic_propose),("审阅后生成对象组",self.semantic_apply))),
+            ("1 识别与分组（Codex 默认）",(("AI 通用对象识别",self.semantic_propose),("导入视觉模型 JSON",self.semantic_import_reply),("审阅后生成对象组",self.semantic_apply))),
             ("2 可选精细分割（SAM 已单独安装时使用）",(("SAM 精细轮廓",self.semantic_refine_masks),("审阅掩膜并分组",self.semantic_apply_masks))),
             ("3 修复已有 SVG 与管理素材",(("SVG 局部精修",self.local_svg_edit),("生成素材仓库",self.open_vault),("导入已有 SVG",self.import_image_svg),("TT 2.6 SVG 缓存",self.import_tt_svg)))):
             frame=ttk.LabelFrame(core,text=title,padding=10);frame.pack(fill="x",pady=6)
@@ -319,6 +319,34 @@ class AIDrawDialog:
                 self.status.set("候选已保存至 "+str(folder)+"；尚未修改 SVG。")
             self.start(job,done)
         except Exception as exc:messagebox.showerror("识别未完成",str(exc)[:400],parent=self.window)
+    def semantic_import_reply(self):
+        from .semantic_ai import import_reply,save_proposal,INSTRUCTIONS
+        try:
+            inputs=self.semantic_inputs()
+            if not inputs:return
+            w=tk.Toplevel(self.window);w.title("外部视觉模型识别指令");w.transient(self.window)
+            ttk.Label(w,text="可将原图和以下指令交给支持视觉输入的模型。保存其纯 JSON 回复；不要提供 SVG 源码。",wraplength=760).pack(padx=10,pady=8)
+            text=tk.Text(w,width=95,height=20,wrap="word");text.pack(fill="both",expand=True,padx=10)
+            text.insert("1.0",INSTRUCTIONS);text.configure(state="disabled")
+            def copy_prompt():
+                w.clipboard_clear();w.clipboard_append(INSTRUCTIONS)
+            def choose():
+                path=filedialog.askopenfilename(parent=w,title="选择外部模型的 JSON 回复",filetypes=[("JSON","*.json")])
+                if not path:return
+                try:
+                    manifest,transport,preview=import_reply(*inputs,path)
+                    if not self.semantic_mask_review([("外部模型候选轮廓",preview)],"核对外部轮廓"):return
+                    folder=self.semantic_folder("external-semantic-proposal")
+                    if folder is None:return
+                    save_proposal(folder,manifest,transport,preview)
+                    self.status.set("外部候选已保存；未修改 SVG，可继续 SAM 分割或审阅分组。")
+                    w.destroy()
+                except Exception as exc:messagebox.showerror("导入未完成",str(exc)[:400],parent=w)
+            bar=ttk.Frame(w);bar.pack(pady=8)
+            ttk.Button(bar,text="复制识别指令",command=copy_prompt).pack(side="left",padx=4)
+            ttk.Button(bar,text="导入 JSON",command=choose).pack(side="left",padx=4)
+        except Exception as exc:messagebox.showerror("导入未完成",str(exc)[:400],parent=self.window)
+
     def semantic_apply(self):
         from .semantic_ai import apply_reviewed,review_manifest
         from .local_svg_patch import parse

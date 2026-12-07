@@ -46,4 +46,30 @@ class SemanticAITests(unittest.TestCase):
         for bad in ({"regions":[{**REPLY["regions"][0],"polygon":[[0,0],[2000,0],[0,100]]}],"unresolved":[]},{"regions":[REPLY["regions"][0],{**REPLY["regions"][0],"id":"overlap"}],"unresolved":[]},{"regions":[],"unresolved":[],"svg":"bad"}):
             with self.assertRaises(ValueError):normalize_reply(bad,(400,300))
         self.assertEqual(normalize_reply({"regions":[],"unresolved":["No isolated objects"]},(400,300)),([],["No isolated objects"]))
+    def test_localization_matching(self):
+        from vectorstudio.semantic_evaluation import evaluate
+        targets=[{"id":"a","label":"cell","polygon":[[20,20],[60,20],[60,60],[20,60]]},{"id":"b","label":"organelle","polygon":[[120,120],[160,120],[160,160],[120,160]]}]
+        proposals=[{**targets[0],"id":"p","label":"unknown"},{"id":"q","label":"other","polygon":[[220,20],[260,20],[260,60],[220,60]]}]
+        r=evaluate(proposals,targets,(400,300))
+        self.assertEqual(r["matched_targets"],1)
+        self.assertEqual(r["target_localization_recall"],.5)
+        self.assertEqual(r["mean_matched_iou"],1.)
+        self.assertEqual(r["unmatched_proposal_ids"],["q"])
+        self.assertFalse(r["label_correctness_verified"])
+        self.assertEqual(evaluate([],targets,(400,300))["matched_targets"],0)
+
+    def test_external_reply_import(self):
+        from vectorstudio.semantic_ai import import_reply
+        reply=self.p/"reply.json";reply.write_text(json.dumps(REPLY))
+        with patch("vectorstudio.semantic_ai.codex_proposal") as c,patch("vectorstudio.semantic_ai.deepseek_proposal") as d:
+            m,t,_=import_reply(self.ref,self.svg,reply)
+            c.assert_not_called();d.assert_not_called()
+        self.assertFalse(t["actual_model_requested"])
+        self.assertFalse(t["model_provenance_verified"])
+        self.assertTrue(m["review_required"])
+        self.assertEqual(len(m["regions"]),2)
+        with self.assertRaises(ValueError):apply_reviewed(self.ref,self.svg,m)
+        reply.write_text(json.dumps({**REPLY,"script":"bad"}))
+        with self.assertRaises(ValueError):import_reply(self.ref,self.svg,reply)
+
 if __name__=="__main__":unittest.main()

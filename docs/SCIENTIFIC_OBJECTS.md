@@ -314,3 +314,28 @@ test verifies a small cap skips a later component and the higher cap
 recovers it without changing the rendered canvas. Official real retry
 and regression results remain pending. Automatic AI object naming and
 held-out complex figures are still unverified.
+
+
+### External vision reply and localization evaluation
+
+At 930f4e1 the official SAM retry raised NLRP3 same-mask visible-change
+coverage from 789/1489 to 1316/1489 with 535 footprint tests. All six groups
+and 72 sampled clicks passed; the six-object mean coverage was 92.57%.
+The Cell Precision 64 real-object job passed; embedded Free-Svg failed.
+
+The external JSON import accepts the same strictly validated normalized
+polygon schema as Codex/DeepSeek, binds the exact reference and SVG hashes,
+requires review and never transmits files or calls a paid model. The GUI
+exposes a copyable prompt and a local JSON import. Imported provenance
+is not proof of an actual model call. The independent semantic evaluation
+CLI compares unique spatial matches at IoU >=0.5 against the fixed six
+development target contours. Label correctness requires human review;
+unmatched proposals are not necessarily false positives, since only six
+objects are annotated. The source must be the exact original publisher
+JPEG, not its re-encoded PNG. Example:
+
+    python -m vectorstudio.semantic_evaluation original.jpg baseline.svg benchmarks/real_object_regions.json --provider codex --consent --output ai-loc-results
+
+Alternatively use --reply response.json without a network call. No actual
+remote AI request was performed in this increment. Real model naming,
+unseen-image generalization and GUI interaction still require validation.
