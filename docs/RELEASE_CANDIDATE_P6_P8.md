@@ -25,3 +25,7 @@ Scope frozen: high-fidelity Cell64 default, Free-Svg optional fallback, regional
 - User-facing default and documentation must match current Cell64 selection, no automatic Codex selection.
 
 Do not mark release ready until the outstanding gates are closed or explicitly scoped out. No public release artifact is produced by this workflow.
+
+## Verified P6/P7 results (run 47940465463)
+All four jobs passed. Three archived figures exercised at native and 6x vector viewport: 144 edit/undo/redo/undo cycles (576 operations), plus 123 history-bound edit operations. All six SVG/project roundtrips passed, zero raster nodes, source hashes unchanged. Peak process RSS (MiB) at enlarged viewport: stroke 222.97, IPF 216.23, sepsis 219.68. Cycle medians native/enlarged (ms): stroke 308.49/1569.42, IPF 301.90/2749.98, sepsis 444.25/4920.67. This is a combined edit/preview/undo/redo/preview/undo cycle, not single click latency. High-resolution edit cycles remain relatively slow. No memory-leak-free claim from peak RSS.
+Five source-mode fresh-process startup samples per version (Linux virtual display): median import 342.99 -> 56.68 ms; first frame 425.50 -> 137.20 ms. All new samples avoid eager scikit-image and torch imports, default Cell64 preserved. Not frozen Windows EXE measurement; no size reduction claim. P8 full regression 47940465359 still needs final conclusions, with PDF and PPTX visual jobs passed at this check. Native high-resolution source, actual packaged EXE, complex clipped PPTX, multi-monitor and redistribution gates remain open.
