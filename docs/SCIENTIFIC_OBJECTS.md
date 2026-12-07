@@ -17,3 +17,16 @@ This is manual contour review, not a new automatic AI or SAM integration.
 A neutral Graphics wrapper may be flattened on a trial copy only if pixel exact.
 Undo restores the original wrapper and painter order. Stale proposals are rejected.
 Objects are marked candidate, never certified complete by the grouping algorithm.
+
+
+## V3.5.39–40 first nested editing increment
+
+Manual contour extraction now uses the existing precise footprint mode as well
+as conservative disconnected polygon splitting. This does not cut continuous
+cross-object paths. Enter/leave group scope selects immediate child groups
+without accidentally selecting the entire cell; deep path mode remains available.
+Reviewed/candidate scientific parent groups support sibling promotion, nested
+copy/paste, duplicate, delete, and standalone SVG export with retained affine
+ancestors. Non-neutral parent presentation, mixed-level selections and locked
+objects are rejected. Nested asset replacement and fully automatic hierarchical
+recognition are not implemented here. Regression fixtures are synthetic.

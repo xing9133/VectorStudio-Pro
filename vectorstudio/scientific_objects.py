@@ -36,13 +36,13 @@ def confirm(doc, keys, name):
     name = name.strip()
     if not 1 <= len(name) <= 80 or any(ord(c) < 32 for c in name):
         raise ValueError("Enter a valid object name")
-    members = doc._root_selection(keys)
-    ids = {n.get("id") for n in members for n in n.iter()}
+    parent,members = doc._scientific_siblings(keys)
+    ids = {child.get("id") for member in members for child in member.iter()}
     for set_name, set_keys in doc.object_sets().items():
         if ids.intersection(set_keys) and not set(set_keys) <= ids:
             raise ValueError("Select the complete named set first")
     before = doc.preview()
-    positions = [list(doc.root).index(n) for n in members]
+    positions = [list(parent).index(n) for n in members]
     occupied = {n.get("id") for n in doc.root.iter()}
     serial = 1
     while f"vs-science-{serial}" in occupied:
@@ -51,23 +51,31 @@ def confirm(doc, keys, name):
     accepted = None
     for pos in sorted(set((positions[0], positions[-1], positions[len(positions)//2]))):
         candidate = deepcopy(doc.root)
-        children = list(candidate)
+        container=candidate if parent is doc.root else next(n for n in candidate.iter() if n.get("id")==parent.get("id"))
+        children = list(container)
         group = ET.Element("{"+NS+"}g", {"id": key, "data-name": name,
                                           "data-vs-scientific-object": "reviewed"})
         for idx in positions:
             child = children[idx]
-            candidate.remove(child)
+            container.remove(child)
             for node in child.iter():
                 node.attrib.pop("data-vs-object-set", None)
             group.append(child)
-        candidate.insert(pos - sum(i < pos for i in positions), group)
+        container.insert(pos - sum(i < pos for i in positions), group)
         after = render(candidate)
         if after.size == before.size and after.tobytes() == before.tobytes():
             accepted = candidate
             break
     if accepted is None:
         raise ValueError("Grouping changes paint order; keep the logical set or review overlaps")
-    doc.change(lambda: setattr(doc, "root", accepted))
+    def action():
+        doc.root=accepted
+        doc._index()
+        from .bio_links import sync
+        sync(doc)
+        if render(doc.root).tobytes()!=before.tobytes():
+            raise ValueError("Dynamic links changed rendering")
+    doc.change(action)
     return key
 
 
@@ -77,15 +85,26 @@ def export_selection(doc, keys, destination):
     Keep definitions, reject invalid references and raster content, never
     overwrite existing files. Do not infer occluded or missing anatomy.
     """
-    selected = set(doc._root_selection(keys))
+    parent,members = doc._scientific_siblings(keys)
+    selected = set(members)
     ids = {node.get("id") for root in selected for node in root.iter()}
     for members in doc.object_sets().values():
         if ids.intersection(members) and not set(members) <= ids:
             raise ValueError("Select the complete named set first")
+    # Keep the ancestor chain and its local definitions/transforms, but
+    # omit all unselected sibling geometry. This preserves world coordinates.
+    chain=set()
+    p=parent
+    while p is not doc.root:
+        chain.add(p)
+        p=doc.parents[p]
     root = deepcopy(doc.root)
-    for old, new in zip(list(doc.root), list(root)):
-        if old not in selected and tag(old) not in DEFS:
-            root.remove(new)
+    def prune(old,new):
+        for child,clone in zip(list(old),list(new)):
+            if child in selected or tag(child) in DEFS:continue
+            if child in chain:prune(child,clone)
+            else:new.remove(clone)
+    prune(doc.root,root)
     image = render(root)
     box = image.getchannel("A").getbbox()
     if not box:
@@ -145,7 +164,7 @@ def _neutral_graphics_copy(doc):
 
 def propose_contour(doc, points, name):
     """Plan on a copy of the current document; no mutation before review."""
-    from .semantic_regions import plan, same
+    from .semantic_regions import plan_items, reviewed, same
     from PIL import Image
     name=name.strip()
     if not 1<=len(name)<=80 or any(ord(c)<32 for c in name):
@@ -158,7 +177,8 @@ def propose_contour(doc, points, name):
     polygon=[p for i,p in enumerate(polygon) if i==0 or p!=polygon[i-1]]
     if len(polygon)>1 and polygon[0]==polygon[-1]:polygon.pop()
     trial=_neutral_graphics_copy(doc)
-    root,report=plan(trial,[{"id":"editor-object","label":name,"polygon":polygon}])
+    items=reviewed([{"id":"editor-object","label":name,"polygon":polygon}],before.size)
+    root,report=plan_items(trial,items,precise_masks=True)
     row=report["regions"][0]
     result={"state":xml(doc.root),"root":root,"report":row,"before":before}
     if row["status"]!="partial_group":return result

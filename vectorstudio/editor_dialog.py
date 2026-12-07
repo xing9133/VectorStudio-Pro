@@ -67,7 +67,7 @@ class EditorDialog:
             btn.configure(menu=m);btn.pack(side="left",padx=3)
         for title,fn in (("撤销",self.undo),("重做",self.redo),("添加文字…",self.new_text),("OCR 恢复文字…",self.open_text_restore),("文字属性…",self.text)):
             ttk.Button(bar,text=title,command=fn).pack(side="left",padx=2)
-        menu("对象 ▾",(("移动",self.move_dialog),("缩放/旋转",self.transform_dialog),("组合",self.group),("确认为独立科研对象…",self.confirm_object),("导出所选对象 SVG…",self.export_selected_object),("取消组合",self.ungroup),("隐藏/显示",self.toggle),("锁定/解锁",self.toggle_lock),("前移",lambda:self.order(1)),("后移",lambda:self.order(-1)),("复制对象",self.duplicate_selected),("复制 Ctrl+C",self.copy_selected),("粘贴 Ctrl+V",self.paste_selected),("删除 Delete",self.delete_selected),("对齐/等距…",self.layout_dialog)))
+        menu("对象 ▾",(("进入所选对象内部",self.enter_object_scope),("返回上一层",self.leave_object_scope),("移动",self.move_dialog),("缩放/旋转",self.transform_dialog),("组合",self.group),("确认为独立科研对象…",self.confirm_object),("导出所选对象 SVG…",self.export_selected_object),("取消组合",self.ungroup),("隐藏/显示",self.toggle),("锁定/解锁",self.toggle_lock),("前移",lambda:self.order(1)),("后移",lambda:self.order(-1)),("复制对象",self.duplicate_selected),("复制 Ctrl+C",self.copy_selected),("粘贴 Ctrl+V",self.paste_selected),("删除 Delete",self.delete_selected),("对齐/等距…",self.layout_dialog)))
         menu("外观 ▾",(("填充",lambda:self.paint("fill")),("边框",lambda:self.paint("stroke")),("不透明度",self.opacity),("线宽",self.line_width),("字体",self.font_family),("重建渐变…",self.reconstruct_gradient),("渐变色标…",self.gradient_editor),("渐变候选…",self.gradient_candidates)))
         menu("精修 ▾",(("局部重建…",self.rebuild_region),("清除选区",self.clear_region),("质量分析…",self.open_quality),("空间拆分…",self.spatial_split),("简化路径…",self.simplify_paths),("曲线拟合…",self.fit_curves),("区域候选",self.select_region_candidates),("轮廓套索…",self.lasso_candidates),("轮廓提取独立科研对象…",self.extract_scientific_object),("切分选中路径…",self.cut_lasso),("导入AI候选…",self.import_proposals),("AI定位…",self.request_proposals)))
         menu("科研组件 ▾",(("箭头/抑制符号…",self.connector_dialog),("生物组件…",self.bio_component_dialog),("动态连接…",self.bio_link_dialog),("SMILES…",self.chemical_dialog),("素材署名清单…",self.export_attribution)))
@@ -76,6 +76,8 @@ class EditorDialog:
         nav=ttk.Frame(w,padding=(12,3));nav.pack(fill="x")
         self.direct_pick=tk.BooleanVar(w,True)
         self.deep_pick=tk.BooleanVar(w,False)
+        self.object_scope=None
+        self.scope_text=tk.StringVar(w,"整图对象")
         self.snap_grid=tk.BooleanVar(w,False);self.grid_step=10.
         self.smart_snap=tk.BooleanVar(w,False)
         self.guide_targets=[];self.guide_lines=(None,None)
@@ -88,6 +90,9 @@ class EditorDialog:
         ttk.Label(nav,text="缩放").pack(side="left",padx=4)
         ttk.Scale(nav,from_=.5,to=3,variable=self.zoom,command=lambda _:self.draw(),length=105).pack(side="left")
         sets=ttk.Frame(w,padding=(12,3,12,8));sets.pack(fill="x")
+        ttk.Label(sets,textvariable=self.scope_text,style="Muted.TLabel").pack(side="left",padx=4)
+        ttk.Button(sets,text="进入对象",command=self.enter_object_scope).pack(side="left",padx=2)
+        ttk.Button(sets,text="返回上层",command=self.leave_object_scope).pack(side="left",padx=2)
         ttk.Label(sets,text="对象集合",style="Muted.TLabel").pack(side="left")
         self.set_name=tk.StringVar(w)
         self.set_picker=ttk.Combobox(sets,textvariable=self.set_name,state="readonly",width=20);self.set_picker.pack(side="left",padx=6)
@@ -255,6 +260,8 @@ class EditorDialog:
 
     def refresh_tree(self):
         selected=tuple(self.tree.selection()) or ((self.selected,) if self.selected else ())
+        if self.object_scope not in self.doc.nodes:
+            self.object_scope=None;self.scope_text.set("整图对象")
         self.tree.delete(*self.tree.get_children())
         for key,node in self.doc.nodes.items():
             parent=self.doc.parents[node].get("id","")
@@ -526,7 +533,7 @@ class EditorDialog:
             x,y,sx,sy=self.mapping;vx,vy,_,_=self.doc.viewbox
             from .canvas_pick import hits
             try:
-                keys=hits(self.doc,vx+(event.x-x)/sx,vy+(event.y-y)/sy,self.preview.size,radius=0,deep=self.deep_pick.get(),limit=None if event.state&0x0004 else 1)
+                keys=hits(self.doc,vx+(event.x-x)/sx,vy+(event.y-y)/sy,self.preview.size,radius=0,deep=self.deep_pick.get(),limit=None if event.state&0x0004 else 1,scope=self.object_scope)
             except Exception as exc:
                 self.status.set("直接选择未完成："+str(exc));return
             from .scientific_objects import pick_units
@@ -1253,6 +1260,28 @@ class EditorDialog:
             ttk.Button(pane,text="确认候选组合",command=approve).grid(row=3,column=2,pady=6)
             dlg.protocol("WM_DELETE_WINDOW",close);dlg.grab_set()
         PolygonPicker(self.window,self.preview,self.region,evaluate)
+
+    def enter_object_scope(self):
+        keys=self.tree.selection()
+        if len(keys)!=1 or tag(self.doc.nodes[keys[0]])!="g":
+            self.status.set("请选择一个完整的科研对象组合。");return
+        key=keys[0]
+        try:self.doc.require_editable(key)
+        except ValueError as exc:self.status.set(str(exc));return
+        self.object_scope=key;self.deep_pick.set(False)
+        self.scope_text.set("内部："+(self.doc.nodes[key].get("data-name") or key))
+        self.tree.item(key,open=True);self.tree.selection_remove(*keys);self.select()
+        self.status.set("已进入对象内部；点击子对象，勾选组内路径可精修。")
+
+    def leave_object_scope(self):
+        key=self.object_scope
+        node=self.doc.nodes.get(key)
+        parent=self.doc.parents.get(node)
+        self.object_scope=parent.get("id") if parent is not None and parent is not self.doc.root else None
+        self.deep_pick.set(False)
+        self.scope_text.set("内部："+(parent.get("data-name") or self.object_scope) if self.object_scope else "整图对象")
+        if key and self.tree.exists(key):self.tree.selection_set(key);self.tree.see(key);self.select()
+        self.status.set("已返回上一层对象。")
 
     def confirm_object(self):
         keys=tuple(self.tree.selection())

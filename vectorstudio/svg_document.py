@@ -549,20 +549,60 @@ class SVGDocument:
             raise ValueError("Select complete root-level objects or groups")
         return [n for n in self.root if n in selected]
 
+    def _scientific_siblings(self,keys):
+        keys=list(dict.fromkeys(keys))
+        if not keys or len(keys)>500:raise ValueError("Select 1–500 sibling objects")
+        for key in keys:self.require_editable(key)
+        selected={self.nodes[key] for key in keys}
+        parent=self.parents[self.nodes[keys[0]]]
+        if any(self.parents[n] is not parent for n in selected):
+            raise ValueError("Select siblings at a single object level")
+        if parent is not self.root:
+            if not parent.get("data-vs-scientific-object"):
+                raise ValueError("Enter a reviewed scientific group first")
+            # Only neutral scientific containers (plus affine transforms) are
+            # supported for nested clipboard operations in this increment.
+            p=parent
+            while p is not self.root:
+                if tag(p)!="g" or set(p.attrib)-{"id","data-name","data-vs-scientific-object","transform","data-structure-kind"}:
+                    raise ValueError("Nested parent has unsupported presentation")
+                p=self.parents[p]
+        return parent,[n for n in parent if n in selected]
+
+    def _nested_clipboard_context(self,parent):
+        chain=[]
+        p=parent
+        while p is not self.root:
+            self.require_editable(p.get("id"))
+            chain.append((tuple(sorted(p.attrib.items())),tuple(xml(n) for n in p if tag(n) in DEFS)))
+            p=self.parents[p]
+        return (self._clipboard_context(),tuple(chain))
+
     def _clipboard_context(self):
         # Do not silently paste against a changed shared paint definition or
         # transformed/inherited root. The editor clipboard is document-local.
         return (tuple(sorted(self.root.attrib.items())),tuple(xml(d) for d in self.root if tag(d) in DEFS))
 
     def copy_objects(self,keys):
-        originals=self._root_selection(keys)
+        parent,originals=self._scientific_siblings(keys)
         data=tuple(xml(n) for n in originals)
+        if parent is not self.root:
+            context=self._nested_clipboard_context(parent)
+            if sum(map(len,data))+len(repr(context).encode("utf-8"))>MAX_SVG_BYTES:
+                raise ValueError("Clipboard exceeds size limit")
+            return (context,data,parent.get("id"))
         context=self._clipboard_context()
         if sum(map(len,data))+sum(map(len,context[1]))>MAX_SVG_BYTES:
             raise ValueError("Clipboard exceeds size limit")
         return (context,data)
 
     def paste_objects(self,snapshot,dx=12.,dy=12.):
+        if len(snapshot)==3:
+            context,data,parent_key=snapshot
+            parent=self.nodes.get(parent_key)
+            if parent is None or not parent.get("data-vs-scientific-object") or context!=self._nested_clipboard_context(parent):
+                raise ValueError("Scientific parent changed; copy again")
+            return self._paste_objects([ET.fromstring(n) for n in data],dx,dy,parent=parent)
         context,data=snapshot
         if context!=self._clipboard_context():
             raise ValueError("Root properties or shared definitions changed; copy again")
@@ -572,7 +612,7 @@ class SVGDocument:
         return self.paste_objects(self.copy_objects(keys),dx,dy)
 
     def delete_objects(self,keys):
-        originals=self._root_selection(keys)
+        parent,originals=self._scientific_siblings(keys)
         descendants={n for root in originals for n in root.iter()}
         ids={n.get("id") for n in descendants if n.get("id")}
         url=re.compile(r"url\(\s*(['\"]?)#([^\s'\"()]+)\1\s*\)",re.I)
@@ -586,10 +626,11 @@ class SVGDocument:
             if ids.intersection(members) and not set(members)<=ids:
                 raise ValueError("Select the whole named object set or remove its membership first")
         def action():
-            for n in originals:self.root.remove(n)
+            for n in originals:parent.remove(n)
         self.change(action)
 
-    def _paste_objects(self,originals,dx,dy):
+    def _paste_objects(self,originals,dx,dy,*,parent=None):
+        if parent is None:parent=self.root
         if not originals or len(originals)>500:raise ValueError("Invalid clipboard selection")
         if not all(math.isfinite(v) for v in (dx,dy)) or max(abs(dx),abs(dy))>max(self.viewbox[2:])*4:
             raise ValueError("Invalid duplicate offset")
@@ -600,6 +641,11 @@ class SVGDocument:
         if len(nodes)>20000:raise ValueError("Duplicate exceeds element limit")
         occupied={n.get("id") for n in self.root.iter() if n.get("id")}
         global_defs={n.get("id") for d in self.root if tag(d)=="defs" for n in d.iter() if n.get("id")}
+        if parent is not self.root:
+            p=parent
+            while p is not self.root:
+                global_defs.update(n.get("id") for d in p if tag(d)=="defs" for n in d.iter() if n.get("id"))
+                p=self.parents[p]
         ids={};serial=0
         for n in nodes:
             old=n.get("id")
@@ -626,13 +672,13 @@ class SVGDocument:
                         raise ValueError("Unsupported reference syntax")
                     n.set(k,url.sub(lambda m:"url(#"+target(m[2])+")",v))
         for original,clone in zip(originals,clones):
-            p=matrix(self.root.get("transform"))
+            p=matrix(self.root.get("transform")) if parent is self.root else multiply(self.parent_matrix(parent.get("id")),matrix(parent.get("transform")))
             moved=multiply(multiply(inverse(p),(1,0,0,1,dx,dy)),p)
             merged=multiply(moved,matrix(clone.get("transform")))
             if not all(math.isfinite(v) and abs(v)<1e9 for v in merged):raise ValueError("Invalid duplicate transform")
             clone.set("transform","matrix("+" ".join(f"{v:.10g}" for v in merged)+")")
         def action():
-            for clone in clones:self.root.append(clone)
+            for clone in clones:parent.append(clone)
         self.change(action)
         return [n.get("id") for n in clones]
 

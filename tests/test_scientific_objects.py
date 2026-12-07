@@ -64,3 +64,40 @@ class ContourExtractionTests(unittest.TestCase):
             d.undo();self.assertEqual(xml(d.root),before)
             d.move_many(["inner"],1,0)
             with self.assertRaises(ValueError):apply_contour(d,proposal,confirmed=True)
+
+
+class NestedScientificObjectsTests(unittest.TestCase):
+    def test_nested_scope_copy_delete_export_and_transform(self):
+        from vectorstudio.canvas_pick import hits
+        svg='<svg xmlns="http://www.w3.org/2000/svg" width="200" height="150" viewBox="0 0 200 150"><g id="cell" data-name="Cell" data-vs-scientific-object="reviewed" transform="translate(10 10) scale(2)"><rect id="membrane" width="65" height="55" fill="#aaccee"/><g id="mito" data-name="Mitochondrion" data-vs-scientific-object="reviewed"><rect id="outer" x="10" y="10" width="20" height="10" fill="#cc8844"/><circle id="inner" cx="20" cy="15" r="3" fill="#eeeecc"/></g></g></svg>'
+        with TemporaryDirectory() as tmp:
+            p=Path(tmp)/"source.svg";p.write_text(svg)
+            d=SVGDocument(p);before=xml(d.root);size=d.preview().size
+            self.assertEqual(hits(d,50,40,size,limit=1),["cell"])
+            self.assertEqual(hits(d,50,40,size,scope="cell",limit=1),["mito"])
+            self.assertEqual(hits(d,50,40,size,scope="mito",limit=1),["inner"])
+            self.assertEqual(hits(d,180,130,size,scope="cell",limit=1),[])
+            dest=Path(tmp)/"mito.svg";export_selection(d,["mito"],dest)
+            out=SVGDocument(dest);self.assertEqual(out.preview().size,(42,22))
+            self.assertNotIn("membrane",out.nodes)
+            copy,=d.duplicate_objects(["mito"],50,40)
+            self.assertIs(d.parents[d.nodes[copy]],d.nodes["cell"])
+            self.assertEqual(d.preview().getpixel((100,80))[:3],(238,238,204))
+            d.delete_objects([copy]);d.undo();d.undo()
+            self.assertEqual(xml(d.root),before)
+            d.move_many(["mito"],50,40)
+            self.assertEqual(d.preview().getpixel((100,80))[:3],(238,238,204))
+            d.undo();self.assertEqual(xml(d.root),before)
+            d.lock("cell")
+            self.assertEqual(hits(d,50,40,size,scope="cell",limit=1),[])
+            with self.assertRaises(ValueError):d.delete_objects(["mito"])
+
+    def test_confirm_sibling_group_inside_cell(self):
+        with TemporaryDirectory() as tmp:
+            p=Path(tmp)/"source.svg"
+            p.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100" viewBox="0 0 160 100"><g id="cell" data-vs-scientific-object="reviewed"><rect id="a" x="10" y="10" width="40" height="40" fill="#aa8844"/><circle id="b" cx="30" cy="30" r="10" fill="#eeeecc"/></g></svg>')
+            d=SVGDocument(p);before=d.preview().tobytes()
+            key=confirm(d,["a","b"],"Mitochondrion")
+            self.assertIs(d.parents[d.nodes[key]],d.nodes["cell"])
+            self.assertEqual(d.preview().tobytes(),before)
+            with self.assertRaises(ValueError):confirm(d,["cell",key],"Invalid")

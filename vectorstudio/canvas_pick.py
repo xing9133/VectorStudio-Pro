@@ -28,7 +28,7 @@ def fast_bounds(node):
             return float(lo[0]),float(lo[1]),float(hi[0]),float(hi[1])
     return bounds(node)
 
-def hits(doc,x,y,canvas,*,radius=0,deep=False,limit=None):
+def hits(doc,x,y,canvas,*,radius=0,deep=False,limit=None,scope=None):
     W,H=canvas;vx,vy,w,h=doc.viewbox
     if not all(math.isfinite(v) for v in (x,y,radius)) or not 0<=radius<=8:
         raise ValueError("Invalid pick position")
@@ -57,8 +57,18 @@ def hits(doc,x,y,canvas,*,radius=0,deep=False,limit=None):
                 yield from candidates(n,(*ancestors,n));continue
             if any(v.get("data-vs-locked")=="1" for v in n.iter()):continue
             yield k,n,ancestors
+    parent=doc.root;ancestors=()
+    if scope is not None:
+        parent=doc.nodes.get(scope)
+        if parent is None or tag(parent)!="g":raise ValueError("Unknown object scope")
+        chain=[];p=parent
+        while p is not doc.root:
+            if doc.is_locked(p.get("id")) or p.get("display")=="none" or p.get("visibility") in ("hidden","collapse"):
+                return []
+            chain.append(p);p=doc.parents[p]
+        ancestors=tuple(reversed(chain))
     result=[];tested=0
-    for key,node,parents in candidates(doc.root):
+    for key,node,parents in candidates(parent,ancestors):
         simple=neutral and all(not(set(p.attrib)-{"id","data-name","data-structure-kind"}) for p in parents)
         if simple:
             if key not in cache:cache[key]=fast_bounds(node)
