@@ -23,6 +23,12 @@ def load_region(folder,row):
 
 def native_result(source,box,node):
     x,y,X,Y=box
+    # The strict asset parser accepts drawing geometry, not internal editor
+    # metadata. The straight connector in the assembly is parametric; the
+    # inserted hybrid copy is a generic native path after normalization.
+    from copy import deepcopy
+    node=deepcopy(node)
+    for k in ("data-vs-connector","data-vs-start","data-vs-end","data-vs-head"):node.attrib.pop(k,None)
     root=canvas((X-x,Y-y));root.set("viewBox",f"{x} {y} {X-x} {Y-y}");root.append(node)
     preview=render(root)
     ref=source.crop(box).convert("RGBA")

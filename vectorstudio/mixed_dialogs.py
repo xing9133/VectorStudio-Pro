@@ -47,6 +47,7 @@ def guided_dialog(editor):
         points.reverse();draw()
     def review():
         nonlocal proposal
+        proposal=None;confirm.configure(state="disabled")
         try:
             opts=dict(curve=mode.get()=="curve",kind=kind.get(),color=color.get(),width=float(width.get()),head=float(head.get()))
             attrs=guided_path(points,**opts)
@@ -72,6 +73,7 @@ def guided_dialog(editor):
     confirm=ttk.Button(buttons,text="确认添加",command=apply,state="disabled");confirm.pack(side="left")
     for var in (mode,kind,width,head,color):var.trace_add("write",lambda *_:draw())
     cv.bind("<Button-1>",click);w.protocol("WM_DELETE_WINDOW",close);w.grab_set();draw()
+    return w
 
 def text_dialog(editor):
     box=tuple(editor.region);x,y,X,Y=box;source=editor.original.crop(box)
@@ -138,3 +140,4 @@ def text_dialog(editor):
     replace=ttk.Button(bar,text="替换所选旧字",command=replace_old,state="disabled");replace.pack(side="left",padx=3)
     for var in (content,family,color,weight):var.trace_add("write",invalidate)
     w.protocol("WM_DELETE_WINDOW",close);w.grab_set()
+    return w

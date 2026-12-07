@@ -140,3 +140,5 @@ PPTX export. No automatic hidden background recovery. Partial canvas
 assembly is not complete reproduction; original polygon annotations
 are development examples, not expert semantic ground truth. Failures
 are retained. Run results and final visual review remain required.
+
+R8 adds actual Tk event tests for guided curve, native text and repeated append review reset. Hybrid imported straight connector is a generic native path after stripping its four internal metadata attributes; the standalone assembly version preserves parametric connector metadata. This is an explicit limitation of the current strict import path. No actual model or OCR call in GUI tests. The R8 run must still finish before reporting its pass count.
