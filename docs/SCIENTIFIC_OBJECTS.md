@@ -47,3 +47,22 @@ records, inherited attribution, exact content deduplication, thumbnail and
 favorite marking. The ordinary safe asset subset and its size limits apply;
 unsupported effects, metadata and references are rejected rather than rasterized.
 The library is local, not a cloud upload. The new tests use synthetic fixtures.
+
+
+## V3.5.43 real-source acceptance increment
+
+The upstream aka-num/cell-su7free repository currently returns 404 via the
+accessible GitHub API, and prior CI logs show a clone authentication failure.
+Its status/cause is unknown. Existing Cell acceptance is retained, not silently
+substituted. A new independent workflow downloads the already used licensed
+published figure (Moraes et al., Pharmaceuticals 2021, figure 2), reconstructs
+with the embedded Free-Svg candidates, and tests the prior manually located
+development contour. The source hash, full-resolution SSIM, grouping, isolation,
+removal and seven editing operations are reported separately. The actual SVG
+and diagnostic renders are artifacts. A failed extraction or operation is
+reported as incomplete, not an acceptance pass. The contour is not independent
+ground truth and no semantic completeness or general accuracy is claimed.
+Run locally with `python -m benchmarks.real_objects --reference original.png
+--svg existing-registered.svg --output real-object-results` to inspect an
+existing authorized reconstruction; the supplied SVG engine is unverified.
+No EXE packaging. A full multi-object held-out real-image evaluation remains open.
