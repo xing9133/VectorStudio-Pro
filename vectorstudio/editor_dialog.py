@@ -963,7 +963,7 @@ class EditorDialog:
             ttk.Label(pane,image=dlg.source_photo).grid(row=8,column=0,columnspan=2,pady=4)
             ttk.Label(pane,text="根据选区拟合的建议值。请核对箭头类型和方向；应用仅新增原生连接符，不删除旧路径。",wraplength=420).grid(row=9,column=0,columnspan=2)
         fields={}
-        for i,(name,label,value) in enumerate((("kind","类型 arrow / inhibition / line",info["kind"]),("start","起点 x,y",",".join(map(str,info["start"]))),("end","终点 x,y",",".join(map(str,info["end"]))),("color","颜色 #RRGGBB",info["color"]),("width","线宽",info["width"]),("head","箭头/横杠大小",info["head"])),1):
+        for i,(name,label,value) in enumerate((("kind","类型 arrow / filled_arrow / inhibition / line",info["kind"]),("start","起点 x,y",",".join(map(str,info["start"]))),("end","终点 x,y",",".join(map(str,info["end"]))),("color","颜色 #RRGGBB",info["color"]),("width","线宽",info["width"]),("head","箭头/横杠大小",info["head"])),1):
             fields[name]=tk.StringVar(dlg,value)
             ttk.Label(pane,text=label).grid(row=i,column=0,sticky="w",pady=3)
             widget=ttk.Combobox(pane,textvariable=fields[name],values=KINDS,state="readonly") if name=="kind" else ttk.Entry(pane,textvariable=fields[name])

@@ -4,7 +4,8 @@ Uniform background only; complex arrows stay in region-first trace mode.
 """
 import numpy as np
 from scipy.ndimage import label
-from .svg_document import white
+from .svg_document import white,render,NS
+from xml.etree import ElementTree as ET
 from .manual_connector import attributes
 
 def suggest_connector(image,box):
@@ -63,4 +64,20 @@ def suggest_connector(image,box):
           "end":tuple(round(float(c),3) for c in end+np.array([x,y])),
           "kind":kind,"color":color,"width":round(width,3),"head":round(head,3)}
     attributes(**info)
+    if kind=="arrow":
+        # Compare actual rendered footprints. Users still review direction.
+        def score(q):
+            root=ET.Element("{"+NS+"}svg",{"width":str(X-x),"height":str(Y-y),"viewBox":f"{x} {y} {X-x} {Y-y}"})
+            ET.SubElement(root,"{"+NS+"}path",attributes(**q))
+            predicted=np.asarray(render(root))[:,:,3]>=128
+            return float((predicted&main).sum()/max(1,(predicted|main).sum()))
+        baseline=score(info);best=info;best_score=baseline
+        for factor in (.65,.85,1.,1.2,1.5):
+            q=dict(info,kind="filled_arrow",head=round(max(3.,min(length*.4,head*factor)),3))
+            q["start"]=tuple(round(float(c),3) for c in center+axis*lo+normal*midv+np.array([x,y]))
+            q["end"]=tuple(round(float(c),3) for c in center+axis*hi+normal*midv+np.array([x,y]))
+            try:quality=score(q)
+            except ValueError:continue
+            if quality>best_score:best,best_score=q,quality
+        if best_score>=baseline+.08 and best_score>=.68:info=best
     return info

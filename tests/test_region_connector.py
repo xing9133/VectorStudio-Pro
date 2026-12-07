@@ -28,3 +28,11 @@ class RegionConnectorTests(unittest.TestCase):
         with self.assertRaises(ValueError):suggest_connector(im,(10,10,90,90))
         ImageDraw.Draw(im).line((10,50,90,50),fill="black",width=3)
         with self.assertRaises(ValueError):suggest_connector(im,(10,10,90,90))
+
+    def test_filled_arrow_fit(self):
+        im=Image.new("RGBA",(160,100),"white");d=ImageDraw.Draw(im)
+        d.polygon([(20,48),(105,48),(105,37),(135,50),(105,63),(105,52),(20,52)],fill="#224466")
+        q=suggest_connector(im,(10,20,150,80))
+        self.assertEqual(q["kind"],"filled_arrow")
+        self.assertLess(q["start"][0],q["end"][0])
+        self.assertEqual(attributes(**q)["fill"],"#224466")

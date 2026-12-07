@@ -5,6 +5,10 @@ on:
     paths:
       - 'vectorstudio/scientific_objects.py'
       - 'vectorstudio/editor_dialog.py'
+      - 'vectorstudio/manual_connector.py'
+      - 'vectorstudio/region_connector.py'
+      - 'tests/test_region_connector.py'
+      - 'tests/test_manual_connector.py'
       - 'vectorstudio/vector_eraser.py'
       - 'vectorstudio/background_patch.py'
       - 'vectorstudio/color_sampler.py'
@@ -38,3 +42,5 @@ jobs:
       - run: python -m unittest discover -s tests -p test_semantic_regions.py -v
       - run: python -m unittest discover -s tests -p test_semantic_masks.py -v
       - run: python -m unittest discover -s tests -p test_semantic_ai.py -v
+      - run: python -m unittest discover -s tests -p test_region_connector.py -v
+      - run: python -m unittest discover -s tests -p test_manual_connector.py -v

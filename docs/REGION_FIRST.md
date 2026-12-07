@@ -95,3 +95,7 @@ recognition. Adds a new native connector without deleting old geometry.
 Curved, filled-head, multi-segment arrows and automatic old-path replacement
 are not yet supported. Synthetic horizontal/vertical/crowded cases added;
 actual published arrow and full GUI validation remain pending.
+
+## R4 verified and R5 filled connectors
+
+At a5160b3 all eight workflows passed. R4 real run 47846289431 confirmed nine registered replacements, zero outside-mask changed pixels, native audit, independent movement, standalone export and exact undo. Clearing selected old geometry is not complete old-object removal; M0 cleared 672 of 2381 reviewed mask pixels. R5 adds filled_arrow as a single closed native path with editable connector metadata. Straight-arrow proposals compare rendered foreground overlap for open and filled candidates; only a sufficiently better filled candidate is suggested. User reviews direction. Synthetic tests added; real arrow corpus and curved/multi-segment connectors remain outstanding. No automatic old-path deletion or default OCR changes.

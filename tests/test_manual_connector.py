@@ -38,3 +38,14 @@ class ConnectorTests(unittest.TestCase):
             key=d.add_connector((20,40),(140,40))
             d.nodes[key].set("d","M 20 40 L 150 40")
             with self.assertRaises(ValueError):d.edit_connector(key,kind="inhibition")
+
+    def test_filled_arrow_roundtrip_and_switch(self):
+        with TemporaryDirectory() as tmp:
+            p=Path(tmp)/"source.svg";p.write_text(SVG);d=SVGDocument(p)
+            k=d.add_connector((20,40),(140,40),kind="filled_arrow",width=4,head=15,color="#224466")
+            self.assertEqual(d.nodes[k].get("stroke"),"none")
+            self.assertEqual(d.connector_info(k)["width"],4)
+            state=xml(d.root);d.edit_connector(k,kind="arrow")
+            self.assertEqual(d.nodes[k].get("fill"),"none")
+            self.assertEqual(d.nodes[k].get("stroke"),"#224466")
+            self.assertTrue(d.undo());self.assertEqual(xml(d.root),state)
