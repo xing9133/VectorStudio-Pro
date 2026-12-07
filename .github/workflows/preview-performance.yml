@@ -6,6 +6,8 @@ on:
       - 'vectorstudio/svg_document.py'
       - 'vectorstudio/preview_surface.py'
       - 'benchmarks/preview_performance.py'
+      - 'benchmarks/pick_sam_perf.py'
+      - 'vectorstudio/canvas_pick.py'
       - '.github/workflows/preview-performance.yml'
 permissions:
   contents: read
@@ -34,6 +36,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh run download 47832283093 --name "corpus-${{ matrix.sample }}" --dir first-run
       - run: python -m benchmarks.preview_performance --sample ${{ matrix.sample }} --input first-run --output perf-results
+      - run: python -m benchmarks.pick_sam_perf --sample ${{ matrix.sample }} --input first-run --output perf-results
       - uses: actions/upload-artifact@v4
         if: always()
         with:
