@@ -1,0 +1,42 @@
+name: P8 publisher full-resolution source acceptance
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'benchmarks/highres_publisher.py'
+      - '.github/workflows/highres-publisher.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  corpus:
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [stroke-autophagy, ipf-fibroblast, sepsis-aki]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -c requirements-stage1.lock .
+      - name: Restore verified Cell engine
+        run: |
+          python -m vectorstudio.cell_recovery third_party/cell-su7free-7924492-clean.zip "$RUNNER_TEMP/cell-su7free"
+          python -m venv "$RUNNER_TEMP/cell-runtime"
+          "$RUNNER_TEMP/cell-runtime/bin/python" -m pip install -r "$RUNNER_TEMP/cell-su7free/requirements.txt"
+          echo "VECTORSTUDIO_CELL_CHECKOUT=$RUNNER_TEMP/cell-su7free" >> "$GITHUB_ENV"
+          echo "VECTORSTUDIO_CELL_PYTHON=$RUNNER_TEMP/cell-runtime/bin/python" >> "$GITHUB_ENV"
+      - run: python -m benchmarks.highres_publisher --sample ${{ matrix.sample }} --output highres-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: highres-publisher-${{ matrix.sample }}
+          path: highres-results/
+          if-no-files-found: warn
