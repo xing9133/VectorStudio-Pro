@@ -162,7 +162,7 @@ def _neutral_graphics_copy(doc):
         return SVGDocument(p)
 
 
-def propose_contour(doc, points, name, *, enhanced=True):
+def propose_contour(doc, points, name, *, enhanced=True, region_id="editor-object"):
     """Plan on a copy of the current document; no mutation before review."""
     from .semantic_regions import plan_items, reviewed, same
     from PIL import Image, ImageDraw
@@ -178,7 +178,7 @@ def propose_contour(doc, points, name, *, enhanced=True):
     polygon=[p for i,p in enumerate(polygon) if i==0 or p!=polygon[i-1]]
     if len(polygon)>1 and polygon[0]==polygon[-1]:polygon.pop()
     trial=_neutral_graphics_copy(doc)
-    items=reviewed([{"id":"editor-object","label":name,"polygon":polygon}],before.size)
+    items=reviewed([{"id":region_id,"label":name,"polygon":polygon}],before.size)
     root,report=plan_items(trial,items,precise_masks=True)
     row=report["regions"][0]
     baseline_pixels=row.get("visible_pixels",0)
@@ -299,3 +299,60 @@ def collect_selection(doc, keys, library, name, *, category="个人科研对象"
                              (key,row["provenance"],row["license"]))
             conn.execute("UPDATE assets SET favorite=1 WHERE id=?",(key,))
         return {"id":key,"new":new,"sources":len(sources)}
+
+
+def propose_batch(doc, regions, *, enhanced=True):
+    """Plan disjoint objects sequentially on one copy; retain unresolved rows."""
+    from .semantic_regions import reviewed, same
+    from .svg_document import SVGDocument
+    import numpy as np
+    before=doc.preview()
+    items=reviewed(regions,before.size)
+    protected={n.get("id"):xml(n) for n in doc.root.iter()
+               if n.get("id") and (tag(n)=="text" or n.get("data-vs-scientific-object"))}
+    root=deepcopy(doc.root);rows=[]
+    with tempfile.TemporaryDirectory(prefix=".vs-batch-") as tmp:
+        p=Path(tmp)/"trial.svg"
+        for r,mask,box in items:
+            p.write_bytes(xml(root));trial=SVGDocument(p)
+            proposal=propose_contour(trial,r["polygon"],r["label"],enhanced=enhanced,region_id=r["id"])
+            row=dict(proposal["report"])
+            if row["status"]=="partial_group":
+                candidate=proposal["root"]
+                by_id={n.get("id"):n for n in candidate.iter() if n.get("id")}
+                if any(k not in by_id or xml(by_id[k])!=v for k,v in protected.items()):
+                    row={"id":r["id"],"label":r["label"],"status":"unresolved","reason":"would modify protected text or object"}
+                else:
+                    root=candidate
+                    key=row["group_id"];protected[key]=xml(by_id[key])
+            rows.append(row)
+    # Verify each final object alone can be removed without changing pixels
+    # outside its own mask, and earlier objects did not lose their geometry.
+    for row,(_,mask,_) in zip(rows,items):
+        if row["status"]!="partial_group":continue
+        removed=deepcopy(root)
+        removed.remove(next(n for n in removed if n.get("id")==row["group_id"]))
+        delta=np.any(np.asarray(before)!=np.asarray(render(removed)),axis=2)
+        if not delta.any() or (delta&~mask).any():
+            raise ValueError("Final batch object changes pixels outside its contour")
+        row["final_visible_pixels"]=int(delta.sum())
+        row["final_outside_changed_pixels"]=0
+    if not same(before,render(root)):raise ValueError("Batch changed original pixels")
+    return {"state":xml(doc.root),"root":root,"before":before,"rows":rows}
+
+
+def apply_batch(doc, proposal, *, confirmed=False):
+    from .semantic_regions import same
+    if confirmed is not True or xml(doc.root)!=proposal["state"]:
+        raise ValueError("Review the unchanged batch proposal first")
+    keys=[r["group_id"] for r in proposal["rows"] if r["status"]=="partial_group"]
+    if not keys:raise ValueError("No independent candidates")
+    root=deepcopy(proposal["root"])
+    if not same(doc.preview(),render(root)):raise ValueError("Batch preview changed")
+    def action():
+        doc.root=root;doc._index()
+        from .bio_links import sync
+        sync(doc)
+        if not same(proposal["before"],render(doc.root)):raise ValueError("Batch link sync changed pixels")
+    doc.change(action)
+    return keys

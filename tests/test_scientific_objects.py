@@ -143,3 +143,45 @@ class ReplacementAndCollectionTests(unittest.TestCase):
             self.assertEqual(library.sources(a["id"])[0]["license"],args["license"])
             normalized,im=normalize(library.get(a["id"]))
             self.assertTrue(im.getchannel("A").getbbox())
+
+
+class BatchAndEraserTests(unittest.TestCase):
+    def test_batch_one_canvas_and_protect_native_text(self):
+        from vectorstudio.scientific_objects import propose_batch,apply_batch
+        from vectorstudio.svg_document import render
+        source='<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100" viewBox="0 0 160 100"><rect id="bg" width="160" height="100" fill="#ffffff"/><rect id="a" x="10" y="10" width="30" height="30" fill="#aa8844"/><rect id="b" x="90" y="10" width="30" height="30" fill="#008855"/><text id="label" x="50" y="85" font-size="12">ATP</text></svg>'
+        regions=[{"id":"one","label":"First","polygon":[[5,5],[45,5],[45,45],[5,45]]},{"id":"two","label":"Second","polygon":[[85,5],[125,5],[125,45],[85,45]]}]
+        with TemporaryDirectory() as tmp:
+            p=Path(tmp)/"source.svg";p.write_text(source);d=SVGDocument(p)
+            state=xml(d.root);before=d.preview().tobytes();label=xml(d.nodes["label"])
+            proposal=propose_batch(d,regions)
+            self.assertEqual(xml(d.root),state)
+            self.assertEqual([r["status"] for r in proposal["rows"]],["partial_group","partial_group"])
+            keys=apply_batch(d,proposal,confirmed=True)
+            self.assertEqual(len(keys),2);self.assertEqual(d.preview().tobytes(),before)
+            other=xml(d.nodes[keys[1]])
+            d.move_many([keys[0]],0,25)
+            self.assertEqual(xml(d.nodes[keys[1]]),other)
+            self.assertEqual(xml(d.nodes["label"]),label)
+            d.undo();d.undo();self.assertEqual(xml(d.root),state)
+            with self.assertRaises(ValueError):propose_batch(d,[regions[0],dict(regions[0],id="overlap")])
+
+    def test_eraser_partial_selected_path_background_and_undo(self):
+        from vectorstudio.vector_eraser import propose,apply
+        source='<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100" viewBox="0 0 160 100"><rect id="bg" width="160" height="100" fill="#aaccee"/><rect id="residue" x="20" y="20" width="80" height="20" fill="#cc8844"/><rect id="other" x="55" y="24" width="10" height="10" fill="#008855"/></svg>'
+        with TemporaryDirectory() as tmp:
+            p=Path(tmp)/"source.svg";p.write_text(source);d=SVGDocument(p);state=xml(d.root)
+            other=xml(d.nodes["other"]);bg=xml(d.nodes["bg"])
+            points=[(48,15),(72,15),(72,45),(48,45)]
+            proposal=propose(d,["residue"],points)
+            self.assertEqual(xml(d.root),state);self.assertEqual(proposal["outside_changed_pixels"],0)
+            with self.assertRaises(ValueError):apply(d,proposal)
+            apply(d,proposal,confirmed=True)
+            self.assertEqual(d.preview().getpixel((50,30))[:3],(170,204,238))
+            self.assertEqual(d.preview().getpixel((60,30))[:3],(0,136,85))
+            self.assertEqual(d.preview().getpixel((30,30))[:3],(204,136,68))
+            self.assertEqual(xml(d.nodes["other"]),other);self.assertEqual(xml(d.nodes["bg"]),bg)
+            self.assertEqual(d.nodes["residue"].tag.rsplit("}",1)[-1],"path")
+            d.undo();self.assertEqual(xml(d.root),state)
+            d.lock("residue")
+            with self.assertRaises(ValueError):propose(d,["residue"],points)

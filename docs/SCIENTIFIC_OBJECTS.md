@@ -139,3 +139,26 @@ simultaneous object separation or automatic recognition. The workflow retains
 per-object unresolved and failure records rather than dropping them. The editor
 and benchmark now show the orange unchanged-area overlay, explicitly diagnostic
 rather than semantic residual truth. No SAM model execution is claimed.
+
+
+### Same-canvas batch and vector eraser increment
+
+Six independently tested Cell Precision 64 glyph candidates passed 42/42
+operation checks at c39bc57, with contour visible-change fractions ranging
+from 44.69% to 96.24%. This does not establish complete object recognition.
+The new batch transaction plans disjoint contours on the same native SVG,
+retains previous object subtrees and native text, records unresolved candidates,
+checks each final group's removal outside its contour, and undoes as a unit.
+The real benchmark now checks all six same-canvas deletion operations too.
+
+A selected-path lasso eraser (精修 → 矢量橡皮擦) offers a practical alternative
+to increasingly aggressive automatic extraction. Select only the residual
+plain polygon paths or rectangles, draw the contour, review before/after,
+and confirm. Native path difference removes only the inside portion, with
+no bitmap or white paint overlay. Existing underlying geometry can show
+through; missing/occluded background is not reconstructed. Root or neutral
+scientific parent coordinates are supported; unsupported curves, referenced,
+locked, grouped or complex paint paths are rejected. Full RGBA changes outside
+the lasso are forbidden. Undo restores the original. A brush-style freehand
+UI, arbitrary Bezier/gradient geometry and eraser-assisted real-source
+evaluation remain open.

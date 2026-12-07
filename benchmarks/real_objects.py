@@ -138,6 +138,40 @@ def diagnostics(doc,points,out,*,label="Mitochondrion development contour"):
     save();return report
 
 
+def batch_diagnostics(doc,regions,out):
+    from vectorstudio.scientific_objects import propose_batch,apply_batch
+    from vectorstudio.semantic_regions import reviewed
+    out=Path(out);out.mkdir()
+    result={"status":"incomplete","rows":[],"all_objects_passed":False}
+    try:
+        original=xml(doc.root);before=doc.preview()
+        proposal=propose_batch(doc,regions)
+        result["rows"]=proposal["rows"]
+        keys=apply_batch(doc,proposal,confirmed=True)
+        if delta(before,doc.preview()).any():raise AssertionError("Batch changed source pixels")
+        grouped=out/"all-objects.svg";doc.export(grouped);doc.preview().save(out/"all-objects.png")
+        records=[];baseline=xml(doc.root)
+        for row,(_,mask,_) in zip(proposal["rows"],reviewed(regions,before.size)):
+            if row["status"]!="partial_group":continue
+            key=row["group_id"]
+            others={k:xml(doc.nodes[k]) for k in keys if k!=key}
+            doc.delete_objects([key])
+            changed=delta(before,doc.preview())
+            if not changed.any() or (changed&~mask).any():raise AssertionError("Batch delete affects unrelated pixels")
+            if any(xml(doc.nodes[k])!=v for k,v in others.items()):raise AssertionError("Other object geometry changed")
+            doc.preview().save(out/(row["id"]+"-removed.png"))
+            if not doc.undo() or xml(doc.root)!=baseline:raise AssertionError("Batch undo mismatch")
+            records.append({"id":row["id"],"outside_changed_pixels":0,"other_objects_preserved":True})
+        result["deletion_checks"]=records
+        result["all_objects_passed"]=len(records)==len(regions)
+        result["status"]="pass" if result["all_objects_passed"] else "incomplete"
+        if not doc.undo() or xml(doc.root)!=original:raise AssertionError("Batch transaction undo failed")
+    except Exception as exc:
+        result["status"]="incomplete";result["all_objects_passed"]=False;result["reason"]=str(exc)[:300]
+    (out/"batch-report.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
+    return result
+
+
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output",type=Path,default=Path("real-object-results"))
@@ -199,11 +233,13 @@ def main(argv=None):
                 result=diagnostics(SVGDocument(target),points,out/row["id"],label=row["label"])
                 report["objects"][row["id"]]=result
                 overlay.save(out/"multi-object-contours.png");save()
+            report["simultaneous_batch"]=batch_diagnostics(SVGDocument(target),manifest["regions"],out/"simultaneous")
+            save()
             results=list(report["objects"].values())
             report["objects_tested"]=len(results)
             report["objects_with_candidate"]=sum(r["candidate_status"]=="partial_group" for r in results)
             report["objects_all_operations_passed"]=sum(bool(r.get("all_operations_passed")) for r in results)
-            report["status"]="candidate_operations_passed" if all(r.get("all_operations_passed") for r in results) else "incomplete"
+            report["status"]="candidate_operations_passed" if all(r.get("all_operations_passed") for r in results) and report["simultaneous_batch"].get("all_objects_passed") else "incomplete"
         else:
             result=diagnostics(d,POLYGON,out/"object")
             report["object"]=result

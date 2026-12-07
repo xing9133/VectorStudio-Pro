@@ -69,7 +69,7 @@ class EditorDialog:
             ttk.Button(bar,text=title,command=fn).pack(side="left",padx=2)
         menu("对象 ▾",(("进入所选对象内部",self.enter_object_scope),("返回上一层",self.leave_object_scope),("移动",self.move_dialog),("缩放/旋转",self.transform_dialog),("组合",self.group),("确认为独立科研对象…",self.confirm_object),("导出所选对象 SVG…",self.export_selected_object),("收藏所选科研对象…",self.collect_selected_object),("从本地 SVG 替换…",self.replace_local_svg),("取消组合",self.ungroup),("隐藏/显示",self.toggle),("锁定/解锁",self.toggle_lock),("前移",lambda:self.order(1)),("后移",lambda:self.order(-1)),("复制对象",self.duplicate_selected),("复制 Ctrl+C",self.copy_selected),("粘贴 Ctrl+V",self.paste_selected),("删除 Delete",self.delete_selected),("对齐/等距…",self.layout_dialog)))
         menu("外观 ▾",(("填充",lambda:self.paint("fill")),("边框",lambda:self.paint("stroke")),("不透明度",self.opacity),("线宽",self.line_width),("字体",self.font_family),("重建渐变…",self.reconstruct_gradient),("渐变色标…",self.gradient_editor),("渐变候选…",self.gradient_candidates)))
-        menu("精修 ▾",(("局部重建…",self.rebuild_region),("清除选区",self.clear_region),("质量分析…",self.open_quality),("空间拆分…",self.spatial_split),("简化路径…",self.simplify_paths),("曲线拟合…",self.fit_curves),("区域候选",self.select_region_candidates),("轮廓套索…",self.lasso_candidates),("轮廓提取独立科研对象…",self.extract_scientific_object),("切分选中路径…",self.cut_lasso),("导入AI候选…",self.import_proposals),("AI定位…",self.request_proposals)))
+        menu("精修 ▾",(("局部重建…",self.rebuild_region),("清除选区",self.clear_region),("质量分析…",self.open_quality),("空间拆分…",self.spatial_split),("简化路径…",self.simplify_paths),("曲线拟合…",self.fit_curves),("区域候选",self.select_region_candidates),("轮廓套索…",self.lasso_candidates),("轮廓提取独立科研对象…",self.extract_scientific_object),("切分选中路径…",self.cut_lasso),("矢量橡皮擦（所选路径）…",self.erase_lasso),("导入AI候选…",self.import_proposals),("AI定位…",self.request_proposals)))
         menu("科研组件 ▾",(("箭头/抑制符号…",self.connector_dialog),("生物组件…",self.bio_component_dialog),("动态连接…",self.bio_link_dialog),("SMILES…",self.chemical_dialog),("素材署名清单…",self.export_attribution)))
         ttk.Button(bar,text="素材库…",command=self.toggle_assets).pack(side="left",padx=3)
 
@@ -931,6 +931,41 @@ class EditorDialog:
         ttk.Button(pane,text="交换起终点",command=reverse).grid(row=7,column=0,pady=8)
         ttk.Button(pane,text="应用",command=apply).grid(row=7,column=1,pady=8)
         dlg.protocol("WM_DELETE_WINDOW",close);dlg.grab_set()
+
+    def erase_lasso(self):
+        keys=tuple(self.tree.selection())
+        if not self.region or not 1<=len(keys)<=32:
+            self.status.set("先框选残留区域，再选中1–32条待擦除的平面矢量路径。");return
+        from .mask_picker import PolygonPicker
+        from .vector_eraser import propose,apply
+        state=xml(self.doc.root)
+        def evaluate(points):
+            try:
+                if state!=xml(self.doc.root):raise ValueError("画布已改变，请重新选择")
+                proposal=propose(self.doc,keys,points)
+            except Exception as exc:self.status.set("擦除未完成："+str(exc));return
+            dlg=tk.Toplevel(self.window);dlg.title("矢量橡皮擦预览");dlg.transient(self.window)
+            prior=self.window.grab_current();pane=ttk.Frame(dlg,padding=10);pane.pack()
+            photos=[]
+            for col,(label,im) in enumerate((("擦除前",proposal["before"]),("擦除后",proposal["after"]))):
+                crop=im.crop(self.region);crop.thumbnail((360,300),Image.Resampling.LANCZOS)
+                photo=ImageTk.PhotoImage(white(crop),master=dlg);photos.append(photo)
+                ttk.Label(pane,text=label).grid(row=0,column=col)
+                ttk.Label(pane,image=photo).grid(row=1,column=col,padx=5,pady=6)
+            dlg.photos=photos
+            ttk.Label(pane,text=f"擦除 {len(proposal['changes'])} 条选中路径的轮廓内部分；轮廓外像素变化 0。保留其他对象，不自动补全缺失背景。",wraplength=700).grid(row=2,column=0,columnspan=2,pady=6)
+            def close():
+                dlg.destroy()
+                if prior is not None and prior.winfo_exists():prior.grab_set()
+            def accept():
+                try:apply(self.doc,proposal,confirmed=True)
+                except Exception as exc:messagebox.showerror("未擦除",str(exc),parent=dlg);return
+                close();self.preview=self.doc.preview();self.refresh_tree();self.selection_box()
+                self.status.set("矢量擦除完成，可 Ctrl+Z 撤销。")
+            ttk.Button(pane,text="取消",command=close).grid(row=3,column=0)
+            ttk.Button(pane,text="确认擦除",command=accept).grid(row=3,column=1)
+            dlg.protocol("WM_DELETE_WINDOW",close);dlg.grab_set()
+        PolygonPicker(self.window,self.preview,self.region,evaluate)
 
     def cut_lasso(self):
         keys=tuple(self.tree.selection())
