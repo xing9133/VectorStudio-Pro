@@ -21,7 +21,7 @@ jobs:
       - name: Build private portable candidate
         run: |
           python -m PyInstaller --noconfirm --clean --onedir --console --name VectorStudioPro --collect-submodules vectorstudio --collect-all resvg_py --collect-all pathops --collect-submodules scipy._external --collect-submodules scipy._lib --collect-all skimage --collect-all jwt --collect-all cryptography vectorstudio/portable_entry.py
-          Copy-Item LICENSE-Free-Svg,THIRD_PARTY_NOTICES.md,docs/DELIVERY_GATES.md,packaging/PORTABLE_README.txt dist/VectorStudioPro/
+          Copy-Item LICENSE-Free-Svg,THIRD_PARTY_NOTICES.md,docs/DELIVERY_GATES.md,docs/RELEASE_CANDIDATE_P6_P8.md,packaging/PORTABLE_README.txt dist/VectorStudioPro/
           git rev-parse HEAD | Set-Content -Encoding utf8 dist/VectorStudioPro/BUILD_COMMIT.txt
       - name: Exercise the actual packaged executable
         run: |
@@ -32,6 +32,8 @@ jobs:
         run: |
           Compress-Archive -Path dist/VectorStudioPro -DestinationPath VectorStudioPro-Windows-x64-preview.zip
           Get-FileHash -Algorithm SHA256 VectorStudioPro-Windows-x64-preview.zip | Format-List | Out-File package-sha256.txt
+      - name: Measure actual frozen startup and complete bundle size
+        run: python -m benchmarks.portable_metrics --app dist/VectorStudioPro --zip VectorStudioPro-Windows-x64-preview.zip --output portable-metrics.json
       - uses: actions/upload-artifact@v4
         with:
           name: VectorStudioPro-Windows-x64-preview
@@ -39,4 +41,5 @@ jobs:
             VectorStudioPro-Windows-x64-preview.zip
             package-smoke.json
             package-sha256.txt
+            portable-metrics.json
           retention-days: 14

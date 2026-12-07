@@ -51,6 +51,7 @@ def run():
         root=tk.Tk();root.withdraw();app=Desktop(root);root.update()
         job=None
         try:
+            if app.engine_choice.get()!="cell-precision-64":raise RuntimeError("Packaged default is not Cell Precision 64")
             app.set_source(src)
             job=TraceJob(src,"style")
             deadline=time.monotonic()+120

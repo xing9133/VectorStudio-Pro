@@ -18,6 +18,9 @@ def main():
             if len(sys.argv)<3 or sys.argv[2]!="reconstruct":
                 raise SystemExit("Packaged Codex worker only accepts reconstruct")
             return codex(sys.argv[2:])
+        if mode=="--startup-probe" and len(sys.argv)==2:
+            from vectorstudio.package_startup import run
+            return run()
         if mode=="--self-test" and len(sys.argv)==2:
             from vectorstudio.package_smoke import run
             return run()
