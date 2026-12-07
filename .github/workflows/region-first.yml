@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - 'vectorstudio/region_first.py'
+      - 'vectorstudio/region_replace.py'
+      - 'tests/test_region_replace.py'
       - 'vectorstudio/region_trace_dialog.py'
       - 'tests/test_region_first.py'
       - 'benchmarks/region_first_real.py'
@@ -30,6 +32,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -c requirements-stage1.lock .
       - run: python -m unittest discover -s tests -p test_region_first.py -v
+      - run: python -m unittest discover -s tests -p test_region_replace.py -v
       - name: Restore verified Cell engine
         run: |
           python -m vectorstudio.cell_recovery third_party/cell-su7free-7924492-clean.zip "$RUNNER_TEMP/cell-su7free"

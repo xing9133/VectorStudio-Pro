@@ -560,7 +560,7 @@ class Desktop:
                 raise ValueError("请先关闭已有编辑器，保留其手工修改")
             from .editor_dialog import EditorDialog
             aligned=reference is not None and reference.size==doc.preview().size
-            self.editor_dialog=EditorDialog(self.root,reference if aligned else Image.new("RGBA",doc.preview().size,"white"),None,"AI-Scene",document=doc,blank=not aligned)
+            self.editor_dialog=EditorDialog(self.root,reference if aligned else Image.new("RGBA",doc.preview().size,"white"),None,"AI-Scene",document=doc,blank=not aligned,region_runtime_paths=(self.cell_checkout,self.cell_python))
         try:self.ai_draw_dialog=AIDrawDialog(self.root,open_result,experimental=experimental,bound_inputs=inputs,bound_workspace=workspace)
         except Exception:
             if workspace:workspace.cleanup()
@@ -641,7 +641,7 @@ class Desktop:
         from .editor_dialog import EditorDialog
         try:
             if self.editor_dialog is None or not self.editor_dialog.window.winfo_exists():
-                self.editor_dialog=EditorDialog(self.root,self.images[0],self.job.export,self.source.stem)
+                self.editor_dialog=EditorDialog(self.root,self.images[0],self.job.export,self.source.stem,region_runtime_paths=(self.cell_checkout,self.cell_python))
             else:self.editor_dialog.window.lift()
         except Exception as exc:messagebox.showerror("无法打开编辑器",str(exc),parent=self.root)
 

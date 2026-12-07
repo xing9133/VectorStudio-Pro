@@ -10,8 +10,8 @@ from .region_first import validate_box,trace_region,save_result
 from .svg_document import SVGDocument,white
 
 class RegionTraceDialog:
-    def __init__(self,parent,image,runtime,on_open):
-        self.image=image.copy();self.runtime=runtime;self.on_open=on_open
+    def __init__(self,parent,image,runtime,on_open,*,on_replace=None,initial_box=None):
+        self.image=image.copy();self.runtime=runtime;self.on_open=on_open;self.on_replace=on_replace
         self.pool=ThreadPoolExecutor(max_workers=1);self.future=None;self.timer=None
         self.box=None;self.points=None;self.mask=None;self.candidates=[];self.result=None;self.mapping=None;self.drag=None;self.task=None;self.sam_options=None
         self.previous=parent.grab_current()
@@ -32,11 +32,16 @@ class RegionTraceDialog:
         self.brush=ttk.Button(bar,text="前景/背景笔刷…",command=self.paint_mask,state="disabled");self.brush.pack(side="left",padx=3)
         self.trace=ttk.Button(bar,text="局部 Cell64 复刻",command=self.run,state="disabled");self.trace.pack(side="left",padx=3)
         self.save=ttk.Button(bar,text="导出独立 SVG…",command=self.export,state="disabled");self.save.pack(side="right",padx=3)
-        self.edit=ttk.Button(bar,text="进入独立对象编辑",command=self.open_editor,state="disabled");self.edit.pack(side="right",padx=3)
+        self.edit=ttk.Button(bar,text="进入独立对象编辑",command=self.open_editor,state="disabled")
+        if on_open is not None:self.edit.pack(side="right",padx=3)
+        self.replace_button=None
+        if on_replace is not None:
+            self.replace_button=ttk.Button(bar,text="原位替换…",command=self.replace,state="disabled");self.replace_button.pack(side="right",padx=3)
         self.review=tk.BooleanVar(w,False)
         self.review_button=ttk.Checkbutton(w,text="已核对边界及外观（框选本身不保证语义完整）",variable=self.review,command=self.refresh,state="disabled");self.review_button.pack(anchor="w",padx=12)
         self.status=tk.StringVar(w,"请在左侧框选对象。矩形模式保留框内背景，套索模式仅保留选区。")
         ttk.Label(w,textvariable=self.status,wraplength=950,padding=8).pack(fill="x")
+        if initial_box is not None:self.box=validate_box(self.image,tuple(initial_box));self.refresh()
         w.grab_set()
 
     def draw(self):
@@ -58,7 +63,8 @@ class RegionTraceDialog:
         idle=self.future is None
         for btn in (self.trace,self.lasso,self.sam,self.brush):btn.configure(state="normal" if idle and self.box else "disabled")
         self.review_button.configure(state="normal" if idle and self.result else "disabled")
-        for btn in (self.save,self.edit):btn.configure(state="normal" if idle and self.result and self.review.get() else "disabled")
+        for btn in (self.save,self.edit,self.replace_button):
+            if btn is not None:btn.configure(state="normal" if idle and self.result and self.review.get() else "disabled")
 
     def start_box(self,e):
         if self.future is None and self.mapping:
@@ -168,8 +174,13 @@ class RegionTraceDialog:
         if path:
             try:save_result(self.result,path,confirmed=True);self.status.set("已导出独立 SVG。")
             except Exception as exc:self.status.set("未导出："+str(exc)[:400])
+    def replace(self):
+        if not self.result or not self.review.get() or self.on_replace is None:return
+        if self.on_replace(self.result):self.close()
     def open_editor(self):
         if not self.result or not self.review.get():return
+        if self.on_open is None:
+            self.status.set("原位替换模式请使用原位替换或导出独立 SVG。");return
         with TemporaryDirectory() as tmp:
             p=Path(tmp)/"object.svg";p.write_bytes(self.result["svg"]);doc=SVGDocument(p)
         ref=self.result["reference"].copy()

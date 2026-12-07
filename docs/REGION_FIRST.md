@@ -47,3 +47,27 @@ or network calls. Actual SAM corpus and desktop interaction still need
 verification. Original in-place replacement remains separate.
 
 The new separate region-first SAM workflow runs official pinned Tiny CPU on nine boxes, retains all candidate masks and previews, measures rough-contour IoU only as a diagnostic, traces the top-score candidate for test reproducibility and checks group movement/undo and strict standalone output. No human mask approval or semantic ground truth implied. A real Tk brush test covers add/remove/undo and confirmation; actual workflow results required.
+
+
+## R4 registered in-place replacement
+
+R2–R3 official workflow 47842848260 passed all nine real SAM box traces,
+native movement/undo/export, and Tk brush tests. All traces had zero
+raster nodes and outside-alpha pixels; M0/M1 had low model scores and
+clipped predictions. Full offline regression 47842848412 passed.
+R4 adds an editor entry: select explicit old root geometry, optionally
+frame the source region, use the region-first dialog with SAM or manual
+mask, review the local result, then review the original/cleared/replaced
+canvas. Exact original coordinates and source color registration checked.
+Native inverse clip wrappers retain each selected old path outside the
+mask in its original paint position; locked residual wrappers prevent
+accidental moves. The new independent native group is inserted above
+the last selected path. Reject referenced geometry, visible protected
+native text or other scientific groups intersecting the mask, and any
+outside-mask pixel change. All unselected geometry remains unchanged.
+One atomic undo. Original occluded background cannot be recovered;
+unselected paths inside the mask may remain or be obscured; the user
+must inspect the cleared and final previews. No blanket removal, no
+semantic completeness guarantee. This is not yet actual published-image
+replacement acceptance; synthetic fixture covers a shared path and
+independent new-object movement. New regression results pending.

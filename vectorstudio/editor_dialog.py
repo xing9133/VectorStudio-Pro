@@ -10,11 +10,12 @@ from .project_file import save_project
 
 
 class EditorDialog:
-    def __init__(self,parent,original,snapshot,stem,*,document=None,blank=False,asset_library=None):
+    def __init__(self,parent,original,snapshot,stem,*,document=None,blank=False,asset_library=None,region_runtime_paths=None):
         self.stem=stem
         self.blank=blank
         self.asset_panel=None
         self.asset_library=asset_library
+        self.region_runtime_paths=region_runtime_paths;self.region_replace_dialog=None
         if document is None:
             with TemporaryDirectory() as tmp:
                 path=Path(tmp)/"input.svg";snapshot(path)
@@ -69,7 +70,7 @@ class EditorDialog:
             ttk.Button(bar,text=title,command=fn).pack(side="left",padx=2)
         menu("对象 ▾",(("进入所选对象内部",self.enter_object_scope),("返回上一层",self.leave_object_scope),("移动",self.move_dialog),("缩放/旋转",self.transform_dialog),("组合",self.group),("确认为独立科研对象…",self.confirm_object),("导出所选对象 SVG…",self.export_selected_object),("收藏所选科研对象…",self.collect_selected_object),("从本地 SVG 替换…",self.replace_local_svg),("取消组合",self.ungroup),("隐藏/显示",self.toggle),("锁定/解锁",self.toggle_lock),("前移",lambda:self.order(1)),("后移",lambda:self.order(-1)),("复制对象",self.duplicate_selected),("复制 Ctrl+C",self.copy_selected),("粘贴 Ctrl+V",self.paste_selected),("删除 Delete",self.delete_selected),("对齐/等距…",self.layout_dialog)))
         menu("外观 ▾",(("填充",lambda:self.paint("fill")),("边框",lambda:self.paint("stroke")),("不透明度",self.opacity),("线宽",self.line_width),("字体",self.font_family),("重建渐变…",self.reconstruct_gradient),("渐变色标…",self.gradient_editor),("渐变候选…",self.gradient_candidates)))
-        menu("精修 ▾",(("局部重建…",self.rebuild_region),("清除选区",self.clear_region),("质量分析…",self.open_quality),("空间拆分…",self.spatial_split),("简化路径…",self.simplify_paths),("曲线拟合…",self.fit_curves),("区域候选",self.select_region_candidates),("轮廓套索…",self.lasso_candidates),("轮廓提取独立科研对象…",self.extract_scientific_object),("切分选中路径…",self.cut_lasso),("矢量橡皮擦（所选路径）…",self.erase_lasso),("自由笔刷橡皮擦…",self.erase_brush),("局部背景修补…",self.patch_background),("吸管背景修补…",self.patch_background_sampled),("双点吸管渐变修补…",lambda:self.patch_background_sampled(gradient=True)),("导入AI候选…",self.import_proposals),("AI定位…",self.request_proposals)))
+        menu("精修 ▾",(("区域复刻并原位替换…",self.region_first_replace),("局部重建…",self.rebuild_region),("清除选区",self.clear_region),("质量分析…",self.open_quality),("空间拆分…",self.spatial_split),("简化路径…",self.simplify_paths),("曲线拟合…",self.fit_curves),("区域候选",self.select_region_candidates),("轮廓套索…",self.lasso_candidates),("轮廓提取独立科研对象…",self.extract_scientific_object),("切分选中路径…",self.cut_lasso),("矢量橡皮擦（所选路径）…",self.erase_lasso),("自由笔刷橡皮擦…",self.erase_brush),("局部背景修补…",self.patch_background),("吸管背景修补…",self.patch_background_sampled),("双点吸管渐变修补…",lambda:self.patch_background_sampled(gradient=True)),("导入AI候选…",self.import_proposals),("AI定位…",self.request_proposals)))
         menu("科研组件 ▾",(("箭头/抑制符号…",self.connector_dialog),("生物组件…",self.bio_component_dialog),("动态连接…",self.bio_link_dialog),("SMILES…",self.chemical_dialog),("素材署名清单…",self.export_attribution)))
         ttk.Button(bar,text="素材库…",command=self.toggle_assets).pack(side="left",padx=3)
 
@@ -1346,6 +1347,53 @@ class EditorDialog:
             if ids:self.tree.selection_set(ids);self.tree.see(ids[0])
             self.status.set(f"拆分 {result['split_paths']} 条复合路径，生成 {result['new_paths']} 条局部路径。渲染完全一致。"
                             f" 框内选中 {len(ids)} 个路径；可用移动按钮整体平移。")
+
+    def region_first_replace(self):
+        keys=tuple(self.tree.selection())
+        if self.blank or not keys or self.original.size!=self.preview.size or tuple(self.doc.viewbox)!=(0,0,*self.preview.size):
+            self.status.set("需要对齐的原图及明确选中的旧根路径；先在左侧原图框选对象。");return
+        if self.region_replace_dialog is not None and self.region_replace_dialog.window.winfo_exists():
+            self.region_replace_dialog.window.lift();return
+        try:
+            import os
+            from .runtime_settings import load
+            from .cell_engine import LocalCellRuntime
+            from .region_trace_dialog import RegionTraceDialog
+            from .region_replace import propose,apply
+            values=load()
+            paths=self.region_runtime_paths or (values.get("cell_checkout") or os.environ.get("VECTORSTUDIO_CELL_CHECKOUT"),values.get("cell_python") or os.environ.get("VECTORSTUDIO_CELL_PYTHON"))
+            if not all(paths):raise ValueError("请先配置 Cell Precision 64 运行环境")
+            runtime=LocalCellRuntime(*paths)
+            state=xml(self.doc.root)
+            def replace(result):
+                try:
+                    if xml(self.doc.root)!=state:raise ValueError("画布已改变，请重新开始")
+                    q=propose(self.doc,self.original,keys,result)
+                except Exception as exc:
+                    messagebox.showerror("未替换",str(exc)[:400],parent=self.region_replace_dialog.window);return False
+                owner=self.region_replace_dialog.window;dlg=tk.Toplevel(owner);dlg.title("核对原位替换");dlg.transient(owner)
+                pane=ttk.Frame(dlg,padding=10);pane.pack()
+                photos=[];x,y,X,Y=q["box"]
+                for i,(label,im) in enumerate((("当前画布",q["before"]),("选中旧路径清除后",q["cleared"]),("新对象原位放回",q["after"]))):
+                    crop=im.crop((max(0,x-8),max(0,y-8),min(im.width,X+8),min(im.height,Y+8)))
+                    crop.thumbnail((260,280),Image.Resampling.LANCZOS)
+                    ph=ImageTk.PhotoImage(white(crop),master=dlg);photos.append(ph)
+                    ttk.Label(pane,text=label).grid(row=0,column=i);ttk.Label(pane,image=ph).grid(row=1,column=i,padx=4)
+                dlg.photos=photos;accepted=[]
+                ttk.Label(pane,text=f"已清除 {q['cleared_pixels']} 像素；掩膜外变化 0。旧路径的框外部分保留并锁定。请确认对象内没有残留或遮盖其他元素；不可见背景不会自动恢复。",wraplength=760).grid(row=2,column=0,columnspan=3,pady=8)
+                def close():dlg.destroy();owner.grab_set()
+                def approve():
+                    try:key=apply(self.doc,q,confirmed=True)
+                    except Exception as exc:messagebox.showerror("未应用",str(exc)[:400],parent=dlg);return
+                    accepted.append(key);close()
+                ttk.Button(pane,text="取消",command=close).grid(row=3,column=0)
+                ttk.Button(pane,text="确认原位替换",command=approve).grid(row=3,column=2)
+                dlg.protocol("WM_DELETE_WINDOW",close);dlg.grab_set();owner.wait_window(dlg)
+                if not accepted:return False
+                self.preview=self.doc.preview();self.refresh_tree();self.tree.selection_set(accepted[0]);self.tree.see(accepted[0]);self.select();self.selection_box()
+                self.status.set("原位替换完成。新对象可独立移动，Ctrl+Z 整体撤销。");return True
+            self.region_replace_dialog=RegionTraceDialog(self.window,self.original,runtime,None,on_replace=replace,initial_box=self.region)
+        except Exception as exc:self.status.set("区域替换未启动："+str(exc)[:400])
 
     def rebuild_region(self):
         keys=self.tree.selection()
