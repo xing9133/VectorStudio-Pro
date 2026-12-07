@@ -60,7 +60,9 @@ def refs(root):
 def plan(doc,regions,*,split_paths=True):
     return plan_items(doc,reviewed(regions,doc.preview().size),split_paths=split_paths)
 
-def plan_items(doc,items,*,split_paths=True,precise_masks=False,local_components=False,exact_cuts=False):
+def plan_items(doc,items,*,split_paths=True,precise_masks=False,local_components=False,exact_cuts=False,footprint_limit=160):
+    if type(footprint_limit) is not int or not 1<=footprint_limit<=1200:
+        raise ValueError("Footprint limit must be 1–1200")
     before=doc.preview();W,H=before.size
     if tuple(doc.viewbox)!=(0,0,W,H) or W*H>16_000_000:raise ValueError('Require native pixel registration')
     root=deepcopy(doc.root)
@@ -78,7 +80,7 @@ def plan_items(doc,items,*,split_paths=True,precise_masks=False,local_components
                 if same(before,render(trial)):split_report=s
                 else:trial=deepcopy(root)
             except (ValueError,RuntimeError):trial=deepcopy(root)
-        used=refs(trial);selected=[];crossing=0;footprint_tests=0;footprint_selected=0;cut_candidates=[];cut_report=None
+        used=refs(trial);selected=[];crossing=0;footprint_tests=0;footprint_selected=0;footprint_pixels=0;footprint_budget_skips=0;cut_candidates=[];cut_report=None
         for n in trial:
             if not n.get('id') or n.get('id') in used:continue
             try:b=bounds(n)
@@ -89,8 +91,13 @@ def plan_items(doc,items,*,split_paths=True,precise_masks=False,local_components
             if mask[y:Y,x:X].all():selected.append(n)
             elif mask[y:Y,x:X].any():
                 crossing+=1
-                if precise_masks and footprint_tests<160 and (X-x)*(Y-y)<=500000:
-                    footprint_tests+=1
+                pixels=(X-x)*(Y-y)
+                if precise_masks and pixels<=500000:
+                    # Cap both candidate count and total raster work. The high
+                    # budget is only used in a separately verified retry.
+                    if footprint_tests>=footprint_limit or footprint_pixels+pixels>48_000_000:
+                        footprint_budget_skips+=1;continue
+                    footprint_tests+=1;footprint_pixels+=pixels
                     # Render only this primitive in its native pixel-aligned
                     # bounding viewport; never infer ownership from paint color.
                     isolated=ET.Element(trial.tag,dict(trial.attrib))
@@ -120,7 +127,7 @@ def plan_items(doc,items,*,split_paths=True,precise_masks=False,local_components
                     trial=cut_trial;selected=[n for n in trial if n.get('id') in ids];cut_report=cr
             except (ValueError,RuntimeError):pass
         if not selected:
-            report.append({'id':r['id'],'label':r['label'],'status':'unresolved','reason':'no contained supported vector paths'});continue
+            report.append({'id':r['id'],'label':r['label'],'status':'unresolved','reason':'no contained supported vector paths','footprint_tests':footprint_tests,'footprint_budget_skips':footprint_budget_skips});continue
         indices=[list(trial).index(n) for n in selected];keys=[n.get('id') for n in selected]
         groupid='vs-semantic-'+r['id'];existing={n.get('id') for n in trial.iter()}
         while groupid in existing:groupid+='-x'
@@ -132,11 +139,11 @@ def plan_items(doc,items,*,split_paths=True,precise_masks=False,local_components
             cand.insert(pos-sum(i<pos for i in indices),g)
             if same(before,render(cand)):accepted=cand;break
         if accepted is None:
-            report.append({'id':r['id'],'label':r['label'],'status':'unresolved','reason':'grouping changes painter order pixels','candidate_paths':len(keys)});continue
+            report.append({'id':r['id'],'label':r['label'],'status':'unresolved','reason':'grouping changes painter order pixels','candidate_paths':len(keys),'footprint_tests':footprint_tests,'footprint_budget_skips':footprint_budget_skips});continue
         removed=deepcopy(accepted);removed.remove(next(n for n in removed if n.get('id')==groupid));delta=np.any(np.asarray(before)!=np.asarray(render(removed)),axis=2)
         if not delta.any() or (delta&~mask).any():
-            report.append({'id':r['id'],'label':r['label'],'status':'unresolved','reason':'no visible contribution or change outside reviewed mask'});continue
-        root=accepted;report.append({'id':r['id'],'label':r['label'],'status':'partial_group','group_id':groupid,'child_count':len(keys),'visible_pixels':int(delta.sum()),'region_pixels':int(mask.sum()),'crossing_path_candidates':crossing,'footprint_tests':footprint_tests,'footprint_selected':footprint_selected,'uncovered_mask_pixels':int((mask&~delta).sum()),'visible_mask_coverage':float((delta&mask).sum()/mask.sum()),'split_paths':split_report['split_paths'] if split_report else 0,'local_components_used':local_components,'exact_cut_candidates':len(cut_candidates),'exact_cuts_accepted':len(cut_report['inside_ids']) if cut_report else 0,'pixel_exact':True,'semantic_completeness_verified':False})
+            report.append({'id':r['id'],'label':r['label'],'status':'unresolved','reason':'no visible contribution or change outside reviewed mask','footprint_tests':footprint_tests,'footprint_budget_skips':footprint_budget_skips});continue
+        root=accepted;report.append({'id':r['id'],'label':r['label'],'status':'partial_group','group_id':groupid,'child_count':len(keys),'visible_pixels':int(delta.sum()),'region_pixels':int(mask.sum()),'crossing_path_candidates':crossing,'footprint_tests':footprint_tests,'footprint_limit':footprint_limit,'footprint_pixels':footprint_pixels,'footprint_budget_skips':footprint_budget_skips,'footprint_selected':footprint_selected,'uncovered_mask_pixels':int((mask&~delta).sum()),'visible_mask_coverage':float((delta&mask).sum()/mask.sum()),'split_paths':split_report['split_paths'] if split_report else 0,'local_components_used':local_components,'exact_cut_candidates':len(cut_candidates),'exact_cuts_accepted':len(cut_report['inside_ids']) if cut_report else 0,'pixel_exact':True,'semantic_completeness_verified':False})
     if not same(before,render(root)):raise ValueError('Final group proof failed')
     return root,{'regions':report,'pixel_exact':True,'semantic_completeness_verified':False,'automatic_segmentation_used':False,'pixel_masks_used':precise_masks,'publication_ready':False}
 

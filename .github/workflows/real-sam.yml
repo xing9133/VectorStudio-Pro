@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'vectorstudio/semantic_masks.py'
+      - 'vectorstudio/semantic_regions.py'
       - 'benchmarks/real_sam.py'
       - '.github/workflows/real-sam.yml'
 permissions:

@@ -143,7 +143,7 @@ def review_masks(source,svg,path):
     if sha(source)!=binding["reference_sha256"]:raise ValueError("Reference changed")
     return [(r["label"],mask_preview(im,mask)) for r,mask,_ in items]
 
-def plan_mask_groups(doc,items):
+def plan_mask_groups(doc,items,*,deep_scan=True):
     """Compare conservative and local-component ownership per reviewed mask."""
     before=doc.preview();root=deepcopy(doc.root);rows=[]
     protected={n.get("id"):xml(n) for n in root.iter() if n.get("id") and (tag(n)=="text" or n.get("data-vs-scientific-object"))}
@@ -161,7 +161,16 @@ def plan_mask_groups(doc,items):
             first,fr=plan_items(trial,[item],precise_masks=True)
             baseline=fr["regions"][0]
             alt,ar=plan_items(trial,[item],precise_masks=True,local_components=True)
-            alternatives=sorted([(first,baseline),(alt,ar["regions"][0])],key=lambda pair:pair[1].get("visible_pixels",0),reverse=True)
+            local=ar["regions"][0]
+            candidates=[(first,baseline),(alt,local)]
+            previous=max((baseline,local),key=lambda f:f.get("visible_pixels",0))
+            deep=None
+            # Same mask, same original document, more candidate examinations.
+            # No relaxation of footprint containment or render proof.
+            if deep_scan and previous.get("visible_mask_coverage",0)<.85 and local.get("footprint_budget_skips",0)>0:
+                extra,rr=plan_items(trial,[item],precise_masks=True,local_components=True,footprint_limit=1000)
+                deep=rr["regions"][0];candidates.append((extra,deep))
+            alternatives=sorted(candidates,key=lambda pair:pair[1].get("visible_pixels",0),reverse=True)
             row=dict(baseline)
             for candidate,facts in alternatives:
                 if facts["status"]!="partial_group":continue
@@ -173,6 +182,11 @@ def plan_mask_groups(doc,items):
             else:
                 row={"id":item[0]["id"],"label":item[0]["label"],"status":"unresolved","reason":baseline.get("reason","protected object or text would change")}
             row["baseline_visible_pixels"]=baseline.get("visible_pixels",0)
+            row["local_160_visible_pixels"]=local.get("visible_pixels",0)
+            row["deep_scan_attempted"]=deep is not None
+            row["deep_scan_visible_pixels"]=deep.get("visible_pixels",0) if deep is not None else None
+            row["deep_scan_status"]=deep["status"] if deep is not None else "not_needed"
+            row["deep_scan_footprint_tests"]=deep.get("footprint_tests",0) if deep is not None else 0
             row["semantic_completeness_verified"]=False
             rows.append(row)
     if not same(before,render(root)):raise ValueError("Mask grouping changed original pixels")

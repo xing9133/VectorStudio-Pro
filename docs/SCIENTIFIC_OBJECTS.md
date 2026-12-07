@@ -287,3 +287,30 @@ official float32 contract. The CI checkpoint digest is fixed to the
 previous successfully downloaded official URL's observed SHA256 (not a
 separately published vendor checksum). Actual model retry and native
 grouping metrics remain necessary; no segmentation accuracy claim.
+
+
+### V3.5.48 real CPU result and dense mask retry
+
+At ff6da0f the official SAM 2.1 Tiny CPU run returned six accepted masks
+from six manual prompts in 5.46 seconds including model loading. All six
+native candidate groups, 72/72 sampled clicks, independent export/delete/
+undo and outside-mask pixel proofs passed. Grouping was pixel exact.
+The mask-specific visible-change fractions were 92.42%, 92.66%, 87.82%,
+94.92%, 99.24%, and 52.99% (NLRP3). These are not expert mask IoUs or
+biological completeness; comparison with polygon coverage uses different
+denominators. All five triggered workflows passed.
+
+The NLRP3 run had 535 crossing candidates but exhausted the 160 isolated
+footprint test cap. This increment records skipped candidates and render
+work, and retries a dense mask with up to 1000 candidate checks only if
+coverage is below 85% and the prior local-component pass exhausted its
+budget. Total isolated render work is capped at 48 MP per pass. Retains
+the previous result unless a higher visible-change count passes the
+same full-pixel, outside-mask and protected-group checks. No mask dilation,
+forced cutting or altered denominator. The real benchmark reports
+same-mask 160-budget and retry outcomes separately and requires every
+prompted object's click/export/delete/undo checks. A synthetic two-circle
+test verifies a small cap skips a later component and the higher cap
+recovers it without changing the rendered canvas. Official real retry
+and regression results remain pending. Automatic AI object naming and
+held-out complex figures are still unverified.

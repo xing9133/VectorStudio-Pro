@@ -46,3 +46,26 @@ class LocalComponentTests(unittest.TestCase):
             self.assertEqual(new["regions"][0]["status"],"partial_group")
             self.assertEqual(new["regions"][0]["visible_pixels"],100)
             self.assertTrue(same(d.preview(),render(root)))
+
+
+class FootprintBudgetTests(unittest.TestCase):
+    def test_deep_scan_keeps_same_mask_and_recovers_later_geometry(self):
+        import numpy as np
+        from PIL import Image
+        from vectorstudio.semantic_regions import plan_items
+        source='<svg xmlns="http://www.w3.org/2000/svg" width="140" height="100" viewBox="0 0 140 100"><circle id="a" cx="35" cy="35" r="12" fill="#008855"/><circle id="b" cx="85" cy="35" r="12" fill="#aa8844"/></svg>'
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"source.svg";p.write_text(source);d=SVGDocument(p)
+            before=d.preview();m=np.asarray(before.getchannel("A"))>0
+            items=[({"id":"both","label":"Two components"},m,Image.fromarray(m).getbbox())]
+            _,low=plan_items(d,items,precise_masks=True,footprint_limit=1)
+            root,high=plan_items(d,items,precise_masks=True,footprint_limit=8)
+            a,b=low["regions"][0],high["regions"][0]
+            self.assertEqual(a["status"],"partial_group")
+            self.assertEqual(a["footprint_budget_skips"],1)
+            self.assertEqual(b["status"],"partial_group")
+            self.assertGreater(b["visible_pixels"],a["visible_pixels"])
+            self.assertEqual(b["region_pixels"],a["region_pixels"])
+            self.assertEqual(b["visible_pixels"],int(m.sum()))
+            self.assertTrue(same(before,render(root)))
+            with self.assertRaises(ValueError):plan_items(d,items,precise_masks=True,footprint_limit=1201)

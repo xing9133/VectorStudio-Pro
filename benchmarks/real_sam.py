@@ -51,6 +51,7 @@ def main():
     final=SVGDocument(out/"grouped/grouped.svg")
     if original.preview().tobytes()!=final.preview().tobytes():raise AssertionError("Grouping changed source render")
     report["group_rows"]=result["regions"];report["groups"]=sum(r["status"]=="partial_group" for r in result["regions"])
+    report["same_mask_deep_scan"]=[{"id":r["id"],"mask_pixels":r.get("region_pixels"),"local_160_visible_pixels":r.get("local_160_visible_pixels"),"selected_visible_pixels":r.get("visible_pixels"),"deep_scan_attempted":r.get("deep_scan_attempted"),"deep_scan_visible_pixels":r.get("deep_scan_visible_pixels"),"deep_scan_footprint_tests":r.get("deep_scan_footprint_tests")} for r in result["regions"]]
     from vectorstudio.scientific_objects import export_selection
     from vectorstudio.canvas_pick import hits
     from copy import deepcopy
@@ -71,5 +72,5 @@ def main():
         records.append(record)
     report["operations"]=records;report["source_svg_unchanged"]=xml(SVGDocument(svg).root)==state
     save()
-    if not report["groups"] or not all(r["export_delete_undo_passed"] for r in records):raise AssertionError("No valid groups or operation failure")
+    if report["groups"]!=report["total_prompts"] or len(records)!=report["groups"] or not all(r["export_delete_undo_passed"] and r.get("click_hits",0)==r.get("click_samples",-1) and r.get("click_samples",0)>0 for r in records):raise AssertionError("Not all prompted objects passed grouping and operation checks")
 if __name__=="__main__":main()
