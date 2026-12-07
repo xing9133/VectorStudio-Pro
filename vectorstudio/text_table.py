@@ -122,3 +122,30 @@ def apply_ocr_formats(path,rows):
             if score is not None:node.set("data-vs-ocr-confidence",f"{score:.4f}")
     if updates:doc.change(action)
     Path(path).write_bytes(xml(doc.root))
+
+
+def recovery_audit(doc,review_rows):
+    """Audit native editable labels against reviewed/detected rows, not unknown ground truth."""
+    if len(review_rows)>5000:raise ValueError("Too many review rows")
+    native={r["id"]:r for r in native_rows(doc)}
+    ids=set();details=[]
+    for row in review_rows:
+        key=row["id"]
+        if key in ids:raise ValueError("Duplicate reviewed text ID")
+        ids.add(key)
+        actual=native.get(key)
+        approved=row.get("approved") is True
+        if not approved:status="not_approved"
+        elif actual is None:status="missing_native_text"
+        elif actual["text"]!=row["content"]:status="content_mismatch"
+        elif not actual["editable"] or actual["hidden"]:status="not_visible_editable"
+        else:status="editable_exact"
+        details.append({"id":key,"expected":row["content"],"actual":actual["text"] if actual else None,"status":status,"approved":approved})
+    approved=sum(r["approved"] for r in details)
+    exact=sum(r["status"]=="editable_exact" for r in details)
+    return {"review_rows":len(details),"approved_rows":approved,"editable_exact_rows":exact,
+            "approved_not_recovered":approved-exact,"not_approved_rows":len(details)-approved,
+            "approved_recovery_fraction":exact/approved if approved else None,
+            "native_text_total":len(native),"visible_editable_native_total":sum(r["editable"] and not r["hidden"] for r in native.values()),
+            "unmatched_native_ids":sorted(set(native)-ids),"source_label_total_known":False,
+            "source_text_accuracy_verified":False,"rows":details}

@@ -65,3 +65,23 @@ class TextTableGUI(unittest.TestCase):
                 d.window.destroy()
         finally:root.destroy()
 if __name__=="__main__":unittest.main()
+
+
+class RecoveryAuditTests(unittest.TestCase):
+    def test_native_recovery_denominator_and_missing(self):
+        from vectorstudio.text_table import recovery_audit
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"input.svg";p.write_bytes(SVG);d=SVGDocument(p)
+            rows=[{"id":"ocr-001","content":"NF-KB","approved":True},
+                  {"id":"ocr-002","content":"NF-κB","approved":True},
+                  {"id":"missing","content":"ATP","approved":True},
+                  {"id":"unapproved","content":"HIF-1α","approved":False}]
+            report=recovery_audit(d,rows)
+            self.assertEqual(report["editable_exact_rows"],1)
+            self.assertEqual(report["approved_not_recovered"],2)
+            self.assertEqual(report["not_approved_rows"],1)
+            self.assertAlmostEqual(report["approved_recovery_fraction"],1/3)
+            self.assertFalse(report["source_label_total_known"])
+            self.assertEqual([r["status"] for r in report["rows"]],["editable_exact","content_mismatch","missing_native_text","not_approved"])
+            d.lock("ocr-001")
+            self.assertEqual(recovery_audit(d,rows)["rows"][0]["status"],"not_visible_editable")

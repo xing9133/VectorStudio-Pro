@@ -93,7 +93,7 @@ class OCRDialog:
         self.browser_button = ttk.Button(actions,text="ChatGPT网页辅助…",command=self.browser_assist)
         self.siwc_session=None
         self.siwc_button=ttk.Button(actions,text="ChatGPT订阅识别（实验）…",command=self.siwc_assist)
-        self.preview_button = ttk.Button(actions,text="2. 预览回填",command=self.preview)
+        self.preview_button = ttk.Button(actions,text="2. 高保真文字回填",command=lambda:self.preview(fit_typography=True,protect_outside=True))
         self.local_restore_button=ttk.Button(actions,text="保留底稿回填",command=self.preview_existing)
         self.ai_edit_button = ttk.Button(actions,text="AI 去字预览…",command=self.preview_ai_edit)
         self.professional_button = ttk.Button(actions,text="小描专业重建…",command=self.preview_professional)
@@ -102,7 +102,7 @@ class OCRDialog:
         self.pptx_button = ttk.Button(actions,text="专业导出…",command=self.open_pptx)
         self.manual_button = ttk.Button(actions,text="框选录入文字",command=self.begin_manual_box)
         self.quality_button = ttk.Button(actions,text="质量分析…",command=self.open_quality)
-        self.fit_button = ttk.Button(actions,text="字体定位拟合预览",command=lambda:self.preview(fit_typography=True))
+        self.fit_button = ttk.Button(actions,text="普通字体拟合预览",command=lambda:self.preview(fit_typography=True))
         self.flat_button = ttk.Button(actions,text="纯色背景修复预览",command=lambda:self.preview(fit_typography=True,flat_repair=True))
         self.protected_button = ttk.Button(actions,text="保护框外·文字回填",command=lambda:self.preview(fit_typography=True,protect_outside=True))
         for i,w in enumerate((self.detect_button,self.manual_button,self.preview_button,self.save_button,self.editor_button,self.pptx_button)):
@@ -772,8 +772,10 @@ class OCRDialog:
         self.result,self.preview_image,stats=result
         self.preview_stats=stats
         from .svg_document import SVGDocument
-        from .text_table import native_rows
-        self.resolved_text={r["id"]:r for r in native_rows(SVGDocument(self.result))}
+        from .text_table import native_rows,recovery_audit
+        result_doc=SVGDocument(self.result)
+        self.resolved_text={r["id"]:r for r in native_rows(result_doc)}
+        stats["text_recovery_audit"]=recovery_audit(result_doc,self.review["text_elements"])
         for key in self.tree.get_children():
             self.tree.item(key,values=self.display_values(self.review["text_elements"][int(key)]))
         self.update_swatch(self.current()[1])
@@ -789,6 +791,8 @@ class OCRDialog:
             t=stats["typography"]
             suffix+=(f" 字体拟合 {t['fitted_labels']} 项，MAE {t['before_mae']:.3f}→{t['after_mae']:.3f}。" if t["applied"] else " 未应用字体拟合："+t["reason"]+"。")
         if stats.get("fusion"):suffix+=" 自动择优："+stats["fusion"]["winner"]+"。"
+        audit=stats["text_recovery_audit"]
+        suffix+=f" 审核通过 {audit['editable_exact_rows']}/{audit['approved_rows']} 条；未批准 {audit['not_approved_rows']} 条。原图未识别文字总量未知。"
         if stats.get("local_label_report"):
             q=stats["local_label_report"];suffix+=f" 保留底稿，跳过 {len(q['skipped'])} 条，框外变化 {q['outside_changed_pixels']} 像素。"
             self.status.set(f"局部恢复 {stats['restored_labels']} 条可编辑文字。请核对未恢复文字和原有图形。"+suffix)
@@ -891,6 +895,9 @@ class OCRDialog:
         if self.drafts:
             self.status.set("有未应用的修改，请应用并重新预览后再保存。")
             return
+        audit=self.preview_stats.get("text_recovery_audit",{})
+        if audit.get("approved_not_recovered",0) or audit.get("not_approved_rows",0):
+            if not messagebox.askyesno("文字恢复尚未完整","当前存在未批准或未成功恢复的文字；原图也可能有漏识别文字。确认仍保存此版本？",parent=self.window):return
         name=filedialog.asksaveasfilename(parent=self.window,defaultextension=".svg",
                     filetypes=[("可编辑 SVG","*.svg")],initialfile=self.source.stem+"-OCR.svg",
                     confirmoverwrite=False)

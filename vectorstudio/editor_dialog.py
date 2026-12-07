@@ -294,8 +294,9 @@ class EditorDialog:
         self.set_picker.configure(values=names)
         if self.set_name.get() not in names:self.set_name.set(names[0] if names else "")
         self.text_table.refresh()
-        texts=sum(tag(n)=="text" for n in self.doc.nodes.values())
-        self.object_summary.set(f"{len(self.doc.nodes)} 个矢量对象 · {texts} 条原生文字"+("；旧字为路径，请使用 OCR 恢复文字。" if not texts and not self.blank else ""))
+        from .text_table import native_rows
+        rows=native_rows(self.doc);texts=len(rows);editable=sum(r["editable"] and not r["hidden"] for r in rows)
+        self.object_summary.set(f"{len(self.doc.nodes)} 个矢量对象 · {editable}/{texts} 条可见可编辑原生文字"+("；旧字为路径，请使用 OCR 恢复文字。" if not texts and not self.blank else "；路径化旧字不计入文字数。" if not self.blank else ""))
         self.sync_properties()
 
     def select(self,_event=None):

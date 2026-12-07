@@ -146,6 +146,29 @@ try:
     typography=calibrate(src,fitted,doc["text_elements"])
     record("ocr-font-fit",fitted,typography)
     try:
+        if cell is None:raise ValueError("Cell runtime unavailable")
+        from vectorstudio.text_table import recovery_audit,replace_text,native_rows
+        from vectorstudio.svg_document import SVGDocument,xml,tag
+        high=out/"ocr-cell64-protected.svg"
+        high_stats=ocr.apply(src,unreviewed,high,rt,engine="cell-precision-64",cell_runtime=cell,fit_typography=True,protect_outside=True)
+        hd=SVGDocument(high);audit=recovery_audit(hd,doc["text_elements"])
+        high_stats["native_text_audit"]=audit
+        original=xml(hd.root);nodes=native_rows(hd)
+        # Edit a real recovered label on a test copy, then verify all nontext subtrees and undo.
+        if not nodes:raise AssertionError("No editable native labels")
+        row=next(r for r in nodes if r["editable"] and not r["hidden"] and r["text"])
+        geometry={k:xml(n) for k,n in hd.nodes.items() if tag(n) not in ("text","g")}
+        replacement="VectorStudio test label"
+        if replace_text(hd,[row["id"]],row["text"],replacement)!=1:raise AssertionError("Native label edit failed")
+        if any(xml(hd.nodes[k])!=v for k,v in geometry.items()):raise AssertionError("Text editing changed geometry")
+        hd.export(out/"ocr-cell64-label-edit-test.svg")
+        if not hd.undo() or xml(hd.root)!=original:raise AssertionError("Text undo failed")
+        high_stats["native_edit_roundtrip"]={"passed":True,"id":row["id"],"geometry_preserved":True,"undo_exact":True,"test_only":True}
+        record("ocr-cell64-protected",high,{"warning":"Uncorrected OCR test; denominator is detected rows, not all source labels",**high_stats})
+    except Exception as exc:
+        report["cell64_ocr_failure"]=str(exc)[:500]
+        print("CELL64_OCR_BENCHMARK_FAILED",report["cell64_ocr_failure"],flush=True)
+    try:
         flat=out/"ocr-flat-fit.svg"
         flat_stats=ocr.apply(src,unreviewed,flat,rt,engine="auto-fusion",cell_runtime=cell,fit_typography=True,flat_repair=True)
         record("ocr-flat-fit",flat,{"warning":"Uncorrected OCR test only",**flat_stats})

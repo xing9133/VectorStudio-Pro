@@ -185,3 +185,20 @@ change where their background is modified. Both operations have undo and
 synthetic regression coverage. Real-source brush/patch and GUI interaction
 validation still required. No automatic color sampling, arbitrary curved
 paths, or continuous multi-stroke painting is claimed.
+
+
+### Native text visibility and Cell Precision 64 OCR acceptance
+
+At 5fb99e9, freehand eraser/background patch focused tests and complete
+regression passed. Direct Cell Precision 64 tracing still outlines letters
+as geometry; the earlier 0.978303 SSIM result had no native text. OCR is a
+distinct reviewed restoration workflow. The main OCR preview now enables
+font fitting and outside-mask protection of the intermediate raster (not an
+exact guarantee for the final retraced SVG). The output audit separately
+counts approved rows, visible editable exact matches, missing/mismatching
+rows and unapproved rows; no claim is made about undetected source labels.
+The editor displays visible editable/native counts and warns that path
+glyphs are not counted. The published-figure benchmark adds an explicit
+Cell Precision 64 protected OCR mode with native edit/undo verification.
+Raw OCR test-only approvals are not expert transcription verification.
+No automatic biology/Greek-letter correction is done.
