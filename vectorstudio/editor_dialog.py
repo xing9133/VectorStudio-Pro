@@ -71,7 +71,7 @@ class EditorDialog:
         menu("对象 ▾",(("进入所选对象内部",self.enter_object_scope),("返回上一层",self.leave_object_scope),("移动",self.move_dialog),("缩放/旋转",self.transform_dialog),("组合",self.group),("确认为独立科研对象…",self.confirm_object),("导出所选对象 SVG…",self.export_selected_object),("收藏所选科研对象…",self.collect_selected_object),("从本地 SVG 替换…",self.replace_local_svg),("取消组合",self.ungroup),("隐藏/显示",self.toggle),("锁定/解锁",self.toggle_lock),("前移",lambda:self.order(1)),("后移",lambda:self.order(-1)),("复制对象",self.duplicate_selected),("复制 Ctrl+C",self.copy_selected),("粘贴 Ctrl+V",self.paste_selected),("删除 Delete",self.delete_selected),("对齐/等距…",self.layout_dialog)))
         menu("外观 ▾",(("填充",lambda:self.paint("fill")),("边框",lambda:self.paint("stroke")),("不透明度",self.opacity),("线宽",self.line_width),("字体",self.font_family),("重建渐变…",self.reconstruct_gradient),("渐变色标…",self.gradient_editor),("渐变候选…",self.gradient_candidates)))
         menu("精修 ▾",(("区域复刻并原位替换…",self.region_first_replace),("局部重建…",self.rebuild_region),("清除选区",self.clear_region),("质量分析…",self.open_quality),("空间拆分…",self.spatial_split),("简化路径…",self.simplify_paths),("曲线拟合…",self.fit_curves),("区域候选",self.select_region_candidates),("轮廓套索…",self.lasso_candidates),("轮廓提取独立科研对象…",self.extract_scientific_object),("切分选中路径…",self.cut_lasso),("矢量橡皮擦（所选路径）…",self.erase_lasso),("自由笔刷橡皮擦…",self.erase_brush),("局部背景修补…",self.patch_background),("吸管背景修补…",self.patch_background_sampled),("双点吸管渐变修补…",lambda:self.patch_background_sampled(gradient=True)),("导入AI候选…",self.import_proposals),("AI定位…",self.request_proposals)))
-        menu("科研组件 ▾",(("框选连接符拟合…",lambda:self.connector_dialog(suggest=True)),("箭头/抑制符号…",self.connector_dialog),("生物组件…",self.bio_component_dialog),("动态连接…",self.bio_link_dialog),("SMILES…",self.chemical_dialog),("素材署名清单…",self.export_attribution)))
+        menu("科研组件 ▾",(("框选几何图形拟合…",self.region_shape_dialog),("框选连接符拟合…",lambda:self.connector_dialog(suggest=True)),("箭头/抑制符号…",self.connector_dialog),("生物组件…",self.bio_component_dialog),("动态连接…",self.bio_link_dialog),("SMILES…",self.chemical_dialog),("素材署名清单…",self.export_attribution)))
         ttk.Button(bar,text="素材库…",command=self.toggle_assets).pack(side="left",padx=3)
 
         nav=ttk.Frame(w,padding=(12,3));nav.pack(fill="x")
@@ -933,6 +933,35 @@ class EditorDialog:
             close();self.preview=self.doc.preview();self.refresh_tree();self.tree.selection_set(new);self.tree.see(new);self.select();self.selection_box()
             self.status.set("已建立动态连接；移动或修改组件参数后自动更新。")
         ttk.Button(pane,text="建立连接",command=apply).grid(row=10,column=0,columnspan=2,pady=8)
+        dlg.protocol("WM_DELETE_WINDOW",close);dlg.grab_set()
+
+    def region_shape_dialog(self):
+        if self.blank or not self.region or tuple(self.doc.viewbox)!=(0,0,*self.original.size):
+            self.status.set("请在左侧原图框选单个纯色矩形、圆形或椭圆，留出背景边缘。");return
+        from .region_shape import suggest_shape,insert_shape
+        try:q=suggest_shape(self.original,tuple(self.region))
+        except Exception as exc:self.status.set("几何拟合未完成："+str(exc)[:300]);return
+        dlg=tk.Toplevel(self.window);dlg.title("核对原生几何图形");dlg.transient(self.window)
+        prior=self.window.grab_current();pane=ttk.Frame(dlg,padding=12);pane.pack()
+        photos=[]
+        for i,(label,im) in enumerate((("原图选区",self.original.crop(q["box"])),("拟合原生图形",q["preview"]))):
+            im=white(im.copy());im.thumbnail((340,260),Image.Resampling.LANCZOS)
+            photo=ImageTk.PhotoImage(im,master=dlg);photos.append(photo)
+            ttk.Label(pane,text=label).grid(row=0,column=i);ttk.Label(pane,image=photo).grid(row=1,column=i,padx=6,pady=6)
+        dlg.photos=photos;state=xml(self.doc.root)
+        ttk.Label(pane,text=f"拟合 {q['kind']}；二值轮廓 IoU {q['mask_iou']:.3f}。仅新增原生图形，不删除旧路径。请核对外观。",wraplength=650).grid(row=2,column=0,columnspan=2)
+        def close():
+            dlg.destroy()
+            if prior is not None and prior.winfo_exists():prior.grab_set()
+        def approve():
+            try:
+                if xml(self.doc.root)!=state:raise ValueError("画布已改变，请重新拟合")
+                key=insert_shape(self.doc,self.original,q,confirmed=True)
+            except Exception as exc:messagebox.showerror("未添加",str(exc)[:400],parent=dlg);return
+            close();self.preview=self.doc.preview();self.refresh_tree();self.tree.selection_set(key);self.tree.see(key);self.select()
+            self.status.set("已新增原生几何图形，可编辑并撤销。")
+        ttk.Button(pane,text="取消",command=close).grid(row=3,column=0,pady=8)
+        ttk.Button(pane,text="确认添加",command=approve).grid(row=3,column=1,pady=8)
         dlg.protocol("WM_DELETE_WINDOW",close);dlg.grab_set()
 
     def connector_dialog(self,*,suggest=False):
