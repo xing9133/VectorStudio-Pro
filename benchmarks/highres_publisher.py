@@ -11,7 +11,7 @@ from vectorstudio.fusion import full_resolution_metrics
 from vectorstudio._free_svg.validate_vector_svg import audit_svg
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument("--sample",required=True);p.add_argument("--output",type=Path,required=True);a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument("--sample",required=True);p.add_argument("--output",type=Path,required=True);p.add_argument("--local-source",type=Path);a=p.parse_args()
     manifest=json.loads(Path(__file__).with_name("real_sci_corpus.json").read_text())
     row=next(r for r in manifest if r["id"]==a.sample)
     stem=row["download"].removesuffix("-550.jpg")
@@ -19,8 +19,19 @@ def main():
     out=a.output;out.mkdir();report={"sample":row,"source_pinned_before_run":False,"attempts":[],"status":"source_failed","resized_input":False}
     def save():
         (out/"report.json").write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
+    pinned={
+        "stroke-autophagy":([3905,2343],"5c0e7502de70e9ec854856fb87b251d6c8cb3b57ae62176098b9ef9edfb0f761"),
+        "ipf-fibroblast":([3345,1952],"e8e7c149429ba638673b0ca5c7707ce516437bef2817ace463e860c8e6219e55"),
+        "sepsis-aki":([3163,2690],"d6351e57e925b51fc21870c5e704365aaccc5390996e74b433465a9518bb6a06")}
     chosen=None
-    for ext in (".png",".jpg"):
+    if a.local_source is not None:
+        raw=a.local_source.read_bytes();size,digest=pinned[a.sample]
+        if len(raw)>30_000_000 or hashlib.sha256(raw).hexdigest()!=digest:raise ValueError("Pinned publisher bytes changed")
+        with Image.open(io.BytesIO(raw)) as im:
+            if list(im.size)!=size or im.format!="PNG":raise ValueError("Pinned dimensions changed")
+            chosen=(raw,im.size,im.format,{"url":stem+".png","sha256":digest})
+        report["source_pinned_before_run"]=True
+    for ext in (() if a.local_source is not None else (".png",".jpg")):
         url=stem+ext;attempt={"url":url}
         try:
             with urlopen(Request(url,headers={"User-Agent":"VectorStudio research benchmark/1.0"}),timeout=60) as response:

@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - 'benchmarks/highres_publisher.py'
+      - 'vectorstudio/cell_engine.py'
+      - 'tests/test_cell_engine.py'
       - '.github/workflows/highres-publisher.yml'
 permissions:
   contents: read
@@ -33,7 +35,12 @@ jobs:
           "$RUNNER_TEMP/cell-runtime/bin/python" -m pip install -r "$RUNNER_TEMP/cell-su7free/requirements.txt"
           echo "VECTORSTUDIO_CELL_CHECKOUT=$RUNNER_TEMP/cell-su7free" >> "$GITHUB_ENV"
           echo "VECTORSTUDIO_CELL_PYTHON=$RUNNER_TEMP/cell-runtime/bin/python" >> "$GITHUB_ENV"
-      - run: python -m benchmarks.highres_publisher --sample ${{ matrix.sample }} --output highres-results
+      - run: python -m unittest discover -s tests -p test_cell_engine.py -v
+      - name: Retrieve pinned original publisher PNG from first acquisition
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 47941793036 --name "highres-publisher-${{ matrix.sample }}" --dir pinned-source
+      - run: python -m benchmarks.highres_publisher --sample ${{ matrix.sample }} --local-source pinned-source/publisher-original.png --output highres-results
       - uses: actions/upload-artifact@v4
         if: always()
         with:

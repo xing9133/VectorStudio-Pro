@@ -71,6 +71,23 @@ class CellContract(unittest.TestCase):
             result=trace_cell(src,root/"out.svg",runtime=FakeRuntime(),engine="cell-precision-64")
             self.assertEqual(result["quality"],"precision-64")
 
+    def test_high_resolution_shape_limit_retry_is_bounded(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);src=root/"large.png";out=root/"out.svg"
+            Image.new("RGB",(2000,1200),"white").save(src)
+            rt=object.__new__(LocalCellRuntime);rt.checkout=root;rt.python=Path(sys.executable);rt.env={};rt.recovered=False
+            with patch.object(rt,"run",side_effect=[RuntimeError("ERROR: Precision shape limit reached"),""]) as run:
+                rt.render(src,out,"precision-64")
+                self.assertEqual(run.call_count,2)
+                args=run.call_args.args[0];self.assertEqual(args[-2:],["--max-shapes","20000"])
+                self.assertIn("--colors",args)
+            with patch.object(rt,"run",side_effect=RuntimeError("unrelated error")) as run:
+                with self.assertRaises(RuntimeError):rt.render(src,out,"precision-64")
+                self.assertEqual(run.call_count,1)
+            with patch.object(rt,"run",side_effect=RuntimeError("Precision shape limit reached")) as run:
+                with self.assertRaises(RuntimeError):rt.render(src,out,"precision-64")
+                self.assertEqual(run.call_count,2)
+
     def test_wrong_canvas_not_published(self):
         class Wrong(FakeRuntime):
             def render(self, source, output, backend):

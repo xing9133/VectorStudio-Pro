@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+from PIL import Image
 from xml.etree import ElementTree as ET
 
 from .engine import read_diagram, _supply_missing_ids
@@ -96,9 +97,20 @@ class LocalCellRuntime:
             env = dict(self.env, HOME=folder, USERPROFILE=folder,
                        APPDATA=folder, LOCALAPPDATA=folder, XDG_CONFIG_HOME=folder,
                        XDG_CACHE_HOME=folder)
-            self.run([self.python, "-B", self.checkout / "app.py", source,
-                      "-o", output, "--backend", backend, "--ai-mode", "off",
-                      "--max-pixels", "16000000", *palette], cwd=folder, env=env)
+            command=[self.python, "-B", self.checkout / "app.py", source,
+                     "-o", output, "--backend", backend, "--ai-mode", "off",
+                     "--max-pixels", "16000000", *palette]
+            try:
+                self.run(command,cwd=folder,env=env)
+            except RuntimeError as exc:
+                # Only retry this specific upstream capacity error, once,
+                # for a large 64-color source. Keep separate regions and all
+                # existing output-size, canvas, native and timeout gates.
+                if not palette or "Precision shape limit reached" not in str(exc):raise
+                with Image.open(source) as im:
+                    if im.width*im.height<2_000_000:raise exc
+                if output.exists():output.unlink()
+                self.run([*command,"--max-shapes","20000"],cwd=folder,env=env)
 
 
 def trace_cell(source, output, *, runtime, engine="cell-precision", overwrite=False):
