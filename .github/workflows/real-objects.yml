@@ -6,6 +6,8 @@ on:
       - 'benchmarks/real_objects.py'
       - 'vectorstudio/scientific_objects.py'
       - 'vectorstudio/semantic_regions.py'
+      - 'vectorstudio/spatial_paths.py'
+      - 'vectorstudio/polygon_cut.py'
       - 'vectorstudio/asset_replace.py'
       - 'vectorstudio/svg_document.py'
       - '.github/workflows/real-objects.yml'

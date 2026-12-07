@@ -46,6 +46,9 @@ def diagnostics(doc,points,out,*,label="Mitochondrion development contour"):
     try:
         p=propose_contour(doc,points,label)
         report["proposal"]=p["report"]
+        report["baseline_contour_visible_pixels"]=p["report"].get("baseline_visible_pixels",0)
+        report["enhanced_contour_visible_pixels"]=p["report"].get("enhanced_visible_pixels",0)
+        report["coverage_change_pixels"]=report["enhanced_contour_visible_pixels"]-report["baseline_contour_visible_pixels"]
         report["candidate_status"]=p["report"]["status"]
         if xml(doc.root)!=state:raise AssertionError("Planning mutated source")
         if p["report"]["status"]!="partial_group":save();return report
@@ -74,10 +77,9 @@ def diagnostics(doc,points,out,*,label="Mitochondrion development contour"):
         d=fresh();xs,ys=np.where(changed)
         # Try a bounded sample of pixels that actually changed when removed.
         indices=np.linspace(0,len(xs)-1,min(12,len(xs)),dtype=int)
-        for i in indices:
-            if key in hits(d,float(ys[i])+.5,float(xs[i])+.5,before.size,limit=1):
-                return {"sampled_points":len(indices)}
-        raise AssertionError("Candidate not frontmost at sampled visible pixels")
+        picked=sum(key in hits(d,float(ys[i])+.5,float(xs[i])+.5,before.size,limit=1) for i in indices)
+        if not picked:raise AssertionError("Candidate not frontmost at sampled visible pixels")
+        return {"sampled_points":len(indices),"successful_points":picked,"success_fraction":picked/len(indices)}
     def transform():
         d=fresh();original=xml(d.root);d.move_many([key],15,0)
         moved=d.preview();moved.save(out/"moved.png")

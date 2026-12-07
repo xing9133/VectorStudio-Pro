@@ -162,7 +162,7 @@ def _neutral_graphics_copy(doc):
         return SVGDocument(p)
 
 
-def propose_contour(doc, points, name):
+def propose_contour(doc, points, name, *, enhanced=True):
     """Plan on a copy of the current document; no mutation before review."""
     from .semantic_regions import plan_items, reviewed, same
     from PIL import Image
@@ -180,6 +180,18 @@ def propose_contour(doc, points, name):
     items=reviewed([{"id":"editor-object","label":name,"polygon":polygon}],before.size)
     root,report=plan_items(trial,items,precise_masks=True)
     row=report["regions"][0]
+    baseline_pixels=row.get("visible_pixels",0)
+    if enhanced:
+        # Try increasingly local ownership without sacrificing the existing
+        # conservative candidate. Coverage is diagnostic, not semantic truth.
+        for cuts in (False,True):
+            candidate,rr=plan_items(trial,items,precise_masks=True,local_components=True,exact_cuts=cuts)
+            alt=rr["regions"][0]
+            if alt.get("visible_pixels",0)>row.get("visible_pixels",0) and alt["status"]=="partial_group":
+                root,row=candidate,alt
+    row["baseline_visible_pixels"]=baseline_pixels
+    row["enhanced_visible_pixels"]=row.get("visible_pixels",0)
+    row["semantic_completeness_verified"]=False
     result={"state":xml(doc.root),"root":root,"report":row,"before":before}
     if row["status"]!="partial_group":return result
     key=row["group_id"]

@@ -57,7 +57,7 @@ def components(parts,tile):
     for i in range(len(parts)):groups[find(i)].append(i)
     return list(groups.values())
 
-def split(root,tile=48,region=None,max_new=4000):
+def split(root,tile=48,region=None,max_new=4000,*,local_components=False):
     if not 16<=tile<=256:raise ValueError('Tile must be 16–256 SVG units')
     if root.get('transform') or root.get('style') or root.get('data-vs-locked')=='1':
         raise ValueError('Unsupported transformed/styled/locked root')
@@ -98,7 +98,12 @@ def split(root,tile=48,region=None,max_new=4000):
             bounds=[parts[i][1] for i in component]
             x=min(b[0] for b in bounds);y=min(b[1] for b in bounds);X=max(b[2] for b in bounds);Y=max(b[3] for b in bounds)
             if region is not None:
-                bucket='inside' if region[0]<=x and region[1]<=y and region[2]>=X and region[3]>=Y else 'outside'
+                if local_components and x<=region[2] and X>=region[0] and y<=region[3] and Y>=region[1]:
+                    # Keep each potentially relevant disconnected component separate.
+                    # The component still retains touching rings and nested holes.
+                    bucket=('local',component[0])
+                else:
+                    bucket='inside' if region[0]<=x and region[1]<=y and region[2]>=X and region[3]>=Y else 'outside'
             else:
                 bucket=(math.floor(x/tile),math.floor(y/tile)) if X-x<=tile and Y-y<=tile else ('component',component[0])
             buckets[bucket].extend(component)

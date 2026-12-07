@@ -60,7 +60,7 @@ def refs(root):
 def plan(doc,regions,*,split_paths=True):
     return plan_items(doc,reviewed(regions,doc.preview().size),split_paths=split_paths)
 
-def plan_items(doc,items,*,split_paths=True,precise_masks=False):
+def plan_items(doc,items,*,split_paths=True,precise_masks=False,local_components=False,exact_cuts=False):
     before=doc.preview();W,H=before.size
     if tuple(doc.viewbox)!=(0,0,W,H) or W*H>16_000_000:raise ValueError('Require native pixel registration')
     root=deepcopy(doc.root)
@@ -74,11 +74,11 @@ def plan_items(doc,items,*,split_paths=True,precise_masks=False):
         trial=deepcopy(root);split_report=None
         if split_paths:
             try:
-                s=split(trial,region=box,max_new=2000)
+                s=split(trial,region=box,max_new=2000,local_components=local_components)
                 if same(before,render(trial)):split_report=s
                 else:trial=deepcopy(root)
             except (ValueError,RuntimeError):trial=deepcopy(root)
-        used=refs(trial);selected=[];crossing=0;footprint_tests=0;footprint_selected=0
+        used=refs(trial);selected=[];crossing=0;footprint_tests=0;footprint_selected=0;cut_candidates=[];cut_report=None
         for n in trial:
             if not n.get('id') or n.get('id') in used:continue
             try:b=bounds(n)
@@ -102,6 +102,23 @@ def plan_items(doc,items,*,split_paths=True,precise_masks=False):
                     alpha=np.asarray(im.convert('RGBA'))[:,:,3]>0
                     if alpha.any() and not (alpha&~mask[y:Y,x:X]).any():
                         selected.append(n);footprint_selected+=1
+                    elif exact_cuts and 'polygon' in r and alpha.any() and tag(n)=='path':
+                        overlap=int((alpha&mask[y:Y,x:X]).sum())
+                        fraction=overlap/int(alpha.sum())
+                        # Never cut large backgrounds or low-overlap ambiguous structures.
+                        if fraction>=.75 and overlap>=4:
+                            cut_candidates.append((fraction,overlap,n.get('id')))
+        if cut_candidates:
+            from .polygon_cut import partition
+            # One bounded batch on a copy, preserving the exact full-image render.
+            cut_trial=deepcopy(trial);by_id={n.get('id'):n for n in cut_trial}
+            ordered=sorted(cut_candidates,key=lambda v:(-v[0],-v[1],v[2]))[:16]
+            try:
+                cr=partition(cut_trial,[by_id[k] for _,_,k in ordered],r['polygon'],(W,H))
+                if cr['inside_ids'] and same(before,render(cut_trial)):
+                    ids={n.get('id') for n in selected}|set(cr['inside_ids'])
+                    trial=cut_trial;selected=[n for n in trial if n.get('id') in ids];cut_report=cr
+            except (ValueError,RuntimeError):pass
         if not selected:
             report.append({'id':r['id'],'label':r['label'],'status':'unresolved','reason':'no contained supported vector paths'});continue
         indices=[list(trial).index(n) for n in selected];keys=[n.get('id') for n in selected]
@@ -119,7 +136,7 @@ def plan_items(doc,items,*,split_paths=True,precise_masks=False):
         removed=deepcopy(accepted);removed.remove(next(n for n in removed if n.get('id')==groupid));delta=np.any(np.asarray(before)!=np.asarray(render(removed)),axis=2)
         if not delta.any() or (delta&~mask).any():
             report.append({'id':r['id'],'label':r['label'],'status':'unresolved','reason':'no visible contribution or change outside reviewed mask'});continue
-        root=accepted;report.append({'id':r['id'],'label':r['label'],'status':'partial_group','group_id':groupid,'child_count':len(keys),'visible_pixels':int(delta.sum()),'region_pixels':int(mask.sum()),'crossing_path_candidates':crossing,'footprint_tests':footprint_tests,'footprint_selected':footprint_selected,'uncovered_mask_pixels':int((mask&~delta).sum()),'visible_mask_coverage':float((delta&mask).sum()/mask.sum()),'split_paths':split_report['split_paths'] if split_report else 0,'pixel_exact':True,'semantic_completeness_verified':False})
+        root=accepted;report.append({'id':r['id'],'label':r['label'],'status':'partial_group','group_id':groupid,'child_count':len(keys),'visible_pixels':int(delta.sum()),'region_pixels':int(mask.sum()),'crossing_path_candidates':crossing,'footprint_tests':footprint_tests,'footprint_selected':footprint_selected,'uncovered_mask_pixels':int((mask&~delta).sum()),'visible_mask_coverage':float((delta&mask).sum()/mask.sum()),'split_paths':split_report['split_paths'] if split_report else 0,'local_components_used':local_components,'exact_cut_candidates':len(cut_candidates),'exact_cuts_accepted':len(cut_report['inside_ids']) if cut_report else 0,'pixel_exact':True,'semantic_completeness_verified':False})
     if not same(before,render(root)):raise ValueError('Final group proof failed')
     return root,{'regions':report,'pixel_exact':True,'semantic_completeness_verified':False,'automatic_segmentation_used':False,'pixel_masks_used':precise_masks,'publication_ready':False}
 

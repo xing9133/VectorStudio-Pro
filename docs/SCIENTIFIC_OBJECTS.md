@@ -100,3 +100,21 @@ jobs, same publisher bytes and development contour. No automatic semantic
 recognition or completeness claim is made. Both jobs publish diagnostic
 artifacts even on failure. Local references supplied by the user remain
 explicitly separate from the pinned publisher source.
+
+
+### Real result and local ownership refinement
+
+At 3f5e47c, restored Cell Precision 64 produced SSIM 0.9783034 on the
+published 550x332 source, 345 native vector elements, zero raster nodes.
+The contour candidate contains 21 elements, all seven operation checks pass,
+but deletion changes only 273/1384 contour pixels (19.725%). This is not an
+object completeness score. Embedded Free-Svg remains unresolved. The next
+increment separates disconnected components individually near the contour
+rather than bundling same-color fragments by bounding-box membership. It also
+tries up to 16 high-overlap plain polygon paths for exact cuts (>=75% isolated
+footprint inside, excluding low-overlap/background candidates). Both isolated
+and full-frame RGBA equality and no deletion outside the reviewed mask remain
+mandatory. The old candidate is retained unless the new visible-change count
+is higher. The report logs baseline and enhanced coverage and actual click
+sample successes; no claim of automatic or complete extraction. The new
+synthetic regression isolates a component inside a concave contour.

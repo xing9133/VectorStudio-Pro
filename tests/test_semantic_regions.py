@@ -23,3 +23,26 @@ class RegionTests(unittest.TestCase):
         with self.assertRaises(ValueError):reviewed([region("a","A",0,0,399,299)],(400,300))
         with self.assertRaises(ValueError):reviewed([region("a","A",30,30,90,90),region("a","B",150,150,200,200)],(400,300))
 if __name__=="__main__":unittest.main()
+
+
+class LocalComponentTests(unittest.TestCase):
+    def test_components_separated_even_inside_same_box(self):
+        from vectorstudio.spatial_paths import split
+        from vectorstudio.semantic_regions import plan_items
+        source='<svg xmlns="http://www.w3.org/2000/svg" width="120" height="100" viewBox="0 0 120 100"><path id="mixed" fill="#884422" d="M 10 10 L 20 10 L 20 20 L 10 20 Z M 40 40 L 50 40 L 50 50 L 40 50 Z M 90 70 L 100 70 L 100 80 L 90 80 Z"/></svg>'
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"source.svg";p.write_text(source);d=SVGDocument(p)
+            from copy import deepcopy
+            root=deepcopy(d.root);facts=split(root,region=(5,5,55,55),local_components=True)
+            self.assertEqual(facts["new_paths"],3)
+            self.assertTrue(same(d.preview(),render(root)))
+            pts=[[5,5],[55,5],[55,25],[25,25],[25,55],[5,55]]
+            # Use a triangular contour whose bounding box contains both
+            # local components, but only the first belongs to the mask.
+            items=reviewed([{"id":"a","label":"A","polygon":pts}],d.preview().size)
+            _,old=plan_items(d,items,precise_masks=True)
+            root,new=plan_items(d,items,precise_masks=True,local_components=True)
+            self.assertEqual(old["regions"][0]["status"],"unresolved")
+            self.assertEqual(new["regions"][0]["status"],"partial_group")
+            self.assertEqual(new["regions"][0]["visible_pixels"],100)
+            self.assertTrue(same(d.preview(),render(root)))
