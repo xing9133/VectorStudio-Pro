@@ -1,10 +1,7 @@
-# V2.7 Final / V2.8 delivery gates
+# Delivery gates — current frozen reconstruction scope
 
-Core raster-to-vector algorithms are frozen. Do not chase SSIM 0.99. Keep 32/64-color presets and Auto Fusion. Quality targets on diagram benchmarks: native-size SSIM >=0.95, preferred >=0.98, MAE <=5; these are targets, not universal guarantees. Scientific correctness and object editability are independent checks.
+Supersedes older V2.7/V2.8 default-engine recommendations. The formal desktop defaults to Cell Precision 64 with independent object recognition and manual regional refinement. Free-Svg is the fallback. Full-image OCR and external AI remain opt-in.
 
-- Final: explicit native scientific connectors, existing reviewed OCR, undo, lock, portable projects, and SVG/PDF export. No automatic causal inference. Real published figure cut accepted 1/8 paths at exact pixel gate; both gradient candidates rejected. Do not claim complete semantic segmentation.
-- V2.8: Windows portable EXE candidate and localhost browser UI. Actual installation/launch/trace/export tests required; external optional Cell/Free OCR/AI/Office runtimes must remain separate unless licensing reviewed.
-- V2.9: explicit opt-in AI service comparisons, no paid calls or user image upload in CI.
-- V3.0 RC: real high-resolution user acceptance, Office/Illustrator editing, performance and error recovery. No public distribution until upstream licenses and dependencies reviewed.
+Release-candidate evidence and outstanding gates: [P6–P8](RELEASE_CANDIDATE_P6_P8.md). Native geometry fidelity, semantic object completeness, editable text accuracy and actual native PPTX output are separate gates. Do not infer one from another.
 
-Latest prior complete CI: 47542952540. Real published image: 47542952569, SSIM 0.974010. Private 2048px IPF baseline 0.980315 unscaled / 0.986567 bounded evaluation, pure geometry only; do not relabel as editable-text acceptance.
+Core algorithms remain frozen during performance/stability work. No new public release until the packaged Windows smoke, clean installation, high-resolution source validation, target display configurations, complex export limitations and license review are documented. A successful source-mode CI does not certify a bundled EXE. No silent raster fallback or hidden scientific content inference.
