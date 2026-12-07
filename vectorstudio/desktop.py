@@ -87,6 +87,9 @@ class Desktop:
         self.timer = None
         self.images = [None, None]
         self.photos = [None, None]
+        from .preview_surface import Surface,IdleRedraw
+        self.surfaces=[Surface(),Surface()]
+        self.redraws=[IdleRedraw(root,lambda i=i:self.draw(i)) for i in range(2)]
         self.quality = tk.StringVar(root, value="style")
         self.codex_options = discover_codex_options()
         self.engine_choice = tk.StringVar(root, value=DEFAULT_ENGINE)
@@ -183,7 +186,7 @@ class Desktop:
             canvas=tk.Canvas(pane,background=theme.CANVAS,width=250,height=170,highlightthickness=0)
             canvas.pack(fill="both",expand=True)
             self.canvases.append(canvas)
-            canvas.bind("<Configure>",lambda _event,slot=i:self.draw(slot))
+            canvas.bind("<Configure>",lambda _event,slot=i:self.redraws[slot].request())
             if i==0:canvas.bind("<Double-Button-1>",lambda _:self.choose_source() if self.timer is None else None)
         bottom=ttk.Frame(workspace);bottom.grid(row=4,column=0,sticky="ew",pady=(12,0))
         self.region_trace_button=ttk.Button(actions,text="框选区域复刻…",command=self.open_region_trace,state="disabled");self.region_trace_button.pack(side="left",padx=5)
@@ -358,10 +361,11 @@ class Desktop:
             messagebox.showerror("无法打开框选 OCR", str(exc), parent=self.root)
 
     def draw(self, slot):
+        self.redraws[slot].cancel()
         canvas = self.canvases[slot]
         canvas.delete("all")
         if self.images[slot] is None:
-            self.photos[slot] = None
+            self.photos[slot] = None;self.surfaces[slot].clear()
             w,h=canvas.winfo_width(),canvas.winfo_height()
             if min(w,h)>40:
                 cx,cy=w/2,h/2
@@ -371,11 +375,9 @@ class Desktop:
                 canvas.create_text(cx,cy+29,text="双击此处或使用导入按钮" if slot==0 else "选择引擎后点击开始描摹",fill=self.theme.MUTED,font=("TkDefaultFont",9),width=max(40,w-20))
             return
         width, height = canvas.winfo_width(), canvas.winfo_height()
-        image = self.images[slot].copy()
-        image.thumbnail((max(1, width - 20), max(1, height - 20)), Image.Resampling.LANCZOS)
-        card = Image.new("RGBA", image.size, "white")
-        card.alpha_composite(image)
-        photo = ImageTk.PhotoImage(card, master=self.root)
+        image=self.images[slot]
+        # Never upscale a thumbnail. Cache the exact PIL thumbnail request.
+        photo=self.surfaces[slot].thumbnail(image,(max(1,width-20),max(1,height-20)),self.root)
         self.photos[slot] = photo
         canvas.create_image(width // 2, height // 2, image=photo)
 
@@ -681,7 +683,9 @@ class Desktop:
             self.timer = None
         if self.job:
             self.job.close()
+        for redraw in self.redraws:redraw.cancel()
         self.root.destroy()
+        for surface in self.surfaces:surface.clear()
         self.photos[:]=[None,None]
         self.quality=self.diagram_confirmed=self.status=self.source_label=self.engine_choice=None
 

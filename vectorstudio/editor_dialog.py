@@ -41,6 +41,9 @@ class EditorDialog:
         self.paste_count=0
         self.points=[]
         self.photos=[None,None]
+        from .preview_surface import Surface,IdleRedraw
+        self.surfaces=[Surface(),Surface()]
+        self.redraw=IdleRedraw(w,self.draw)
         self.mapping=None
         self.source_mapping=None
         self.region=None
@@ -52,7 +55,7 @@ class EditorDialog:
         from . import ui_theme as theme
         w.configure(bg=theme.BG)
         w.title("VectorStudio Pro · SVG 对象编辑")
-        w.geometry("1420x850");w.minsize(1024,640)
+        w.geometry(f"{max(1024,min(1420,w.winfo_screenwidth()-48))}x{max(640,min(850,w.winfo_screenheight()-100))}");w.minsize(1024,640)
         w.transient(parent);w.protocol("WM_DELETE_WINDOW",self.close)
         header=ttk.Frame(w,padding=(14,10,14,4));header.pack(fill="x")
         ttk.Label(header,text="矢量编辑工作台",style="Title.TLabel").pack(side="left")
@@ -88,7 +91,7 @@ class EditorDialog:
         ttk.Checkbutton(nav,text="组内路径",variable=self.deep_pick).pack(side="left",padx=3)
         ttk.Button(nav,text="适合窗口",command=self.reset_view).pack(side="left",padx=2)
         ttk.Label(nav,text="缩放").pack(side="left",padx=4)
-        ttk.Scale(nav,from_=.5,to=3,variable=self.zoom,command=lambda _:self.draw(),length=105).pack(side="left")
+        ttk.Scale(nav,from_=.5,to=3,variable=self.zoom,command=lambda _:self.redraw.request(),length=105).pack(side="left")
         sets=ttk.Frame(w,padding=(12,3,12,8));sets.pack(fill="x")
         ttk.Label(sets,textvariable=self.scope_text,style="Muted.TLabel").pack(side="left",padx=4)
         self.set_name=tk.StringVar(w)
@@ -101,13 +104,13 @@ class EditorDialog:
         ttk.Label(compare,text="原图（拖动框选局部）").pack(anchor="w")
         source_canvas=tk.Canvas(compare,bg=theme.CANVAS,highlightthickness=0,height=220)
         source_canvas.pack(fill="both",expand=True)
-        source_canvas.bind("<Configure>",lambda _:self.draw())
+        source_canvas.bind("<Configure>",lambda _:self.redraw.request())
         self.views.append(source_canvas)
 
         edit_pane=ttk.Frame(panes,width=620);panes.add(edit_pane,weight=4)
         ttk.Label(edit_pane,text="编辑画布",style="CardTitle.TLabel").pack(anchor="w",pady=(4,7))
         edit_canvas=tk.Canvas(edit_pane,bg=theme.CANVAS,highlightthickness=0)
-        edit_canvas.pack(fill="both",expand=True);edit_canvas.bind("<Configure>",lambda _:self.draw());self.views.append(edit_canvas)
+        edit_canvas.pack(fill="both",expand=True);edit_canvas.bind("<Configure>",lambda _:self.redraw.request());self.views.append(edit_canvas)
         right_tabs=ttk.Notebook(panes,width=365);panes.add(right_tabs,weight=1)
         panel=ttk.Frame(right_tabs);right_tabs.add(panel,text="对象图层")
         self.object_summary=tk.StringVar(w)
@@ -308,7 +311,13 @@ class EditorDialog:
         selected=tuple(self.tree.selection()) or ((self.selected,) if self.selected else ())
         if self.object_scope not in self.doc.nodes:
             self.object_scope=None;self.scope_text.set("整图对象")
-        self.tree.delete(*self.tree.get_children())
+        # Rebuild the hierarchy only when IDs/order/parents change. Routine
+        # moves, color edits and text changes update rows in place.
+        hierarchy=tuple((k,self.doc.parents[n].get("id","")) for k,n in self.doc.nodes.items())
+        rebuild=hierarchy!=getattr(self,"_tree_hierarchy",None)
+        opened={k for k,_ in getattr(self,"_tree_hierarchy",()) if self.tree.exists(k) and self.tree.item(k,"open")} if rebuild else set()
+        if rebuild:self.tree.delete(*self.tree.get_children())
+        self._tree_hierarchy=hierarchy
         for key,node in self.doc.nodes.items():
             parent=self.doc.parents[node].get("id","")
             parent=parent if self.tree.exists(parent) else ""
@@ -319,10 +328,14 @@ class EditorDialog:
             if node.get("data-vs-link-start"):suffix+=" [动态连接]"
             content=(node.text or "")[:25] if tag(node)=="text" else ""
             name=node.get("data-name") or key
-            self.tree.insert(parent,"end",iid=key,text=f"{tag(node)} {name} {content}{suffix}",open=False)
+            label=f"{tag(node)} {name} {content}{suffix}"
+            if rebuild:self.tree.insert(parent,"end",iid=key,text=label,open=key in opened)
+            elif self.tree.item(key,"text")!=label:self.tree.item(key,text=label)
         kept=tuple(k for k in selected if k in self.doc.nodes)
         self.selected_keys=kept;self.selected=kept[0] if kept else None
-        if kept:self.tree.selection_set(kept);self.tree.see(kept[0])
+        if kept:
+            if tuple(self.tree.selection())!=kept:self.tree.selection_set(kept)
+            if rebuild:self.tree.see(kept[0])
         else:self.box=None
         names=list(self.doc.object_sets())
         if self.set_name.get() not in names:self.set_name.set(names[0] if names else "")
@@ -377,19 +390,17 @@ class EditorDialog:
         self.draw()
 
     def draw(self):
+        self.redraw.cancel()
         for i,c in enumerate(self.views):
             c.delete("all")
             im=self.original if i==0 else self.preview
-            if i==1 and self.overlay.get():
-                im=Image.blend(white(self.original.resize(im.size)),white(im),.5).convert("RGBA")
-            im=white(im)
+            overlay=self.original if i==1 and self.overlay.get() else None
             fit=max(.01,min((c.winfo_width()-12)/im.width,(c.winfo_height()-12)/im.height))
             s=min(fit*self.zoom.get(),4096/max(im.size))
             size=(max(1,round(im.width*s)),max(1,round(im.height*s)))
-            shown=im.resize(size,Image.Resampling.LANCZOS)
             ox,oy=self.pan_offsets[i]
             x=(c.winfo_width()-size[0])/2+ox;y=(c.winfo_height()-size[1])/2+oy
-            self.photos[i]=ImageTk.PhotoImage(shown,master=self.window)
+            self.photos[i]=self.surfaces[i].get(im,size,self.window,overlay=overlay)
             c.create_image(x,y,image=self.photos[i],anchor="nw")
             if i==0:
                 sx,sy=size[0]/self.original.width,size[1]/self.original.height
@@ -545,6 +556,7 @@ class EditorDialog:
         except Exception as exc:self.status.set(f"操作未完成：{exc}")
 
     def press(self,event):
+        if self.redraw.pending is not None:self.draw()
         self.views[1].focus_set()
         self.cancel_transform()
         self.drag=None;self.point_drag=None
@@ -790,6 +802,7 @@ class EditorDialog:
                 max(0,min(self.original.height,round((event.y-y)/sy))))
 
     def region_press(self,event):
+        if self.redraw.pending is not None:self.draw()
         self.region_start=self.source_point(event)
 
     def region_motion(self,event):
@@ -1662,7 +1675,9 @@ class EditorDialog:
         if self.pptx is not None and self.pptx.window.winfo_exists() and not self.pptx.close():return False
         if xml(self.doc.root)!=self.saved_state and not messagebox.askyesno("关闭编辑器","关闭当前编辑会话？未保存的修改将丢失。",parent=self.window):return False
         if self.asset_panel is not None and not self.asset_panel.close():return False
+        self.redraw.cancel()
         self.window.destroy()
+        for surface in self.surfaces:surface.clear()
         self.photos=[None,None]
         if self.previous_grab is not None and self.previous_grab.winfo_exists():self.previous_grab.grab_set()
         return True

@@ -133,6 +133,7 @@ class SVGDocument:
         self._history_bytes=0
         self._revision=0
         self._pick_bounds_cache=None
+        self._render_cache=None
         self._index()
         from .bio_links import sync
         sync(self,verify=True)
@@ -151,12 +152,21 @@ class SVGDocument:
         visit(self.root)
 
     def _validate_render(self):
+        # Key by exact XML, not revision: callers also edit root attributes
+        # directly before validating a candidate. Never return a mutable cache.
+        data=xml(self.root)
+        cached=self._render_cache
+        if cached is not None and cached[0]==data:
+            return cached[1].copy()
         result=render(self.root)
         # Limit the supported canvas mapping to the full source viewBox.
         if result.width*result.height>16_000_000:
             raise ValueError("Editor canvas exceeds pixel limit")
         if abs(result.width/result.height-self.viewbox[2]/self.viewbox[3])>0.005:
             raise ValueError("Editor requires matching canvas and viewBox aspect ratios")
+        # One frame only; at most 32 MiB of retained RGBA pixels. Large
+        # documents continue to use the original uncached renderer.
+        self._render_cache=(data,result.copy()) if result.width*result.height<=8_000_000 else None
         return result
 
     def _record(self,before):

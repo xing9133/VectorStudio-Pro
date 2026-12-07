@@ -166,3 +166,7 @@ Tests still exercise retired services by direct calls for compatibility.
 No EXE rebuild. New desktop visual and regression acceptance required.
 
 Asset panel imports/public downloads are grouped into two menus; keep attribution export in the library, not the reconstruction toolbar. The compact desktop regression previously referred to the retired OCR button (47852806960); update it to require the actual region trace and object recognition buttons and test conditional Free-Svg presets. Do not reinstate obsolete controls.
+
+## Performance and polish P1
+
+User requested speed, stability, appearance before new features. Exact XML keyed one-frame SVG preview cache (8 MP bound, defensive copies); no reduced resolution or altered export. Reuse GUI thumbnails by immutable frame identity, overlay and requested size, coalesce Configure and scale callbacks, flush before selection, cancel pending callbacks on destruction. Update existing layer rows rather than rebuilding unchanged hierarchies, preserve expanded nodes. Prefer installed CJK UI fonts and compact neutral theme; fit editor window to screen. Unit tests check exact renderer call counts, mutable return isolation, direct XML edits, undo/redo, cache invalidation and idle cancellation. Actual wall-clock benchmark and screenshots still required; no EXE rebuild.
