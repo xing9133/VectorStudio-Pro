@@ -29,3 +29,19 @@ Cell64 SSIM for the five was .98563, .96618, .97352, .95608, .98420;
 three of six candidate jobs met the .97 gate. All ten actual SVGs passed
 strict native audit and all five primary primitive edit probes passed.
 Region-first work does not silently change full-image default behavior.
+
+## R2–R3 local mask selection and correction
+
+R1 real run 47841234423 passed nine objects and all move/undo/export tests;
+foreground RGB MAE 0.978–4.071, no raster nodes or outside-mask alpha.
+Latest prior full offline regression passed (47841440751).
+R2 uses the official SAM box prompt on a bounded local context crop, no
+prior full SVG required. Up to three distinct candidate masks are ranked
+by model score and shown for explicit selection. Masks are clipped to the
+user rectangle, reporting clipped pixels and boundary contact; enlarge the
+box if necessary. No claim of automatic recognition or semantic completeness.
+R3 allows direct add/remove binary foreground brush strokes, 1–64 source
+pixel radius and up to 20 undo snapshots. Manual changes invalidate prior
+SVG review. The trace remains Cell64 with native clipping. No automatic OCR
+or network calls. Actual SAM corpus and desktop interaction still need
+verification. Original in-place replacement remains separate.
