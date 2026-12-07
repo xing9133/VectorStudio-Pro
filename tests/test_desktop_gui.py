@@ -175,7 +175,9 @@ class DesktopGuiTests(unittest.TestCase):
                                            "ocr_polygon":[[5,5],[40,5],[40,25],[5,25]]},
                                           {"id":"ocr-002","content":"Other","approved":False,
                                            "ocr_polygon":[[5,35],[40,35],[40,55],[5,55]]}]})
-                def fake_apply(src,path,dest,_runtime,_quality):
+                def fake_apply(src,path,dest,_runtime,_quality,**options):
+                    self.assertTrue(options.get("fit_typography"))
+                    self.assertTrue(options.get("protect_outside"))
                     confirmed=ocr._approved(ocr._json(path),ocr._identity(src))
                     with Image.open(src) as im:
                         width,height=im.size
@@ -221,7 +223,7 @@ class DesktopGuiTests(unittest.TestCase):
                     self.assertIsNotNone(dialog.preview_image,dialog.status.get())
                     self.assertFalse(output.exists())
                     with patch("vectorstudio.ocr_dialog.filedialog.asksaveasfilename",
-                               return_value=str(output)):
+                               return_value=str(output)), patch("vectorstudio.ocr_dialog.messagebox.askyesno",return_value=True):
                         dialog.save_button.invoke()
                         self.assertTrue(output.is_file(),dialog.status.get())
                         saved=output.read_bytes()

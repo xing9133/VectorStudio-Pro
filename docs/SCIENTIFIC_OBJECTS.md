@@ -220,3 +220,16 @@ Synthetic tests cover a shared old-glyph/arrow path, existing editable text,
 and preservation of a previously grouped cell. The previous dense GUI test
 is updated to assert the new explicit native-text counter instead of the
 retired wording. Real published figure manual correction is still pending.
+
+
+### Eyedropper follow-up to V3.5.46
+
+The user can sample a visible opaque composite pixel or an optional 3x3
+median around it, with a warning for mixed neighborhoods, then confirm
+the sampled color in the existing background patch dialog. The crop includes
+24 surrounding pixels. This is not a hidden-background reconstruction or
+automatic gradient estimation. The patch remains native vector and uses
+the existing preview/undo/outside-pixel gate. New tests check sampling,
+mixed/transparent cases and the patch roundtrip. The OCR GUI mock now
+accepts the new protected preview keywords and acknowledges the intentionally
+incomplete-text save warning. Actual workflow results remain required.

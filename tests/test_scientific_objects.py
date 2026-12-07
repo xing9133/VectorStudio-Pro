@@ -247,3 +247,24 @@ class BatchAndEraserTests(unittest.TestCase):
             out=Path(tmp)/"edited.svg";d.export(out);self.assertEqual(SVGDocument(out).nodes[key].text,"FADD")
             self.assertTrue(d.undo());self.assertTrue(d.undo());self.assertEqual(xml(d.root),state)
             with self.assertRaises(ValueError):propose(d,["cell"],(17,20,100,55),"NF-κB")
+
+
+    def test_eyedropper_median_and_patch_color(self):
+        from PIL import Image
+        from vectorstudio.color_sampler import sample
+        from vectorstudio.background_patch import propose,apply
+        im=Image.new("RGBA",(9,9),(170,204,238,255));im.putpixel((4,4),(0,0,0,255))
+        self.assertEqual(sample(im,4,4)["color"],"#000000")
+        result=sample(im,4,4,radius=1)
+        self.assertEqual(result["color"],"#aaccee")
+        self.assertTrue(result["mixed"])
+        with self.assertRaises(ValueError):sample(Image.new("RGBA",(3,3)),1,1)
+        source='<svg xmlns="http://www.w3.org/2000/svg" width="100" height="80" viewBox="0 0 100 80"><rect id="bg" width="100" height="80" fill="#aaccee"/><rect id="residue" x="20" y="20" width="25" height="20" fill="#ffffff"/></svg>'
+        with TemporaryDirectory() as tmp:
+            p=Path(tmp)/"source.svg";p.write_text(source);d=SVGDocument(p)
+            state=xml(d.root);color=sample(d.preview(),17,17,radius=1)["color"]
+            q=propose(d,"residue",[(19,19),(46,19),(46,41),(19,41)],color)
+            self.assertEqual(q["outside_changed_pixels"],0)
+            apply(d,q,confirmed=True)
+            self.assertEqual(d.preview().getpixel((30,30))[:3],(170,204,238))
+            d.undo();self.assertEqual(xml(d.root),state)
