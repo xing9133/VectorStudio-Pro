@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'benchmarks/real_objects.py'
+      - 'benchmarks/real_object_regions.json'
       - 'vectorstudio/scientific_objects.py'
       - 'vectorstudio/semantic_regions.py'
       - 'vectorstudio/spatial_paths.py'
@@ -23,7 +24,7 @@ jobs:
       matrix:
         engine: [embedded, cell-precision-64]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
@@ -42,7 +43,7 @@ jobs:
           "$RUNNER_TEMP/cell-runtime/bin/python" -m pip install -r "$RUNNER_TEMP/cell-su7free/requirements.txt"
           echo "VECTORSTUDIO_CELL_CHECKOUT=$RUNNER_TEMP/cell-su7free" >> "$GITHUB_ENV"
           echo "VECTORSTUDIO_CELL_PYTHON=$RUNNER_TEMP/cell-runtime/bin/python" >> "$GITHUB_ENV"
-      - run: python -m benchmarks.real_objects --engine ${{ matrix.engine }}
+      - run: python -m benchmarks.real_objects --engine ${{ matrix.engine }} --multi-object
       - uses: actions/upload-artifact@v4
         if: always()
         with:

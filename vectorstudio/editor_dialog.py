@@ -1250,14 +1250,14 @@ class EditorDialog:
             prior=self.window.grab_current()
             pane=ttk.Frame(dlg,padding=10);pane.pack(fill="both",expand=True)
             photos=[]
-            for col,(label,im) in enumerate((("当前图",proposal["before"]),("隔离对象",proposal["isolated"]),("移除对象后",proposal["removed"]))):
-                crop=im.crop(proposal["box"]);crop.thumbnail((290,280),Image.Resampling.LANCZOS)
+            for col,(label,im) in enumerate((("当前图",proposal["before"]),("隔离对象",proposal["isolated"]),("移除对象后",proposal["removed"]),("未变化区域（橙色）",proposal["coverage_review"]))):
+                crop=im.crop(proposal["box"]);crop.thumbnail((240,260),Image.Resampling.LANCZOS)
                 photo=ImageTk.PhotoImage(white(crop),master=dlg);photos.append(photo)
                 ttk.Label(pane,text=label).grid(row=0,column=col)
                 ttk.Label(pane,image=photo).grid(row=1,column=col,padx=5,pady=6)
             dlg.photos=photos
-            note=f"候选路径 {row['child_count']} 条；跨界候选 {row['crossing_path_candidates']} 条。分组前后像素一致，但不代表对象完整。请检查隔离图和移除后是否有残留或误选。"
-            ttk.Label(pane,text=note,wraplength=760).grid(row=2,column=0,columnspan=3,pady=6)
+            note=f"候选路径 {row['child_count']} 条；轮廓内可见变化 {row['visible_mask_coverage']:.1%}（原算法 {row['baseline_visible_pixels']} 像素，当前 {row['visible_pixels']} 像素）。橙色表示移除时未变化的区域，可能为背景、遮挡或未提取结构，不是识别错误率。请人工检查完整性及误选。"
+            ttk.Label(pane,text=note,wraplength=760).grid(row=2,column=0,columnspan=4,pady=6)
             def close():
                 dlg.destroy()
                 if prior is not None and prior.winfo_exists():prior.grab_set()
@@ -1269,7 +1269,7 @@ class EditorDialog:
                 self.tree.selection_set(key);self.tree.see(key);self.select();self.selection_box()
                 self.status.set("已应用人工审阅的候选组合，可整体操作；未验证生物对象完整性。")
             ttk.Button(pane,text="取消",command=close).grid(row=3,column=0,pady=6)
-            ttk.Button(pane,text="确认候选组合",command=approve).grid(row=3,column=2,pady=6)
+            ttk.Button(pane,text="确认候选组合",command=approve).grid(row=3,column=3,pady=6)
             dlg.protocol("WM_DELETE_WINDOW",close);dlg.grab_set()
         PolygonPicker(self.window,self.preview,self.region,evaluate)
 

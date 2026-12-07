@@ -53,6 +53,7 @@ def diagnostics(doc,points,out,*,label="Mitochondrion development contour"):
         if xml(doc.root)!=state:raise AssertionError("Planning mutated source")
         if p["report"]["status"]!="partial_group":save();return report
         p["isolated"].save(out/"isolated.png");p["removed"].save(out/"removed.png")
+        p["coverage_review"].save(out/"coverage-review.png")
         before.save(out/"before.png")
         changed=delta(before,p["removed"])
         report["removed_pixels"]=int(changed.sum())
@@ -143,6 +144,7 @@ def main(argv=None):
     parser.add_argument("--reference",type=Path,help="Optional exact licensed 550x332 source, supplied locally")
     parser.add_argument("--svg",type=Path,help="Optional already reconstructed registered SVG; engine recorded as supplied")
     parser.add_argument("--engine",choices=("embedded","cell-precision-64"),default="embedded")
+    parser.add_argument("--multi-object",action="store_true",help="Run visually annotated development contours independently")
     a=parser.parse_args(argv)
     if a.svg and a.engine!="embedded":parser.error("Supplied SVG has unverified engine provenance")
     out=a.output;out.mkdir(exist_ok=False)
@@ -181,9 +183,31 @@ def main(argv=None):
         preview.save(out/"baseline.png")
         report["baseline_metrics"]=full_resolution_metrics(ref,preview)
         report["baseline_svg_sha256"]=sha(target);save()
-        result=diagnostics(d,POLYGON,out/"object")
-        report["object"]=result
-        report["status"]="candidate_operations_passed" if result.get("all_operations_passed") else "incomplete"
+        if a.multi_object:
+            manifest=json.loads(Path(__file__).with_name("real_object_regions.json").read_text(encoding="utf-8"))
+            if report["source_sha256"]!=manifest["source_sha256"] or list(ref.size)!=manifest["canvas"]:
+                raise ValueError("Multi-object annotations require the exact pinned publisher bytes")
+            from vectorstudio.semantic_regions import reviewed
+            reviewed(manifest["regions"],ref.size)
+            report["annotation_status"]=manifest["annotation_status"]
+            report["objects"]={}
+            overlay=ref.copy();draw=ImageDraw.Draw(overlay)
+            for i,row in enumerate(manifest["regions"],1):
+                points=[tuple(p) for p in row["polygon"]]
+                draw.line(points+[points[0]],fill="#ff8800",width=2)
+                draw.text(points[0],str(i),fill="#bb3300")
+                result=diagnostics(SVGDocument(target),points,out/row["id"],label=row["label"])
+                report["objects"][row["id"]]=result
+                overlay.save(out/"multi-object-contours.png");save()
+            results=list(report["objects"].values())
+            report["objects_tested"]=len(results)
+            report["objects_with_candidate"]=sum(r["candidate_status"]=="partial_group" for r in results)
+            report["objects_all_operations_passed"]=sum(bool(r.get("all_operations_passed")) for r in results)
+            report["status"]="candidate_operations_passed" if all(r.get("all_operations_passed") for r in results) else "incomplete"
+        else:
+            result=diagnostics(d,POLYGON,out/"object")
+            report["object"]=result
+            report["status"]="candidate_operations_passed" if result.get("all_operations_passed") else "incomplete"
     except Exception as exc:
         report["status"]="blocked_or_failed";report["reason"]=str(exc)[:500]
     save()

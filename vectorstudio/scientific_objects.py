@@ -165,7 +165,8 @@ def _neutral_graphics_copy(doc):
 def propose_contour(doc, points, name, *, enhanced=True):
     """Plan on a copy of the current document; no mutation before review."""
     from .semantic_regions import plan_items, reviewed, same
-    from PIL import Image
+    from PIL import Image, ImageDraw
+    import numpy as np
     name=name.strip()
     if not 1<=len(name)<=80 or any(ord(c)<32 for c in name):
         raise ValueError("Invalid object name")
@@ -205,6 +206,18 @@ def propose_contour(doc, points, name, *, enhanced=True):
     removed.remove(next(n for n in removed if n.get("id")==key))
     result["isolated"]=render(isolated)
     result["removed"]=render(removed)
+    # Diagnostic overlay: pixels inside the user contour that did not change
+    # when the candidate was removed. This is NOT a segmentation error mask.
+    mask=items[0][1]
+    changed=np.any(np.asarray(before)!=np.asarray(result["removed"]),axis=2)
+    unchanged=mask&~changed
+    overlay=Image.new("RGBA",before.size,(0,0,0,0))
+    rgba=np.zeros((*mask.shape,4),dtype=np.uint8)
+    rgba[unchanged]=(255,120,0,170)
+    overlay=Image.fromarray(rgba,"RGBA")
+    result["coverage_review"]=Image.alpha_composite(before.convert("RGBA"),overlay)
+    draw=ImageDraw.Draw(result["coverage_review"]);pts=[tuple(p) for p in polygon]
+    draw.line(pts+[pts[0]],fill="#276ac0",width=1)
     box=result["isolated"].getchannel("A").getbbox()
     if box is None or not same(before,render(root)):
         raise ValueError("Object preview failed")

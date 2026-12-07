@@ -118,3 +118,24 @@ mandatory. The old candidate is retained unless the new visible-change count
 is higher. The report logs baseline and enhanced coverage and actual click
 sample successes; no claim of automatic or complete extraction. The new
 synthetic regression isolates a component inside a concave contour.
+
+
+### Multi-object development validation
+
+At db5684e, the Cell Precision 64 candidate improved from 273 to 1332 of
+1384 contour pixels changed on removal (96.2428%), with 378 editable vector
+elements, zero changed pixels outside the contour, 12/12 sampled topmost
+clicks, and all seven operation checks. No exact cuts were needed; the
+improvement came from local disconnected components. Embedded Free-Svg remains
+unresolved. The actual artifact was visually inspected: the isolated candidate
+retains the mitochondrial glyph, but completeness is not established.
+
+A new pinned manifest adds five visually located development contours on the
+same published illustration (IL-23R, GLUT1, P2X7R, NMDAR and radial NLRP3
+inflammasome glyphs). These are approximate glyph-only contours, not expert
+segmentation annotations and not an independent held-out source. Each candidate
+starts from a fresh baseline document; independent tests do not establish
+simultaneous object separation or automatic recognition. The workflow retains
+per-object unresolved and failure records rather than dropping them. The editor
+and benchmark now show the orange unchanged-area overlay, explicitly diagnostic
+rather than semantic residual truth. No SAM model execution is claimed.
