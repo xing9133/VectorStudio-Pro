@@ -225,3 +225,52 @@ def apply_contour(doc, proposal, *, confirmed=False):
             raise ValueError("Dynamic links changed rendering")
     doc.change(action)
     return row["group_id"]
+
+
+# Only known inert editor fields are removed for the AssetHub interchange.
+# Unexpected data attributes are rejected by the standard asset normalizer.
+_LIBRARY_FIELDS={"data-name","data-structure-kind","data-vs-scientific-object",
+                 "data-vs-object-set","data-vs-locked","data-vs-asset",
+                 "data-vs-attribution","data-vs-replaced-original"}
+
+
+def collect_selection(doc, keys, library, name, *, category="个人科研对象", tags="",
+                      provenance, license, confirmed=False):
+    """Save audited native geometry to the local AssetHub, retaining source records."""
+    from .asset_attribution import collect, validated
+    from .asset_svg import normalize
+    from .svg_document import SVGDocument
+    from .bio_links import is_link
+    if confirmed is not True:
+        raise ValueError("Confirm source rights before collecting")
+    name=name.strip()
+    if not name:raise ValueError("Enter an asset name")
+    supplied=validated([{"provenance":provenance,"license":license}])
+    with tempfile.TemporaryDirectory(prefix=".vs-collect-") as tmp:
+        p=Path(tmp)/"object.svg"
+        export_selection(doc,keys,p)
+        isolated=SVGDocument(p)
+        if any(is_link(n) for n in isolated.root.iter()):
+            raise ValueError("Detach dynamic connectors before collecting")
+        sources=list(supplied)
+        for item in collect(isolated,library):
+            for row in item["sources"]:
+                if row not in sources:sources.append(row)
+            if item["unresolved_instances"]:
+                row={"provenance":"Existing asset "+item["sha256"],"license":"Unknown; user must verify"}
+                if row not in sources:sources.append(row)
+        sources=validated(sources)
+        for n in isolated.root.iter():
+            for k in _LIBRARY_FIELDS:n.attrib.pop(k,None)
+        data=xml(isolated.root)
+        # Verify the ordinary importer accepts the native vector subset before writing.
+        normalized,_=normalize(data)
+        key,new=library.add(normalized,name,category,tags,
+                            supplied[0]["provenance"],supplied[0]["license"])
+        # Preserve old names/tags on deduplicated assets; add all provenance records.
+        with library.connect() as conn:
+            for row in sources:
+                conn.execute("INSERT OR IGNORE INTO sources VALUES(?,?,?)",
+                             (key,row["provenance"],row["license"]))
+            conn.execute("UPDATE assets SET favorite=1 WHERE id=?",(key,))
+        return {"id":key,"new":new,"sources":len(sources)}

@@ -101,3 +101,45 @@ class NestedScientificObjectsTests(unittest.TestCase):
             self.assertIs(d.parents[d.nodes[key]],d.nodes["cell"])
             self.assertEqual(d.preview().tobytes(),before)
             with self.assertRaises(ValueError):confirm(d,["cell",key],"Invalid")
+
+
+class ReplacementAndCollectionTests(unittest.TestCase):
+    def test_nested_replacement_local_coordinates_and_undo(self):
+        from vectorstudio.asset_attribution import collect
+        source='<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160" viewBox="0 0 240 160"><g id="cell" data-vs-scientific-object="reviewed" transform="translate(20 10) scale(2)"><rect id="membrane" width="90" height="65" fill="#aaccee"/><ellipse id="mito" data-name="Mitochondrion" cx="30" cy="25" rx="14" ry="8" fill="#cc8844"/><circle id="nucleus" cx="65" cy="25" r="10" fill="#bb99cc"/></g></svg>'
+        asset=b'<svg xmlns="http://www.w3.org/2000/svg" width="56" height="32" viewBox="0 0 56 32"><ellipse cx="28" cy="16" rx="28" ry="16" fill="#44aa66"/></svg>'
+        with TemporaryDirectory() as tmp:
+            p=Path(tmp)/"source.svg";p.write_text(source);d=SVGDocument(p)
+            original=xml(d.root);before=d.preview()
+            proposal=d.preview_asset_replacement("mito",asset,sources=[{"provenance":"Own drawing","license":"Original"}])
+            self.assertEqual(xml(d.root),original)
+            key=d.apply_asset_replacement(proposal)
+            self.assertIs(d.parents[d.nodes[key]],d.nodes["cell"])
+            self.assertEqual(d.nodes[key].get("data-name"),"Mitochondrion")
+            self.assertEqual(d.nodes["mito"].get("display"),"none")
+            self.assertEqual(d.preview().getpixel((80,60))[:3],(68,170,102))
+            self.assertEqual(d.preview().getpixel((150,60)),before.getpixel((150,60)))
+            self.assertEqual(collect(d)[0]["sources"][0]["provenance"],"Own drawing")
+            d.undo();self.assertEqual(xml(d.root),original)
+            d.lock("cell")
+            with self.assertRaises(ValueError):d.preview_asset_replacement("mito",asset)
+
+    def test_local_collection_deduplicates_and_preserves_source(self):
+        from vectorstudio.asset_library import Library
+        from vectorstudio.scientific_objects import collect_selection
+        from vectorstudio.asset_svg import normalize
+        with TemporaryDirectory() as tmp:
+            p=Path(tmp)/"source.svg";p.write_text(SVG)
+            d=SVGDocument(p);key=confirm(d,["outer","inner"],"Mitochondrion")
+            before=xml(d.root);library=Library(Path(tmp)/"assets")
+            args=dict(provenance="Original drawing",license="Unknown; user must verify",category="Organelles",tags="mitochondrion")
+            with self.assertRaises(ValueError):collect_selection(d,[key],library,"Mitochondrion",**args)
+            a=collect_selection(d,[key],library,"Mitochondrion",confirmed=True,**args)
+            b=collect_selection(d,[key],library,"Mitochondrion",confirmed=True,**args)
+            self.assertTrue(a["new"]);self.assertFalse(b["new"]);self.assertEqual(a["id"],b["id"])
+            self.assertEqual(xml(d.root),before)
+            self.assertTrue(library.thumbnail(a["id"]).exists())
+            self.assertEqual(library.search("mitochondrion")[0]["favorite"],1)
+            self.assertEqual(library.sources(a["id"])[0]["license"],args["license"])
+            normalized,im=normalize(library.get(a["id"]))
+            self.assertTrue(im.getchannel("A").getbbox())

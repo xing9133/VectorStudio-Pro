@@ -1,16 +1,17 @@
-"""Explicit replacement of isolated, user-selected root objects only."""
+"""Reviewed replacement of isolated root or nested scientific objects."""
 from copy import deepcopy
 import math,re
 from PIL import ImageChops
 from .asset_svg import build_group
-from .svg_document import render,tag,xml
+from .svg_document import render,tag,xml,matrix,multiply,inverse
 
 URL=re.compile(r"url\(\s*['\"]?#([^)'\"\s]+)['\"]?\s*\)")
 def plan(document,key,data,*,sources=None):
     document.require_editable(key)
     node=document.nodes[key];root=document.root
-    if document.parents.get(node) is not root or node.get("display")=="none":
-        raise ValueError("Select one visible, isolated root-level object or group")
+    parent,_=document._scientific_siblings([key])
+    if node.get("display")=="none":
+        raise ValueError("Select one visible, isolated object or group")
     if root.get("data-vs-locked")=="1" or any(root.get(k) is not None for k in ("transform","style","filter","mask","clip-path")):raise ValueError("Unsupported canvas root")
     selected=set(node.iter())
     if any(n.get("data-vs-object-set") or n.get("data-vs-replaced-original") for n in selected):raise ValueError("Remove logical object-set membership first")
@@ -26,14 +27,25 @@ def plan(document,key,data,*,sources=None):
     vx,vy,w,h=document.viewbox
     x,y,X,Y=box
     if (X-x)*(Y-y)>w*h*.60:raise ValueError("Selection covers too much of canvas; isolate a smaller object")
-    group=build_group(data,root,box)
+    # Fit visible asset content to the selected world-axis-aligned box.
+    # Express that placement in the scientific parent's local coordinates.
+    group=build_group(data,root,box,visible_fit=True)
+    if parent is not root:
+        local=multiply(inverse(document.parent_matrix(key)),matrix(group.get("transform")))
+        if not all(math.isfinite(v) and abs(v)<1e9 for v in local):
+            raise ValueError("Invalid nested replacement transform")
+        group.set("transform","matrix("+" ".join(f"{v:.12g}" for v in local)+")")
     from .asset_attribution import attach
     attach(group,sources)
-    index=list(root).index(node)
+    if node.get("data-name"):group.set("data-name",node.get("data-name"))
+    if node.get("data-vs-scientific-object"):group.set("data-vs-scientific-object","candidate")
+    index=list(parent).index(node)
     # Work on a copy, retain the original hidden immediately below replacement.
-    copy=deepcopy(root);old=copy[index]
+    copy=deepcopy(root)
+    container=copy if parent is root else next(n for n in copy.iter() if n.get("id")==parent.get("id"))
+    old=container[index]
     old.set("display","none");old.set("data-vs-replaced-original","1")
-    copy.insert(index+1,group)
+    container.insert(index+1,group)
     after=render(copy)
     if before.size!=after.size:raise ValueError("Replacement changed canvas")
     # Compare all actual RGBA channels, not merely the white composite.

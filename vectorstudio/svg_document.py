@@ -266,7 +266,14 @@ class SVGDocument:
     def apply_asset_replacement(self,proposal):
         if xml(self.root)!=proposal["source_state"]:raise ValueError("Document changed; preview replacement again")
         # The proposal is constructed internally from validated SVG and a copy.
-        self.change(lambda:setattr(self,"root",deepcopy(proposal["root"])))
+        def action():
+            self.root=deepcopy(proposal["root"])
+            self._index()
+            from .bio_links import sync
+            sync(self)
+            if render(self.root).tobytes()!=proposal["after"].tobytes():
+                raise ValueError("Replacement no longer matches reviewed preview")
+        self.change(action)
         return proposal["key"]
 
     def add_text(self,text,x,y,*,size=24.,color="#333333"):

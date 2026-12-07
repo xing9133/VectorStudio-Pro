@@ -30,3 +30,20 @@ copy/paste, duplicate, delete, and standalone SVG export with retained affine
 ancestors. Non-neutral parent presentation, mixed-level selections and locked
 objects are rejected. Nested asset replacement and fully automatic hierarchical
 recognition are not implemented here. Regression fixtures are synthetic.
+
+
+## V3.5.41–42 replacement and local collection increment
+
+Nested replacement now supports neutral scientific ancestor groups, converts a
+world-axis-aligned placement into local coordinates, retains the old object
+hidden in the same parent, and checks all changed pixels against the selected
+visible bounding box. This is proportional fitting, not automatic orientation
+recognition or reconstruction of occluded anatomy. The reviewed preview must
+match the applied transaction after link synchronization.
+
+The object menu also accepts a local SVG for replacement and collects audited
+standalone native SVG selections into AssetHub, with explicit source/permission
+records, inherited attribution, exact content deduplication, thumbnail and
+favorite marking. The ordinary safe asset subset and its size limits apply;
+unsupported effects, metadata and references are rejected rather than rasterized.
+The library is local, not a cloud upload. The new tests use synthetic fixtures.

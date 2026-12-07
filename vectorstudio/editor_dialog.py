@@ -67,7 +67,7 @@ class EditorDialog:
             btn.configure(menu=m);btn.pack(side="left",padx=3)
         for title,fn in (("撤销",self.undo),("重做",self.redo),("添加文字…",self.new_text),("OCR 恢复文字…",self.open_text_restore),("文字属性…",self.text)):
             ttk.Button(bar,text=title,command=fn).pack(side="left",padx=2)
-        menu("对象 ▾",(("进入所选对象内部",self.enter_object_scope),("返回上一层",self.leave_object_scope),("移动",self.move_dialog),("缩放/旋转",self.transform_dialog),("组合",self.group),("确认为独立科研对象…",self.confirm_object),("导出所选对象 SVG…",self.export_selected_object),("取消组合",self.ungroup),("隐藏/显示",self.toggle),("锁定/解锁",self.toggle_lock),("前移",lambda:self.order(1)),("后移",lambda:self.order(-1)),("复制对象",self.duplicate_selected),("复制 Ctrl+C",self.copy_selected),("粘贴 Ctrl+V",self.paste_selected),("删除 Delete",self.delete_selected),("对齐/等距…",self.layout_dialog)))
+        menu("对象 ▾",(("进入所选对象内部",self.enter_object_scope),("返回上一层",self.leave_object_scope),("移动",self.move_dialog),("缩放/旋转",self.transform_dialog),("组合",self.group),("确认为独立科研对象…",self.confirm_object),("导出所选对象 SVG…",self.export_selected_object),("收藏所选科研对象…",self.collect_selected_object),("从本地 SVG 替换…",self.replace_local_svg),("取消组合",self.ungroup),("隐藏/显示",self.toggle),("锁定/解锁",self.toggle_lock),("前移",lambda:self.order(1)),("后移",lambda:self.order(-1)),("复制对象",self.duplicate_selected),("复制 Ctrl+C",self.copy_selected),("粘贴 Ctrl+V",self.paste_selected),("删除 Delete",self.delete_selected),("对齐/等距…",self.layout_dialog)))
         menu("外观 ▾",(("填充",lambda:self.paint("fill")),("边框",lambda:self.paint("stroke")),("不透明度",self.opacity),("线宽",self.line_width),("字体",self.font_family),("重建渐变…",self.reconstruct_gradient),("渐变色标…",self.gradient_editor),("渐变候选…",self.gradient_candidates)))
         menu("精修 ▾",(("局部重建…",self.rebuild_region),("清除选区",self.clear_region),("质量分析…",self.open_quality),("空间拆分…",self.spatial_split),("简化路径…",self.simplify_paths),("曲线拟合…",self.fit_curves),("区域候选",self.select_region_candidates),("轮廓套索…",self.lasso_candidates),("轮廓提取独立科研对象…",self.extract_scientific_object),("切分选中路径…",self.cut_lasso),("导入AI候选…",self.import_proposals),("AI定位…",self.request_proposals)))
         menu("科研组件 ▾",(("箭头/抑制符号…",self.connector_dialog),("生物组件…",self.bio_component_dialog),("动态连接…",self.bio_link_dialog),("SMILES…",self.chemical_dialog),("素材署名清单…",self.export_attribution)))
@@ -196,9 +196,21 @@ class EditorDialog:
         self.status.set("已插入原生矢量组合，可移动、缩放、展开子对象及撤销。")
         return key
 
+    def replace_local_svg(self):
+        if len(self.tree.selection())!=1:
+            self.status.set("请先选择一个独立科研对象。");return
+        path=filedialog.askopenfilename(parent=self.window,filetypes=[("SVG 素材","*.svg")])
+        if not path:return
+        try:
+            from .asset_svg import MAX_ASSET
+            with Path(path).open("rb") as stream:data=stream.read(MAX_ASSET+1)
+            if not messagebox.askyesno("本地素材许可","确认你有权使用或修改此 SVG；许可待核实的素材仅用于草稿。继续预览？",parent=self.window):return
+            self.replace_asset(data,sources=[{"provenance":"Local SVG: "+Path(path).name[:180],"license":"Unknown; user must verify"}])
+        except Exception as exc:self.status.set("未替换："+str(exc))
+
     def replace_asset(self,data,*,sources=None):
         keys=self.tree.selection()
-        if len(keys)!=1:raise ValueError("请先选择一个独立对象或已组合的根级对象。")
+        if len(keys)!=1:raise ValueError("请先选择一个独立科研对象。")
         proposal=self.doc.preview_asset_replacement(keys[0],data,sources=sources)
         dlg=tk.Toplevel(self.window);dlg.title("局部素材替换预览");dlg.transient(self.window)
         prior=self.window.grab_current()
@@ -1295,6 +1307,32 @@ class EditorDialog:
             self.tree.selection_set(key);self.tree.see(key);self.select();self.selection_box()
             self.status.set("已确认独立矢量对象；可整体复制、导出、删除或替换。请复核科学结构。")
         except Exception as exc:self.status.set("未确认："+str(exc))
+
+    def collect_selected_object(self):
+        keys=tuple(self.tree.selection())
+        if not keys:return
+        name=simpledialog.askstring("收藏科研对象","素材名称",initialvalue=self.doc.nodes[keys[0]].get("data-name") or "",parent=self.window)
+        if not name:return
+        category=simpledialog.askstring("素材分类","分类",initialvalue="个人科研对象",parent=self.window)
+        if category is None:return
+        tags=simpledialog.askstring("检索关键词","中英文关键词",initialvalue=name,parent=self.window)
+        if tags is None:return
+        provenance=simpledialog.askstring("素材来源","原图来源或自制记录（原作者、文章或 DOI 等）",parent=self.window)
+        if not provenance:return
+        license=simpledialog.askstring("使用许可","填写真实许可；不明确请保留待核实",initialvalue="Unknown; user must verify",parent=self.window)
+        if not license:return
+        if not messagebox.askyesno("收藏确认","仅保存在本机；请确保有权复制和修改。未核实许可不能视为出版授权。继续？",parent=self.window):return
+        try:
+            from .asset_library import Library
+            from .scientific_objects import collect_selection
+            library=self.asset_panel.library if self.asset_panel is not None else (self.asset_library or Library())
+            result=collect_selection(self.doc,keys,library,name,category=category,tags=tags,
+                                     provenance=provenance,license=license,confirmed=True)
+            if self.asset_panel is not None:
+                self.asset_panel.query.set(name if result["new"] else "")
+                self.asset_panel.refresh(reset=True)
+            self.status.set("已收藏原生 SVG 至本地 AssetHub；"+("新增素材" if result["new"] else "已去重并更新来源"))
+        except Exception as exc:self.status.set("收藏未完成："+str(exc))
 
     def export_selected_object(self):
         keys=tuple(self.tree.selection())
