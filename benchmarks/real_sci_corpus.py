@@ -23,6 +23,7 @@ def source(row,out):
     if len(raw)>20_000_000 or row["sha256"] and digest!=row["sha256"]:raise ValueError("Source size or pinned digest mismatch")
     with Image.open(io.BytesIO(raw)) as im:
         if im.format not in ("JPEG","PNG") or min(im.size)<100 or im.width*im.height>16_000_000:raise ValueError("Unexpected source raster")
+        if list(im.size)!=row["dimensions"]:raise ValueError("Pinned source canvas mismatch")
         ref=im.convert("RGBA")
     (out/"publisher-image.bin").write_bytes(raw);ref.save(out/"original.png")
     (out/"SOURCE.txt").write_text(row["credit"]+"\n"+row["article"]+"\n"+row["license"]+"\n"+row["download"]+"\nAutomated derived diagnostic, not original artwork.\n",encoding="utf-8")
@@ -36,7 +37,7 @@ def measure(ref,path,out,name):
     im.save(out/(name+".png"));heatmap(ref,im).save(out/(name+"-heat.png"))
     return {"metrics":facts,"audit_status":audit["status"],"vector_nodes":audit["vector_element_count"],
             "raster_nodes":audit["raster_node_count"],"native_text":len(native_rows(d)),"svg_bytes":path.stat().st_size,
-            "visual_gate":facts["ssim"]>=.97 and audit["status"]=="PASS" and audit["raster_node_count"]==0}
+            "visual_gate":facts["full_resolution_rgb_ssim"]>=.97 and audit["status"]=="PASS" and audit["raster_node_count"]==0}
 
 def geometry_probe(path):
     d=SVGDocument(path);state=xml(d.root);before=d.preview().tobytes()

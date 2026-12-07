@@ -7,7 +7,11 @@
     "article": "https://doi.org/10.3390/ph14050416",
     "license": "CC BY 4.0 (article; check figure-specific third-party exclusions before reuse)",
     "download": "https://mdpi-res.com/pharmaceuticals/pharmaceuticals-14-00416/article_deploy/html/images/pharmaceuticals-14-00416-g002-550.jpg",
-    "sha256": "cdb3070ba5b1bbda35210bf7abd6dc4ef67426e61c7286708985cf8ee76138b5"
+    "sha256": "cdb3070ba5b1bbda35210bf7abd6dc4ef67426e61c7286708985cf8ee76138b5",
+    "dimensions": [
+      550,
+      332
+    ]
   },
   {
     "id": "stroke-autophagy",
@@ -17,7 +21,11 @@
     "article": "https://doi.org/10.3390/biology14091269",
     "license": "CC BY 4.0 (article; check figure-specific third-party exclusions before reuse)",
     "download": "https://mdpi-res.com/biology/biology-14-01269/article_deploy/html/images/biology-14-01269-g002-550.jpg",
-    "sha256": null
+    "sha256": "6a0908aa5af7062b4cfc13291cd69f550e79c67b1e1f1851c0e9f67d806620a7",
+    "dimensions": [
+      550,
+      330
+    ]
   },
   {
     "id": "stroke-prisma",
@@ -27,7 +35,11 @@
     "article": "https://doi.org/10.3390/biology14091269",
     "license": "CC BY 4.0 (article; check figure-specific third-party exclusions before reuse)",
     "download": "https://mdpi-res.com/biology/biology-14-01269/article_deploy/html/images/biology-14-01269-g001-550.jpg",
-    "sha256": null
+    "sha256": "39362caa373678f274683528371634b11f0ea0b3d57173fd951e1dea37a84106",
+    "dimensions": [
+      550,
+      520
+    ]
   },
   {
     "id": "ipf-fibroblast",
@@ -37,7 +49,11 @@
     "article": "https://doi.org/10.3390/arm91010005",
     "license": "CC BY 4.0 (article; check figure-specific third-party exclusions before reuse)",
     "download": "https://mdpi-res.com/arm/arm-91-00005/article_deploy/html/images/arm-91-00005-g004-550.jpg",
-    "sha256": null
+    "sha256": "6b80891653ac70c5cf02d1f587229ef177b47a224d2393f804c646011b2e31bd",
+    "dimensions": [
+      550,
+      321
+    ]
   },
   {
     "id": "sepsis-aki",
@@ -47,7 +63,11 @@
     "article": "https://doi.org/10.3390/ijms23169159",
     "license": "CC BY 4.0 (article; check figure-specific third-party exclusions before reuse)",
     "download": "https://mdpi-res.com/ijms/ijms-23-09159/article_deploy/html/images/ijms-23-09159-g001-550.jpg",
-    "sha256": null
+    "sha256": "b475e4958be1f0cfc082a290b75e5ab42e4c2268f80f0a9f8b9e1e1f34b40448",
+    "dimensions": [
+      550,
+      468
+    ]
   },
   {
     "id": "clinical-flow",
@@ -57,6 +77,10 @@
     "article": "https://doi.org/10.3390/diagnostics16081153",
     "license": "CC BY 4.0 (article; check figure-specific third-party exclusions before reuse)",
     "download": "https://mdpi-res.com/diagnostics/diagnostics-16-01153/article_deploy/html/images/diagnostics-16-01153-g001-550.jpg",
-    "sha256": null
+    "sha256": "5c140420e9de1a8ce82f41cb2ba1c06e4f6b22dd63e55f0faf3ef85bca0ae636",
+    "dimensions": [
+      550,
+      409
+    ]
   }
 ]

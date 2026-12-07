@@ -27,3 +27,37 @@ then extend to higher-resolution images, independent annotations, graphical
 abstracts and multi-journal examples, native object editing and local retouch
 checks. All original art and reconstructions are diagnostic, not new research
 figures. Prior V3.5.49 tasks remain open.
+
+
+## First run artifact recovery (47832283093)
+
+All six sources downloaded and all 18 SVG/PNG pairs existed in the six
+uploaded artifacts. All jobs failed during reporting because the
+full_resolution_metrics return key is full_resolution_rgb_ssim, not ssim.
+The five new publisher payload digests and all canvas dimensions are now
+pinned to the observed first-run originals. A regression test covers both
+passing and failing full-resolution gates.
+
+Independent rescore of the actual archived rendered PNGs (white RGB,
+skimage SSIM 7x7, no scaling) gave:
+
+| Figure | Cell64 | Embedded | Cell64+OCR | native OCR text |
+|---|---:|---:|---:|---:|
+| baseline | .97830 | .96002 | .95032 | 37 |
+| stroke-autophagy | .98229 | .95103 | .91172 | 71 |
+| stroke-prisma | .99505 | .95831 | .91141 | 32 |
+| ipf-fibroblast | .96899 | .93830 | .90252 | 40 |
+| sepsis-aki | .96047 | .93489 | .88221 | 18 |
+| clinical-flow | .99974 | .95376 | .86962 | 22 |
+
+Cell64 meets the visual SSIM threshold on four of six; embedded and
+OCR modes meet it on none. All 18 SVGs have zero image/feImage elements
+by XML inspection; the complete strict audit and edit/undo test were
+not recorded due to the reporting exception and must run again.
+The raw OCR outputs contain 220 native text nodes whose IDs and literal
+content match detected rows; this is not source transcription accuracy
+or verified editability. The visual comparison showed conspicuous OCR
+mistakes including a repeated M-like label over the IPF DNA helix.
+Do not recommend automatic full-image OCR by default for high-fidelity
+work. This first batch consists solely of 550px publisher previews;
+no high-resolution, full object, PPTX or broad accuracy acceptance yet.
