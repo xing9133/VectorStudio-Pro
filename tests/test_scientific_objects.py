@@ -185,3 +185,43 @@ class BatchAndEraserTests(unittest.TestCase):
             d.undo();self.assertEqual(xml(d.root),state)
             d.lock("residue")
             with self.assertRaises(ValueError):propose(d,["residue"],points)
+
+
+    def test_brush_swept_path_preserves_unselected_geometry(self):
+        from vectorstudio.vector_eraser import propose_brush,apply
+        source='<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100" viewBox="0 0 160 100"><rect id="bg" width="160" height="100" fill="#aaccee"/><rect id="residue" x="20" y="20" width="80" height="40" fill="#cc8844"/><rect id="other" x="55" y="30" width="10" height="10" fill="#008855"/></svg>'
+        with TemporaryDirectory() as tmp:
+            p=Path(tmp)/"source.svg";p.write_text(source);d=SVGDocument(p)
+            state=xml(d.root);other=xml(d.nodes["other"])
+            q=propose_brush(d,["residue"],[(45,35),(75,35)],8)
+            self.assertEqual(xml(d.root),state)
+            self.assertEqual(q["outside_changed_pixels"],0)
+            apply(d,q,confirmed=True)
+            self.assertEqual(d.preview().getpixel((50,35))[:3],(170,204,238))
+            self.assertEqual(d.preview().getpixel((60,35))[:3],(0,136,85))
+            self.assertEqual(d.preview().getpixel((30,35))[:3],(204,136,68))
+            self.assertEqual(xml(d.nodes["other"]),other)
+            d.undo();self.assertEqual(xml(d.root),state)
+            with self.assertRaises(ValueError):propose_brush(d,["residue"],[(45,35)],100)
+
+    def test_native_background_patch_gradient_and_undo(self):
+        from vectorstudio.background_patch import propose,apply
+        source='<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100" viewBox="0 0 160 100"><rect id="bg" width="160" height="100" fill="#aaccee"/><rect id="residue" x="20" y="20" width="80" height="40" fill="#cc8844"/><g id="protected" data-vs-scientific-object="reviewed"><rect id="other" x="55" y="30" width="10" height="10" fill="#008855"/></g></svg>'
+        with TemporaryDirectory() as tmp:
+            p=Path(tmp)/"source.svg";p.write_text(source);d=SVGDocument(p)
+            state=xml(d.root);other=xml(d.nodes["protected"])
+            points=[(45,25),(75,25),(75,50),(45,50)]
+            q=propose(d,"residue",points,"#aaccee")
+            self.assertEqual(q["outside_changed_pixels"],0)
+            with self.assertRaises(ValueError):apply(d,q)
+            key=apply(d,q,confirmed=True)
+            self.assertEqual(d.preview().getpixel((50,35))[:3],(170,204,238))
+            self.assertEqual(d.preview().getpixel((60,35))[:3],(0,136,85))
+            self.assertEqual(xml(d.nodes["protected"]),other)
+            self.assertEqual(d.nodes[key].tag.rsplit("}",1)[-1],"path")
+            d.undo();self.assertEqual(xml(d.root),state)
+            q=propose(d,"residue",points,"#aaccee",end_color="#ddeeff")
+            key=apply(d,q,confirmed=True)
+            self.assertTrue(d.nodes[key].get("fill").startswith("url(#vs-background-gradient-"))
+            self.assertNotEqual(d.preview().getpixel((48,45)),d.preview().getpixel((70,45)))
+            d.undo();self.assertEqual(xml(d.root),state)

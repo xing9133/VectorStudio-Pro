@@ -69,7 +69,7 @@ class EditorDialog:
             ttk.Button(bar,text=title,command=fn).pack(side="left",padx=2)
         menu("对象 ▾",(("进入所选对象内部",self.enter_object_scope),("返回上一层",self.leave_object_scope),("移动",self.move_dialog),("缩放/旋转",self.transform_dialog),("组合",self.group),("确认为独立科研对象…",self.confirm_object),("导出所选对象 SVG…",self.export_selected_object),("收藏所选科研对象…",self.collect_selected_object),("从本地 SVG 替换…",self.replace_local_svg),("取消组合",self.ungroup),("隐藏/显示",self.toggle),("锁定/解锁",self.toggle_lock),("前移",lambda:self.order(1)),("后移",lambda:self.order(-1)),("复制对象",self.duplicate_selected),("复制 Ctrl+C",self.copy_selected),("粘贴 Ctrl+V",self.paste_selected),("删除 Delete",self.delete_selected),("对齐/等距…",self.layout_dialog)))
         menu("外观 ▾",(("填充",lambda:self.paint("fill")),("边框",lambda:self.paint("stroke")),("不透明度",self.opacity),("线宽",self.line_width),("字体",self.font_family),("重建渐变…",self.reconstruct_gradient),("渐变色标…",self.gradient_editor),("渐变候选…",self.gradient_candidates)))
-        menu("精修 ▾",(("局部重建…",self.rebuild_region),("清除选区",self.clear_region),("质量分析…",self.open_quality),("空间拆分…",self.spatial_split),("简化路径…",self.simplify_paths),("曲线拟合…",self.fit_curves),("区域候选",self.select_region_candidates),("轮廓套索…",self.lasso_candidates),("轮廓提取独立科研对象…",self.extract_scientific_object),("切分选中路径…",self.cut_lasso),("矢量橡皮擦（所选路径）…",self.erase_lasso),("导入AI候选…",self.import_proposals),("AI定位…",self.request_proposals)))
+        menu("精修 ▾",(("局部重建…",self.rebuild_region),("清除选区",self.clear_region),("质量分析…",self.open_quality),("空间拆分…",self.spatial_split),("简化路径…",self.simplify_paths),("曲线拟合…",self.fit_curves),("区域候选",self.select_region_candidates),("轮廓套索…",self.lasso_candidates),("轮廓提取独立科研对象…",self.extract_scientific_object),("切分选中路径…",self.cut_lasso),("矢量橡皮擦（所选路径）…",self.erase_lasso),("自由笔刷橡皮擦…",self.erase_brush),("局部背景修补…",self.patch_background),("导入AI候选…",self.import_proposals),("AI定位…",self.request_proposals)))
         menu("科研组件 ▾",(("箭头/抑制符号…",self.connector_dialog),("生物组件…",self.bio_component_dialog),("动态连接…",self.bio_link_dialog),("SMILES…",self.chemical_dialog),("素材署名清单…",self.export_attribution)))
         ttk.Button(bar,text="素材库…",command=self.toggle_assets).pack(side="left",padx=3)
 
@@ -933,16 +933,22 @@ class EditorDialog:
         dlg.protocol("WM_DELETE_WINDOW",close);dlg.grab_set()
 
     def erase_lasso(self):
+        self._erase_review(False)
+
+    def erase_brush(self):
+        self._erase_review(True)
+
+    def _erase_review(self,brush):
         keys=tuple(self.tree.selection())
         if not self.region or not 1<=len(keys)<=32:
             self.status.set("先框选残留区域，再选中1–32条待擦除的平面矢量路径。");return
-        from .mask_picker import PolygonPicker
-        from .vector_eraser import propose,apply
+        from .mask_picker import PolygonPicker,BrushPicker
+        from .vector_eraser import propose,propose_brush,apply
         state=xml(self.doc.root)
-        def evaluate(points):
+        def evaluate(points,radius=None):
             try:
                 if state!=xml(self.doc.root):raise ValueError("画布已改变，请重新选择")
-                proposal=propose(self.doc,keys,points)
+                proposal=propose_brush(self.doc,keys,points,radius) if brush else propose(self.doc,keys,points)
             except Exception as exc:self.status.set("擦除未完成："+str(exc));return
             dlg=tk.Toplevel(self.window);dlg.title("矢量橡皮擦预览");dlg.transient(self.window)
             prior=self.window.grab_current();pane=ttk.Frame(dlg,padding=10);pane.pack()
@@ -964,6 +970,49 @@ class EditorDialog:
                 self.status.set("矢量擦除完成，可 Ctrl+Z 撤销。")
             ttk.Button(pane,text="取消",command=close).grid(row=3,column=0)
             ttk.Button(pane,text="确认擦除",command=accept).grid(row=3,column=1)
+            dlg.protocol("WM_DELETE_WINDOW",close);dlg.grab_set()
+        (BrushPicker if brush else PolygonPicker)(self.window,self.preview,self.region,evaluate)
+
+    def patch_background(self):
+        keys=tuple(self.tree.selection())
+        if not self.region or len(keys)!=1:
+            self.status.set("先框选修补区，并选中其下方的根级背景图形作为图层锚点。");return
+        from tkinter import colorchooser
+        from .mask_picker import PolygonPicker
+        from .background_patch import propose,apply
+        color=colorchooser.askcolor(parent=self.window,title="选择背景修补颜色")[1]
+        if not color:return
+        end=None
+        if messagebox.askyesno("渐变修补","使用横向双色渐变？否则使用纯色。",parent=self.window):
+            end=colorchooser.askcolor(parent=self.window,title="选择渐变终点颜色")[1]
+            if not end:return
+        state=xml(self.doc.root)
+        def evaluate(points):
+            try:
+                if state!=xml(self.doc.root):raise ValueError("画布已改变，请重新选择")
+                proposal=propose(self.doc,keys[0],points,color,end_color=end)
+            except Exception as exc:self.status.set("修补未完成："+str(exc));return
+            dlg=tk.Toplevel(self.window);dlg.title("局部背景修补预览");dlg.transient(self.window)
+            prior=self.window.grab_current();pane=ttk.Frame(dlg,padding=10);pane.pack()
+            photos=[]
+            for col,(label,im) in enumerate((("修补前",proposal["before"]),("修补后",proposal["after"]))):
+                crop=im.crop(self.region);crop.thumbnail((360,300),Image.Resampling.LANCZOS)
+                photo=ImageTk.PhotoImage(white(crop),master=dlg);photos.append(photo)
+                ttk.Label(pane,text=label).grid(row=0,column=col)
+                ttk.Label(pane,image=photo).grid(row=1,column=col,padx=5,pady=5)
+            dlg.photos=photos
+            ttk.Label(pane,text="新增可编辑矢量补片，位于指定背景图层之上。轮廓外像素变化 0；不是原始遮挡结构恢复，请核对生物学含义。",wraplength=690).grid(row=2,column=0,columnspan=2)
+            def close():
+                dlg.destroy()
+                if prior is not None and prior.winfo_exists():prior.grab_set()
+            def accept():
+                try:key=apply(self.doc,proposal,confirmed=True)
+                except Exception as exc:messagebox.showerror("未修补",str(exc),parent=dlg);return
+                close();self.preview=self.doc.preview();self.refresh_tree()
+                self.tree.selection_set(key);self.tree.see(key);self.select();self.selection_box()
+                self.status.set("已添加独立矢量背景补片，可继续修改或撤销。")
+            ttk.Button(pane,text="取消",command=close).grid(row=3,column=0)
+            ttk.Button(pane,text="确认修补",command=accept).grid(row=3,column=1)
             dlg.protocol("WM_DELETE_WINDOW",close);dlg.grab_set()
         PolygonPicker(self.window,self.preview,self.region,evaluate)
 

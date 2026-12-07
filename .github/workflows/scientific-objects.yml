@@ -5,6 +5,9 @@ on:
     paths:
       - 'vectorstudio/scientific_objects.py'
       - 'vectorstudio/editor_dialog.py'
+      - 'vectorstudio/vector_eraser.py'
+      - 'vectorstudio/background_patch.py'
+      - 'vectorstudio/mask_picker.py'
       - 'vectorstudio/semantic_regions.py'
       - 'tests/test_scientific_objects.py'
       - '.github/workflows/scientific-objects.yml'

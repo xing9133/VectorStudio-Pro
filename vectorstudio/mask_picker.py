@@ -77,3 +77,41 @@ def review(parent,result,callback):
         close();callback(keys)
     ttk.Button(dlg,text="选中审核后的路径",command=choose).pack(pady=8)
     dlg.protocol("WM_DELETE_WINDOW",close);dlg.grab_set()
+
+
+class BrushPicker(PolygonPicker):
+    """One continuous brush stroke per preview; radius in source pixels."""
+    def __init__(self,parent,image,region,callback):
+        super().__init__(parent,image,region,callback)
+        self.window.title("自由笔刷矢量橡皮擦")
+        self.radius=tk.DoubleVar(self.window,8)
+        controls=ttk.Frame(self.window,padding=5);controls.pack(fill="x")
+        ttk.Label(controls,text="笔刷半径（原图像素）").pack(side="left")
+        ttk.Scale(controls,from_=1,to=64,variable=self.radius,command=lambda _:self.draw()).pack(side="left",fill="x",expand=True)
+        self.canvas.bind("<Button-1>",self.start)
+        self.canvas.bind("<B1-Motion>",self.drag)
+        self.draw()
+
+    def start(self,event):
+        self.points=[];self.drag(event)
+
+    def drag(self,event):
+        x,y,X,Y=self.region
+        p=(max(x,min(X,x+event.x/self.sx)),max(y,min(Y,y+event.y/self.sy)))
+        if len(self.points)>=256:return
+        if not self.points or (p[0]-self.points[-1][0])**2+(p[1]-self.points[-1][1])**2>=1:
+            self.points.append(p);self.draw()
+
+    def draw(self):
+        self.canvas.delete("outline")
+        x,y,_,_=self.region
+        pts=[((a-x)*self.sx,(b-y)*self.sy) for a,b in self.points]
+        radius=self.radius.get()*min(self.sx,self.sy)
+        if len(pts)>1:self.canvas.create_line(*[v for p in pts for v in p],fill="#ff8b00",width=max(2,2*radius),capstyle=tk.ROUND,joinstyle=tk.ROUND,stipple="gray50",tags="outline")
+        elif pts:
+            a,b=pts[0];self.canvas.create_oval(a-radius,b-radius,a+radius,b+radius,outline="#ff8b00",width=2,tags="outline")
+        self.status.set(f"拖动鼠标绘制一笔；半径 {self.radius.get():.1f}px；{len(pts)} / 256 采样点")
+
+    def accept(self):
+        if not self.points:self.status.set("请先绘制一笔");return
+        points=list(self.points);radius=self.radius.get();self.close();self.callback(points,radius)

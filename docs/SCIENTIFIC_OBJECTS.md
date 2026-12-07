@@ -162,3 +162,26 @@ locked, grouped or complex paint paths are rejected. Full RGBA changes outside
 the lasso are forbidden. Undo restores the original. A brush-style freehand
 UI, arbitrary Bezier/gradient geometry and eraser-assisted real-source
 evaluation remain open.
+
+
+### Freehand erasing and manual background patch
+
+At 7d1fef0 the same-canvas six-group Cell Precision 64 development benchmark
+passes, with zero outside-contour deletion changes and all other groups
+preserved; focused Windows/Linux and full regression pass. Embedded Free-Svg
+remains unresolved.
+
+The next increment adds a single-stroke freehand eraser (radius 1–64 native
+pixels, at most 256 samples). Round caps and segment sweeps are polygon unions;
+subtract the resulting shape from explicitly selected flat geometry, retain
+the SVG path and gate against its rendered brush footprint. The preview is
+confirmed before editing. A separate manual background patch is inserted above
+a selected root-level background shape, below existing later layers, with an
+explicit solid color or horizontal two-color SVG gradient. It refuses an
+anchor above protected scientific groups or native text. It is an editable
+visual patch, not a recovery of missing biological structure. Other layers
+remain structurally unchanged; translucent foreground colors may naturally
+change where their background is modified. Both operations have undo and
+synthetic regression coverage. Real-source brush/patch and GUI interaction
+validation still required. No automatic color sampling, arbitrary curved
+paths, or continuous multi-stroke painting is claimed.
