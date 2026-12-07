@@ -113,7 +113,11 @@ class RegionTraceDialog:
         with TemporaryDirectory() as tmp:
             p=Path(tmp)/"object.svg";p.write_bytes(self.result["svg"]);doc=SVGDocument(p)
         ref=self.result["reference"].copy()
-        if self.on_open(doc,ref):self.close()
+        # The new editor acquires its own modal grab. Do not restore the old
+        # grab over it when closing this dialog.
+        if self.on_open(doc,ref):
+            self.previous=None
+            self.close()
     def close(self):
         if self.future is not None:
             self.status.set("局部描摹尚在运行，结束后可关闭。");return False

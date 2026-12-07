@@ -20,3 +20,12 @@ Strict SVG audit, outside-alpha proof, explicit review and no-clobber save.
 Real workflow tests nine fixed development contours from three archived
 published figures, records foreground RGB error and tests native group
 move/undo and standalone export. No expert semantic accuracy claim.
+
+## Previous corpus status
+
+Second-batch run 47838991415: five real publisher images traced in both
+engines, one HTTP 404 (lysosomal-pathways; retained as failed retrieval).
+Cell64 SSIM for the five was .98563, .96618, .97352, .95608, .98420;
+three of six candidate jobs met the .97 gate. All ten actual SVGs passed
+strict native audit and all five primary primitive edit probes passed.
+Region-first work does not silently change full-image default behavior.
