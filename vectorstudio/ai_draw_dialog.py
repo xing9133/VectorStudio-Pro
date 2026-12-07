@@ -11,11 +11,12 @@ from .ai_patch import proposal_from_instruction,apply
 from .asset_library import Library
 
 class AIDrawDialog:
-    def __init__(self,parent,on_open,*,experimental=False):
+    def __init__(self,parent,on_open,*,experimental=False,bound_inputs=None,bound_workspace=None):
+        self.bound_inputs=bound_inputs;self.bound_workspace=bound_workspace
         self.on_open=on_open;self.parent=parent;self.pool=ThreadPoolExecutor(max_workers=1);self.future=None;self.timer=None
         self.window=w=tk.Toplevel(parent);w.title("AI 科研绘图 · 审阅后生成");w.geometry("980x760");w.transient(parent)
         w.protocol("WM_DELETE_WINDOW",self.close)
-        self.status=tk.StringVar(w,"先选择原图及高保真 SVG；默认不调用远程模型。")
+        self.status=tk.StringVar(w,"已绑定当前复刻图快照；默认不调用远程模型。" if bound_inputs else "先选择原图及高保真 SVG；默认不调用远程模型。")
         self.controls=[];self.chatgpt_session=None;self.subscription_model=tk.StringVar(w,"")
         core=self.core_panel=ttk.Frame(w,padding=16)
         ttk.Label(core,text="科研图形语义重建",font=("TkDefaultFont",14,"bold")).pack(anchor="w",pady=(0,8))
@@ -269,6 +270,7 @@ class AIDrawDialog:
             self.start(job,done)
         except Exception as exc:messagebox.showerror("Codex 绘图未完成",str(exc)[:400],parent=self.window)
     def semantic_inputs(self):
+        if self.bound_inputs is not None:return self.bound_inputs
         reference=filedialog.askopenfilename(parent=self.window,title="选择与复刻 SVG 对齐的原始参考图",filetypes=[("Reference","*.png *.jpg *.jpeg *.webp")])
         if not reference:return None
         svg=filedialog.askopenfilename(parent=self.window,title="选择原始高保真复刻 SVG",filetypes=[("SVG","*.svg")])
@@ -608,4 +610,6 @@ class AIDrawDialog:
         if self.future is not None and not self.future.done():
             messagebox.showinfo("任务运行中","当前请求结束后再关闭窗口。",parent=self.window);return False
         if self.timer is not None:self.window.after_cancel(self.timer)
-        self.pool.shutdown(wait=False,cancel_futures=True);self.window.destroy();return True
+        self.pool.shutdown(wait=False,cancel_futures=True);self.window.destroy()
+        if self.bound_workspace is not None:self.bound_workspace.cleanup();self.bound_workspace=None
+        return True

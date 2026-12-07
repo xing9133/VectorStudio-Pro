@@ -16,11 +16,15 @@ from vectorstudio import ocr
 MANIFEST=Path(__file__).with_name("real_sci_corpus.json")
 def sha_bytes(b):return hashlib.sha256(b).hexdigest()
 
-def source(row,out):
-    with urlopen(Request(row["download"],headers={"User-Agent":"VectorStudio research benchmark/1.0"}),timeout=50) as response:
-        raw=response.read(20_000_001)
+def source(row,out,local=None):
+    if local is not None:
+        with Path(local).open("rb") as stream:raw=stream.read(20_000_001)
+    else:
+        with urlopen(Request(row["download"],headers={"User-Agent":"VectorStudio research benchmark/1.0"}),timeout=50) as response:
+            raw=response.read(20_000_001)
     digest=sha_bytes(raw)
-    if len(raw)>20_000_000 or row["sha256"] and digest!=row["sha256"]:raise ValueError("Source size or pinned digest mismatch")
+    if len(raw)>20_000_000:raise ValueError("Source exceeds size limit")
+    if row["sha256"] and digest!=row["sha256"]:raise ValueError(f"Pinned digest mismatch: expected {row['sha256']}; received {digest}; no substitution")
     with Image.open(io.BytesIO(raw)) as im:
         if im.format not in ("JPEG","PNG") or min(im.size)<100 or im.width*im.height>16_000_000:raise ValueError("Unexpected source raster")
         if list(im.size)!=row["dimensions"]:raise ValueError("Pinned source canvas mismatch")
@@ -53,12 +57,12 @@ def geometry_probe(path):
         except Exception as exc:attempts.append(str(exc)[:150])
     return {"status":"unresolved","scope":"primitive only","reason":"no tested visible editable primitive","errors":attempts}
 
-def run_case(row,out,runtime,ocr_runtime,with_ocr):
+def run_case(row,out,runtime,ocr_runtime,with_ocr,local=None):
     out.mkdir();r={"sample":row,"status":"started","modes":{},"object_semantic_accuracy_verified":False,"source_text_total_known":False}
     def save():
         (out/"report.json").write_text(json.dumps(r,ensure_ascii=False,indent=2),encoding="utf-8")
     try:
-        ref,digest=source(row,out);r.update(source_sha256=digest,size=list(ref.size),source_pinned_before_run=bool(row["sha256"]));save()
+        ref,digest=source(row,out,local);r.update(source_sha256=digest,size=list(ref.size),source_pinned_before_run=bool(row["sha256"]));save()
     except Exception as exc:r.update(status="source_failed",reason=str(exc)[:500]);save();return r
     src=out/"original.png"
     def mode(name,fn):
@@ -99,7 +103,7 @@ def run_case(row,out,runtime,ocr_runtime,with_ocr):
     save();return r
 
 def main(argv=None):
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--output",type=Path,required=True);p.add_argument("--sample",required=True);p.add_argument("--ocr",action="store_true");a=p.parse_args(argv)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--output",type=Path,required=True);p.add_argument("--sample",required=True);p.add_argument("--ocr",action="store_true");p.add_argument("--local-source",type=Path,help="Exact pinned original publisher bytes");a=p.parse_args(argv)
     samples=json.loads(MANIFEST.read_text(encoding="utf-8"));row=next(x for x in samples if x["id"]==a.sample)
     runtime=LocalCellRuntime(os.environ["VECTORSTUDIO_CELL_CHECKOUT"],os.environ["VECTORSTUDIO_CELL_PYTHON"])
     rt=None
@@ -107,7 +111,7 @@ def main(argv=None):
         try:
             home=Path(os.environ["FREE_SVG_HOME"]);rt=ocr.LocalRuntime(os.environ["VECTORSTUDIO_FREE_CHECKOUT"],home,home/"venvs/free-svg/bin/python")
         except Exception as exc:print("OCR_SETUP_FAILED",str(exc)[:500],flush=True)
-    r=run_case(row,a.output,runtime,rt,a.ocr)
+    r=run_case(row,a.output,runtime,rt,a.ocr,a.local_source)
     print("REAL_CORPUS_RESULT",json.dumps(r,ensure_ascii=False),flush=True)
     return 0 if r["status"]=="measured" and r["modes"]["cell64"]["visual_gate"] and r.get("primitive_edit",{}).get("status")=="pass" and (not a.ocr or r["modes"]["cell64-ocr"]["status"]=="measured" and r["modes"]["cell64-ocr"]["extra"]["native_edit_roundtrip"]["passed"]) else 1
 if __name__=="__main__":raise SystemExit(main())

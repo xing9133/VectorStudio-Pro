@@ -61,3 +61,28 @@ mistakes including a repeated M-like label over the IPF DNA helix.
 Do not recommend automatic full-image OCR by default for high-fidelity
 work. This first batch consists solely of 550px publisher previews;
 no high-resolution, full object, PPTX or broad accuracy acceptance yet.
+
+
+## Default desktop workflow decision
+
+The user explicitly chose Cell Precision 64 → independent object recognition
+→ manual local retouch → native export. The primary desktop engine now
+defaults to Cell64 even if not configured. Missing runtime prompts
+configuration; Free-Svg is an explicit selection. Successful traces enable
+a current-result object recognition button, binding a temporary registered
+reference/trace snapshot without asking the user to select files again.
+No remote inference or OCR starts automatically. The semantic workspace
+still requires separate approval, optional SAM installation and candidate
+review. The local editor promotes manual label replacement, while full-image
+OCR stays optional. GUI regression exercises an explicitly selected
+Free-Svg fallback and the bound snapshot lifecycle.
+
+Corrected run 47833974838: four of six passed the primary visual gate and
+native primitive and OCR edit/undo. Sepsis-AKI was measured and failed the
+0.97 visual gate; IPF publisher retrieval did not match its pinned digest.
+The five measured cases had strict vector audit PASS and zero raster nodes
+in all three modes, and passed the primitive and OCR edit/undo checks.
+The first-run IPF result remains 0.96899 but is not a successful second-run
+reproduction. The corpus accepts a local exact original via --local-source
+and reports received/expected digests for mismatches; never repin silently.
+New default GUI and source changes still require regression verification.

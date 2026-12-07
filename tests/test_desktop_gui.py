@@ -116,6 +116,9 @@ class DesktopGuiTests(unittest.TestCase):
                 self.assertIsNotNone(desktop.photos[0])
                 self.assertEqual(str(desktop.start_button["state"]), "disabled")
                 desktop.confirm.invoke()
+                self.assertEqual(desktop.engine_choice.get(),"cell-precision-64")
+                # This test explicitly exercises the always-available fallback.
+                desktop.engine_choice.set("free-svg");desktop.engine_changed()
                 desktop.start_button.invoke()
                 deadline = time.monotonic() + 40
                 while desktop.timer is not None and time.monotonic() < deadline:
@@ -128,6 +131,14 @@ class DesktopGuiTests(unittest.TestCase):
                 self.assertTrue(output_path.is_file())
                 self.assertGreater(desktop.job.result["audit"]["vector_element_count"], 1)
                 exercise_pptx_button(self,root,desktop,folder/"desktop.pptx",force_fake=True)
+                self.assertEqual(str(desktop.objects_button["state"]),"normal")
+                desktop.objects_button.invoke();root.update()
+                ai=desktop.ai_draw_dialog
+                ref,svg=ai.semantic_inputs()
+                self.assertTrue(ref.is_file());self.assertTrue(svg.is_file())
+                self.assertIsNone(ai.future)
+                self.assertIsNone(desktop.ocr_dialog)
+                self.assertTrue(ai.close());self.assertFalse(ref.exists())
             finally:
                 desktop.close()
 

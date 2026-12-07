@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shutil
 import sys
+from tempfile import TemporaryDirectory
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk, simpledialog
 
@@ -16,6 +17,8 @@ from .labels import _digest
 from .cell_engine import ENGINES
 from .codex_skill import ENGINE as CODEX_ENGINE
 from .fusion import ENGINE as FUSION_ENGINE
+
+DEFAULT_ENGINE = "cell-precision-64"
 
 
 def discover_codex_options():
@@ -85,7 +88,7 @@ class Desktop:
         self.photos = [None, None]
         self.quality = tk.StringVar(root, value="style")
         self.codex_options = discover_codex_options()
-        self.engine_choice = tk.StringVar(root, value=CODEX_ENGINE if self.codex_options else "free-svg")
+        self.engine_choice = tk.StringVar(root, value=DEFAULT_ENGINE)
         runtime_root = discover_runtime_root()
         self.cell_checkout = os.environ.get("VECTORSTUDIO_CELL_CHECKOUT") or (str(runtime_root / "cell-su7free") if runtime_root else None)
         cell_python = runtime_root / "cell-python" / ("Scripts/python.exe" if os.name == "nt" else "bin/python") if runtime_root else None
@@ -110,7 +113,9 @@ class Desktop:
         self.theme=theme
         # A usable offline default. Configuring an AI account must never
         # silently switch the primary action to a remote provider.
-        self.engine_choice.set("cell-precision-64" if runtime_status(self.runtime_values)["cell"] else "free-svg")
+        self.engine_choice.set(DEFAULT_ENGINE)
+        if not settings_error and not runtime_status(self.runtime_values)["cell"]:
+            self.status.set("默认 Cell Precision 64 尚需配置运行环境；可手动选择 Free-Svg。全图 OCR 不自动执行。")
         root.title("VectorStudio Pro | 科研图形重建")
         root.geometry(f"{max(1024,min(1280,root.winfo_screenwidth()-48))}x{max(640,min(800,root.winfo_screenheight()-100))}")
         root.minsize(1024,640)
@@ -151,7 +156,7 @@ class Desktop:
         header=ttk.Frame(workspace);header.grid(row=0,column=0,sticky="ew",pady=(0,14))
         header.columnconfigure(0,weight=1)
         ttk.Label(header,text="高保真矢量复刻",style="Title.TLabel").grid(row=0,column=0,sticky="w")
-        ttk.Label(header,text="导入示意图  →  生成矢量  →  编辑对象与文字  →  专业导出",style="Muted.TLabel").grid(row=1,column=0,sticky="w",pady=(5,0))
+        ttk.Label(header,text="高保真复刻  →  独立对象识别  →  局部精修  →  专业导出",style="Muted.TLabel").grid(row=1,column=0,sticky="w",pady=(5,0))
         self.open_button=ttk.Button(header,text="导入 PNG/JPG",command=self.choose_source,style="Primary.TButton")
         self.open_button.grid(row=0,column=1,rowspan=2,sticky="e",padx=(12,0))
 
@@ -160,7 +165,7 @@ class Desktop:
         ttk.Label(controls,text="当前文件",style="CardTitle.TLabel").grid(row=0,column=0,sticky="w")
         ttk.Label(controls,textvariable=self.source_label,style="CardMuted.TLabel",wraplength=520).grid(row=0,column=1,columnspan=4,sticky="w",padx=12)
         ttk.Label(controls,text="复刻引擎",style="Card.TLabel").grid(row=1,column=0,sticky="w",pady=(10,0))
-        self.engine_picker=ttk.Combobox(controls,textvariable=self.engine_choice,values=(*ENGINES,FUSION_ENGINE,CODEX_ENGINE),state="readonly",width=23)
+        self.engine_picker=ttk.Combobox(controls,textvariable=self.engine_choice,values=(DEFAULT_ENGINE,*(x for x in ENGINES if x!=DEFAULT_ENGINE),FUSION_ENGINE,CODEX_ENGINE),state="readonly",width=23)
         self.engine_picker.grid(row=1,column=1,sticky="w",padx=(12,8),pady=(10,0))
         self.engine_picker.bind("<<ComboboxSelected>>",self.engine_changed)
         ttk.Label(controls,text="预设",style="Card.TLabel").grid(row=1,column=2,sticky="e",padx=(0,8),pady=(10,0))
@@ -170,11 +175,12 @@ class Desktop:
         self.confirm.grid(row=2,column=0,columnspan=5,sticky="w",pady=(9,0))
 
         actions=ttk.Frame(workspace);actions.grid(row=2,column=0,sticky="ew",pady=(0,10))
-        self.start_button=ttk.Button(actions,text="开始描摹",command=self.start,state="disabled",style="Primary.TButton")
+        self.start_button=ttk.Button(actions,text="开始复刻",command=self.start,state="disabled",style="Primary.TButton")
         self.start_button.pack(side="left")
         self.cancel_button=ttk.Button(actions,text="取消",command=self.cancel,state="disabled");self.cancel_button.pack(side="left",padx=5)
         self.quality_button=ttk.Button(actions,text="质量分析…",command=self.open_quality,state="disabled");self.quality_button.pack(side="left",padx=3)
-        self.editor_button=ttk.Button(actions,text="编辑当前复刻图…",command=self.open_editor,state="disabled");self.editor_button.pack(side="right")
+        self.editor_button=ttk.Button(actions,text="局部精修…",command=self.open_editor,state="disabled");self.editor_button.pack(side="right")
+        self.objects_button=ttk.Button(actions,text="独立对象识别…",command=lambda:self.open_ai_drawing(current=True),state="disabled");self.objects_button.pack(side="right",padx=3)
         self.save_button=ttk.Button(actions,text="保存 SVG",command=self.choose_destination,state="disabled");self.save_button.pack(side="right",padx=4)
         body=ttk.Frame(workspace);body.grid(row=3,column=0,sticky="nsew")
         body.rowconfigure(0,weight=1);self.canvases=[]
@@ -190,8 +196,8 @@ class Desktop:
             canvas.bind("<Configure>",lambda _event,slot=i:self.draw(slot))
             if i==0:canvas.bind("<Double-Button-1>",lambda _:self.choose_source() if self.timer is None else None)
         bottom=ttk.Frame(workspace);bottom.grid(row=4,column=0,sticky="ew",pady=(12,0))
-        self.ocr_button=ttk.Button(bottom,text="OCR 恢复可编辑文字…",command=self.open_ocr,state="disabled");self.ocr_button.pack(side="left")
-        self.region_ocr_button=ttk.Button(bottom,text="框选 OCR（文字层）",command=self.open_region_ocr,state="disabled");self.region_ocr_button.pack(side="left",padx=5)
+        self.ocr_button=ttk.Button(bottom,text="全图 OCR（可选）…",command=self.open_ocr,state="disabled");self.ocr_button.pack(side="left")
+        self.region_ocr_button=ttk.Button(bottom,text="框选 OCR（可选）",command=self.open_region_ocr,state="disabled");self.region_ocr_button.pack(side="left",padx=5)
         self.pptx_button=ttk.Button(bottom,text="专业导出…",command=self.open_pptx,state="disabled",style="Primary.TButton");self.pptx_button.pack(side="right")
         footer=ttk.Frame(workspace);footer.grid(row=5,column=0,sticky="ew",pady=(9,0))
         footer.columnconfigure(0,weight=1)
@@ -218,6 +224,8 @@ class Desktop:
         else:
             self.preset.configure(state="readonly")
         self.enable_start()
+        if self.engine_choice.get()==DEFAULT_ENGINE and not (self.cell_checkout and self.cell_python):
+            self.status.set("默认 Cell Precision 64 需要独立运行环境；可手动选择 Free-Svg。")
 
     def apply_runtime_settings(self,values,*,announce=True):
         from .runtime_settings import status,free_python
@@ -242,8 +250,8 @@ class Desktop:
         frame=ttk.Frame(w,padding=20);frame.pack(fill="both",expand=True)
         ttk.Label(frame,text="四步完成科研图重建",style="Title.TLabel").pack(anchor="w",pady=(0,10))
         for title,desc in (("01  导入图形","选择 PNG / JPG 科研示意图，核对图像用途。原始实验影像不适用。"),
-                           ("02  离线复刻","默认使用可用的本地引擎。Cell 与 OCR 运行环境可在设置中单独配置。"),
-                           ("03  编辑对象与文字","打开生成的 SVG，利用图层树、文字属性表修改；AI 语义识别须授权。"),
+                           ("02  高保真复刻","默认 Cell Precision 64；未配置时提示安装，不静默切换。Free-Svg 可手动选择。"),
+                           ("03  独立对象与局部精修","点击独立对象识别或局部精修；可用橡皮擦、吸管与局部换字。AI 须授权，SAM 可选。全图 OCR 不默认运行。"),
                            ("04  保存与导出","保存可编辑 SVG 或使用专业导出。复杂对象仍需检查提取完整性。")):
             card=ttk.Frame(frame,style="Card.TFrame",padding=12);card.pack(fill="x",pady=4)
             ttk.Label(card,text=title,style="CardTitle.TLabel").pack(anchor="w")
@@ -387,6 +395,7 @@ class Desktop:
         self.save_button.configure(state="disabled")
         self.pptx_button.configure(state="disabled")
         self.editor_button.configure(state="disabled")
+        self.objects_button.configure(state="disabled")
         self.quality_button.configure(state="disabled")
         self.enable_start()
         self.draw(0)
@@ -407,7 +416,7 @@ class Desktop:
                 "是否明确授权发送本图？",parent=self.root)
             if not codex_consent:
                 return
-        elif engine in ENGINES[1:] and not (self.cell_checkout and self.cell_python):
+        elif engine in ENGINES[1:] and not (self.cell_checkout and self.cell_python and Path(self.cell_checkout).is_dir() and Path(self.cell_python).is_file()):
             if not self.configure_cell():
                 return
         if self.job:
@@ -418,6 +427,7 @@ class Desktop:
         self.save_button.configure(state="disabled")
         self.pptx_button.configure(state="disabled")
         self.editor_button.configure(state="disabled")
+        self.objects_button.configure(state="disabled")
         self.quality_button.configure(state="disabled")
         try:
             self.job = TraceJob(self.source, self.quality.get() if engine == "free-svg" else "style",
@@ -454,13 +464,14 @@ class Desktop:
             self.save_button.configure(state="normal")
             self.pptx_button.configure(state="normal")
             self.editor_button.configure(state="normal")
+            self.objects_button.configure(state="normal")
             self.quality_button.configure(state="normal")
             if report.get("fusion"):
                 winner=report["fusion"]["winner"]
                 rows=report["fusion"]["candidates"]
                 self.status.set(f"Auto Fusion 选择 {winner}（{sum(r['status']=='ok' for r in rows)}/{len(rows)} 候选有效）。请核查科学内容。")
             else:
-                self.status.set(f"已生成 {report['audit']['vector_element_count']} 个矢量元素。普通描摹不恢复活文字；点击 OCR 恢复可编辑文字。")
+                self.status.set(f"已生成 {report['audit']['vector_element_count']} 个矢量元素。下一步：独立对象识别或局部精修。旧字可局部换字；全图 OCR 按需开启。")
         except (OSError, ValueError, RuntimeError) as exc:
             self.status.set("描摹失败，未保存任何文件。")
             messagebox.showerror("描摹失败", str(exc), parent=self.root)
@@ -496,21 +507,40 @@ class Desktop:
             else:self.quality_dialog.window.lift()
         except Exception as exc:messagebox.showerror("质量分析失败",str(exc),parent=self.root)
 
-    def open_ai_drawing(self,*,experimental=False):
+    def open_ai_drawing(self,*,experimental=False,current=False):
         if self.timer is not None:return
         if self.ai_draw_dialog is not None and self.ai_draw_dialog.window.winfo_exists():
             self.ai_draw_dialog.window.lift()
+            if current:
+                self.status.set("已有识别工作台；请先关闭它，再绑定当前复刻结果。")
+                return
             if self.ai_draw_dialog.future is None:self.ai_draw_dialog.set_experimental(experimental)
             return
         if self.editor_dialog is not None and self.editor_dialog.window.winfo_exists():
             self.editor_dialog.window.lift();return
         from .ai_draw_dialog import AIDrawDialog
+        workspace=None;inputs=None;reference=None
+        if current:
+            if not self.job or self.images[1] is None:return
+            try:
+                workspace=TemporaryDirectory(prefix="vs-current-objects-")
+                folder=Path(workspace.name)
+                ref=folder/"reference.png";svg=folder/"baseline.svg"
+                reference=self.images[0].copy();reference.save(ref)
+                self.job.export(svg);inputs=(ref,svg)
+            except Exception as exc:
+                if workspace:workspace.cleanup()
+                messagebox.showerror("无法准备当前复刻图",str(exc)[:400],parent=self.root);return
         def open_result(doc):
             if self.editor_dialog is not None and self.editor_dialog.window.winfo_exists():
                 raise ValueError("请先关闭已有编辑器，保留其手工修改")
             from .editor_dialog import EditorDialog
-            self.editor_dialog=EditorDialog(self.root,Image.new("RGBA",doc.preview().size,"white"),None,"AI-Scene",document=doc,blank=True)
-        self.ai_draw_dialog=AIDrawDialog(self.root,open_result,experimental=experimental)
+            aligned=reference is not None and reference.size==doc.preview().size
+            self.editor_dialog=EditorDialog(self.root,reference if aligned else Image.new("RGBA",doc.preview().size,"white"),None,"AI-Scene",document=doc,blank=not aligned)
+        try:self.ai_draw_dialog=AIDrawDialog(self.root,open_result,experimental=experimental,bound_inputs=inputs,bound_workspace=workspace)
+        except Exception:
+            if workspace:workspace.cleanup()
+            raise
         self.ai_draw_dialog.configured_codex=self.runtime_values.get("codex","")
 
     def check_codex(self):
