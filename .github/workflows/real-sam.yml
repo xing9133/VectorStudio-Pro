@@ -31,7 +31,7 @@ jobs:
           git -C "$RUNNER_TEMP/sam2" checkout --detach 2b90b9f5ceec907a1c18123530e92e794ad901a4
           python -m pip install "$RUNNER_TEMP/sam2"
           curl --fail --location --max-time 240 --output "$RUNNER_TEMP/sam2.1_hiera_tiny.pt" https://dl.fbaipublicfiles.com/segment_anything_2/092824/sam2.1_hiera_tiny.pt
-          sha256sum "$RUNNER_TEMP/sam2.1_hiera_tiny.pt"
+          echo "7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69  $RUNNER_TEMP/sam2.1_hiera_tiny.pt" | sha256sum --check
       - name: Restore verified Cell source
         run: |
           python -m vectorstudio.cell_recovery third_party/cell-su7free-7924492-clean.zip "$RUNNER_TEMP/cell-su7free"

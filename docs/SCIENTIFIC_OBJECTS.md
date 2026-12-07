@@ -270,3 +270,20 @@ export/deletion/undo diagnostics and CPU time are recorded. No paid
 model calls, no weights bundled with desktop, no GPU required by the
 test. The official runtime remains optional. Real workflow results are
 required before claiming actual model validation.
+
+
+### Official SAM response compatibility
+
+The first official CPU run (47764426384) installed and loaded SAM 2.1
+and called prediction, but rejected the returned mask before grouping.
+The pinned upstream predictor explicitly casts its thresholded output
+to floating point; the earlier fake predictor returned bool. The adapter
+now requests return_logits=False, validates shape, and accepts only
+finite, exactly binary numeric 0/1 values or bool. It records raw mask
+dtype and shape; arbitrary probability/logit arrays are rejected rather
+than silently thresholded. A writable RGB image copy also avoids the
+PyTorch readonly-array warning. The test predictor now reproduces the
+official float32 contract. The CI checkpoint digest is fixed to the
+previous successfully downloaded official URL's observed SHA256 (not a
+separately published vendor checksum). Actual model retry and native
+grouping metrics remain necessary; no segmentation accuracy claim.

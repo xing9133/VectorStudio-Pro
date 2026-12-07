@@ -30,8 +30,12 @@ def main():
     torch.set_num_threads(2);torch.set_num_interop_threads(1)
     start=time.perf_counter();digest=sha(a.checkpoint)
     predictor=load_predictor(a.checkpoint,CONFIGS[0],"cpu")
-    with torch.inference_mode():
-        binding,entries,im=refine(ref,svg,proposal,predictor,confirmed=True)
+    try:
+        with torch.inference_mode():
+            binding,entries,im=refine(ref,svg,proposal,predictor,confirmed=True)
+    except Exception as exc:
+        (out/"inference-error.json").write_text(json.dumps({"model_loaded":True,"inference_completed":False,"error_type":type(exc).__name__,"error":str(exc)[:600],"checkpoint_sha256":digest,"torch":torch.__version__},indent=2),encoding="utf-8")
+        raise
     elapsed=time.perf_counter()-start
     if sha(a.checkpoint)!=digest:raise ValueError("Checkpoint changed")
     manifest_out=save_masks(out/"masks",binding,entries,im,provenance={"provider":"official_local_sam2","config":CONFIGS[0],"checkpoint_sha256":digest,"device":"cpu","upstream_commit":"2b90b9f5ceec907a1c18123530e92e794ad901a4","torch":torch.__version__})

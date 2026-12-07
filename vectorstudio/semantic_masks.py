@@ -29,6 +29,19 @@ def load_predictor(checkpoint,config,device):
     except ImportError as e:raise RuntimeError("Install official SAM 2 in the local Python environment first") from e
     return SAM2ImagePredictor(build_sam2(config,str(checkpoint.resolve()),device=device))
 
+def normalize_model_masks(masks,shape):
+    """Official SAM2 predicts float32 0/1 masks when return_logits=False.
+    Accept binary numeric masks only; do not silently threshold logits.
+    """
+    a=np.asarray(masks)
+    if a.ndim!=3 or a.shape[1:]!=shape or not 1<=len(a)<=3:
+        raise ValueError(f"Invalid SAM mask shape: {a.shape}; expected up to 3 masks of {shape}")
+    if a.dtype==np.bool_:return a
+    if a.dtype.kind not in "fiu" or not np.isfinite(a).all() or not np.all((a==0)|(a==1)):
+        raise ValueError("SAM output is not binary; request masks with return_logits=False")
+    return a.astype(np.bool_)
+
+
 def choose_mask(masks,scores,hint):
     masks=np.asarray(masks);scores=np.asarray(scores)
     if masks.ndim!=3 or masks.shape[1:]!=hint.shape or not 1<=len(masks)<=3 or scores.shape!=(len(masks),) or masks.dtype!=np.bool_ or not np.isfinite(scores).all():
@@ -53,19 +66,22 @@ def refine(source,svg,manifest,predictor,*,confirmed=False):
     review_manifest(source,svg,manifest)
     if not manifest["regions"]:raise ValueError("No objects")
     hints=reviewed(manifest["regions"],im.size)
-    predictor.set_image(np.asarray(white(im.convert("RGBA"))))
+    predictor.set_image(np.array(white(im.convert("RGBA")),dtype=np.uint8,copy=True))
     entries=[];occupied=np.zeros((im.height,im.width),bool)
     for row,hint,box in hints:
         # Deepest interior point is a geometric positive prompt, not a
         # learned semantic decision. Keep original polygon for provenance.
         y,x=np.unravel_index(np.argmax(distance_transform_edt(hint)),hint.shape)
-        masks,scores,_=predictor.predict(point_coords=np.asarray([[x,y]],dtype=np.float32),point_labels=np.asarray([1],dtype=np.int32),box=np.asarray([box[0],box[1],box[2]-1,box[3]-1],dtype=np.float32),multimask_output=True)
+        masks,scores,_=predictor.predict(point_coords=np.asarray([[x,y]],dtype=np.float32),point_labels=np.asarray([1],dtype=np.int32),box=np.asarray([box[0],box[1],box[2]-1,box[3]-1],dtype=np.float32),multimask_output=True,return_logits=False)
+        raw=np.asarray(masks)
+        response={"model_mask_dtype":str(raw.dtype),"model_mask_shape":list(raw.shape)}
+        masks=normalize_model_masks(raw,hint.shape)
         result=choose_mask(masks,scores,hint)
-        if result is None:entries.append((row,None,{"status":"unresolved","reason":"no bounded mask candidate"}));continue
+        if result is None:entries.append((row,None,{"status":"unresolved","reason":"no bounded mask candidate",**response}));continue
         mask,quality=result
         if (mask&occupied).any():
-            entries.append((row,None,{"status":"unresolved","reason":"overlaps another proposed mask",**quality}));continue
-        occupied|=mask;entries.append((row,mask,{"status":"candidate","mask_pixels":int(mask.sum()),**quality}))
+            entries.append((row,None,{"status":"unresolved","reason":"overlaps another proposed mask",**response,**quality}));continue
+        occupied|=mask;entries.append((row,mask,{"status":"candidate","mask_pixels":int(mask.sum()),**response,**quality}))
     if sha(source)!=binding["reference_sha256"] or sha(svg)!=binding["source_sha256"]:raise ValueError("Source changed")
     return binding,entries,im
 

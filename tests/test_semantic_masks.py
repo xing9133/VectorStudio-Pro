@@ -12,7 +12,7 @@ class FakePredictor:
     def set_image(self,im):self.image=im
     def predict(self,**kw):
         self.kw=kw;y,x=np.ogrid[:200,:300];mask=(x-69.5)**2+(y-69.5)**2<=22**2
-        bad=np.ones_like(mask);return np.stack([bad,mask]),np.array([.99,.89]),None
+        bad=np.ones_like(mask);return np.stack([bad,mask]).astype(np.float32),np.array([.99,.89]),None
 class MaskTests(unittest.TestCase):
     def test_reviewed_mask_real_group_and_tamper(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -21,7 +21,9 @@ class MaskTests(unittest.TestCase):
             model=FakePredictor()
             with self.assertRaises(ValueError):refine(ref,s,manifest,model)
             binding,entries,im=refine(ref,s,manifest,model,confirmed=True)
-            self.assertEqual(model.image.shape,(200,300,3));self.assertEqual(entries[0][2]["status"],"candidate")
+            self.assertEqual(model.image.shape,(200,300,3));self.assertTrue(model.image.flags.writeable)
+            self.assertFalse(model.kw["return_logits"]);self.assertEqual(entries[0][2]["model_mask_dtype"],"float32")
+            self.assertEqual(entries[0][2]["status"],"candidate")
             self.assertEqual(entries[0][2]["model_score"],.89)
             save_masks(p/"masks",binding,entries,im,provenance={"provider":"mock"})
             m=p/"masks/masks.json"
@@ -37,6 +39,14 @@ class MaskTests(unittest.TestCase):
             self.assertEqual(len(review_masks(ref,s,m)),1)
             (p/"masks/mask-01.png").write_bytes(b"bad")
             with self.assertRaises(ValueError):apply_masks(ref,s,m,p/"bad",confirmed=True)
+    def test_official_binary_float_response(self):
+        from vectorstudio.semantic_masks import normalize_model_masks
+        a=np.zeros((3,100,100),np.float32);a[0,10:20,10:20]=1
+        b=normalize_model_masks(a,(100,100))
+        self.assertEqual(b.dtype,np.bool_);self.assertEqual(int(b.sum()),100)
+        self.assertTrue(np.array_equal(normalize_model_masks(b,(100,100)),b))
+        for invalid in (np.full_like(a,.5),np.full_like(a,np.nan),np.full_like(a,-1),a[:,::2]):
+            with self.assertRaises(ValueError):normalize_model_masks(invalid,(100,100))
     def test_reject_invalid_and_far_masks(self):
         hint=np.zeros((100,100),bool);hint[10:30,10:30]=True
         far=np.zeros_like(hint);far[65:85,65:85]=True
