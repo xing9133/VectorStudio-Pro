@@ -142,3 +142,25 @@ are development examples, not expert semantic ground truth. Failures
 are retained. Run results and final visual review remain required.
 
 R8 adds actual Tk event tests for guided curve, native text and repeated append review reset. Hybrid imported straight connector is a generic native path after stripping its four internal metadata attributes; the standalone assembly version preserves parametric connector metadata. This is an explicit limitation of the current strict import path. No actual model or OCR call in GUI tests. The R8 run must still finish before reporting its pass count.
+
+
+## Desktop simplification (user request)
+
+Formal desktop exposes only Cell Precision 64 and Free-Svg fallback.
+Remove redundant standalone AI entry, original drawing experiments,
+Free-Svg-only batch UI, Codex doctor button, direct existing SVG export
+button, duplicate OCR dialogs, and duplicate quality button. Keep
+bound object recognition, region-first workflows, existing SVG/project
+open, settings and native export. OCR and quality remain available
+in the editor. Remove the AI core's original-generation toggle,
+TT import, duplicate asset/edit routes and unrelated subscription UI.
+Remove duplicate editor preview, named-set toolbar, grid controls,
+duplicate appearance menu, old low-level split/curve/path repair
+routes, SMILES, de novo component generation and dynamic-link creation
+from formal desktop menus. Keep the native object editing, masking,
+replacement, guided connector/shape/text, palette/property panel,
+and library operations. Legacy backend/CLI and existing project
+decoding are deliberately retained; this is product surface reduction,
+not destructive deletion of old data or shared algorithms.
+Tests still exercise retired services by direct calls for compatibility.
+No EXE rebuild. New desktop visual and regression acceptance required.

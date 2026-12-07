@@ -28,9 +28,9 @@ class RegionOcrGuiTests(unittest.TestCase):
             desktop = Desktop(root)
             try:
                 desktop.set_source(source)
-                self.assertEqual(str(desktop.region_ocr_button["state"]), "disabled")
+                desktop.open_region_ocr();self.assertIsNone(desktop.region_ocr_dialog)
                 desktop.confirm.invoke()
-                desktop.region_ocr_button.invoke()
+                desktop.open_region_ocr()
                 review = desktop.region_ocr_dialog
                 data = os.environ.get("VECTORSTUDIO_TEST_TESSDATA")
                 with patch.dict(os.environ, {"TESSDATA_PREFIX": data} if data else {}):
@@ -88,7 +88,7 @@ class RegionOcrGuiTests(unittest.TestCase):
             try:
                 desktop.set_source(img)
                 desktop.confirm.invoke()
-                desktop.region_ocr_button.invoke()
+                desktop.open_region_ocr()
                 review = desktop.region_ocr_dialog
                 root.update()
                 review.region_toggle.invoke()

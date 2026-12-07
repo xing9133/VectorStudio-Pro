@@ -156,7 +156,7 @@ class DesktopGuiTests(unittest.TestCase):
             desktop = Desktop(root)
             try:
                 root.update()
-                desktop.batch_button.invoke()
+                desktop.open_batch()
                 batch = desktop.batch_dialog
                 with patch("vectorstudio.batch_dialog.filedialog.askopenfilenames",
                            return_value=(str(first), str(second))):
@@ -221,10 +221,10 @@ class DesktopGuiTests(unittest.TestCase):
 
                 with patch("vectorstudio.desktop.filedialog.askopenfilename",return_value=str(source)):
                     desktop.open_button.invoke()
-                self.assertEqual(str(desktop.ocr_button["state"]),"disabled")
+                desktop.open_ocr();self.assertIsNone(desktop.ocr_dialog)
                 desktop.confirm.invoke()
-                self.assertEqual(str(desktop.ocr_button["state"]),"normal")
-                desktop.ocr_button.invoke()
+                self.assertTrue(desktop.diagram_confirmed.get())
+                desktop.open_ocr()
                 dialog=desktop.ocr_dialog
                 self.assertIsNotNone(dialog)
                 root.update()

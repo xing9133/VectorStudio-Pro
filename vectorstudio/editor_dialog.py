@@ -66,12 +66,12 @@ class EditorDialog:
             btn=ttk.Menubutton(bar,text=label);m=tk.Menu(btn,tearoff=False)
             for title,cmd in items:m.add_command(label=title,command=cmd)
             btn.configure(menu=m);btn.pack(side="left",padx=3)
-        for title,fn in (("撤销",self.undo),("重做",self.redo),("添加文字…",self.new_text),("局部换字…",self.replace_outlined_text),("OCR（可选）…",self.open_text_restore),("文字属性…",self.text)):
+        for title,fn in (("撤销",self.undo),("重做",self.redo)):
             ttk.Button(bar,text=title,command=fn).pack(side="left",padx=2)
-        menu("对象 ▾",(("进入所选对象内部",self.enter_object_scope),("返回上一层",self.leave_object_scope),("移动",self.move_dialog),("缩放/旋转",self.transform_dialog),("组合",self.group),("确认为独立科研对象…",self.confirm_object),("导出所选对象 SVG…",self.export_selected_object),("收藏所选科研对象…",self.collect_selected_object),("从本地 SVG 替换…",self.replace_local_svg),("取消组合",self.ungroup),("隐藏/显示",self.toggle),("锁定/解锁",self.toggle_lock),("前移",lambda:self.order(1)),("后移",lambda:self.order(-1)),("复制对象",self.duplicate_selected),("复制 Ctrl+C",self.copy_selected),("粘贴 Ctrl+V",self.paste_selected),("删除 Delete",self.delete_selected),("对齐/等距…",self.layout_dialog)))
-        menu("外观 ▾",(("填充",lambda:self.paint("fill")),("边框",lambda:self.paint("stroke")),("不透明度",self.opacity),("线宽",self.line_width),("字体",self.font_family),("重建渐变…",self.reconstruct_gradient),("渐变色标…",self.gradient_editor),("渐变候选…",self.gradient_candidates)))
-        menu("精修 ▾",(("区域复刻并原位替换…",self.region_first_replace),("局部重建…",self.rebuild_region),("清除选区",self.clear_region),("质量分析…",self.open_quality),("空间拆分…",self.spatial_split),("简化路径…",self.simplify_paths),("曲线拟合…",self.fit_curves),("区域候选",self.select_region_candidates),("轮廓套索…",self.lasso_candidates),("轮廓提取独立科研对象…",self.extract_scientific_object),("切分选中路径…",self.cut_lasso),("矢量橡皮擦（所选路径）…",self.erase_lasso),("自由笔刷橡皮擦…",self.erase_brush),("局部背景修补…",self.patch_background),("吸管背景修补…",self.patch_background_sampled),("双点吸管渐变修补…",lambda:self.patch_background_sampled(gradient=True)),("导入AI候选…",self.import_proposals),("AI定位…",self.request_proposals)))
-        menu("科研组件 ▾",(("连续框选追加对象…",self.region_append),("框选文字 → 原生 Text…",self.region_live_text),("点选曲线/折线箭头…",self.region_guided_connector),("框选几何图形拟合…",self.region_shape_dialog),("框选连接符拟合…",lambda:self.connector_dialog(suggest=True)),("箭头/抑制符号…",self.connector_dialog),("生物组件…",self.bio_component_dialog),("动态连接…",self.bio_link_dialog),("SMILES…",self.chemical_dialog),("素材署名清单…",self.export_attribution)))
+        menu("对象 ▾",(("进入对象内部",self.enter_object_scope),("返回上一层",self.leave_object_scope),("移动…",self.move_dialog),("缩放/旋转…",self.transform_dialog),("组合",self.group),("取消组合",self.ungroup),("确认独立对象…",self.confirm_object),("复制 Ctrl+C",self.copy_selected),("粘贴 Ctrl+V",self.paste_selected),("删除 Delete",self.delete_selected),("隐藏/显示",self.toggle),("锁定/解锁",self.toggle_lock),("前移",lambda:self.order(1)),("后移",lambda:self.order(-1)),("对齐/等距…",self.layout_dialog),("导出所选 SVG…",self.export_selected_object),("收藏所选对象…",self.collect_selected_object),("从本地 SVG 替换…",self.replace_local_svg)))
+        menu("局部精修 ▾",(("区域复刻并原位替换…",self.region_first_replace),("轮廓提取独立对象…",self.extract_scientific_object),("自由笔刷橡皮擦…",self.erase_brush),("矢量橡皮擦（套索）…",self.erase_lasso),("吸管修补背景…",self.patch_background_sampled),("渐变背景修补…",lambda:self.patch_background_sampled(gradient=True)),("编辑渐变…",self.gradient_editor),("AI定位…",self.request_proposals),("质量分析…",self.open_quality),("清除选区",self.clear_region)))
+        menu("区域重建 ▾",(("连续框选追加对象…",self.region_append),("框选文字 → 原生 Text…",self.region_live_text),("框选连接符拟合…",lambda:self.connector_dialog(suggest=True)),("点选曲线/折线箭头…",self.region_guided_connector),("箭头/抑制符号…",self.connector_dialog),("框选几何图形拟合…",self.region_shape_dialog)))
+        menu("文字 ▾",(("添加文字…",self.new_text),("局部换字…",self.replace_outlined_text),("OCR（可选）…",self.open_text_restore),("文字属性…",self.text)))
         ttk.Button(bar,text="素材库…",command=self.toggle_assets).pack(side="left",padx=3)
 
         nav=ttk.Frame(w,padding=(12,3));nav.pack(fill="x")
@@ -83,22 +83,15 @@ class EditorDialog:
         self.smart_snap=tk.BooleanVar(w,False)
         self.guide_targets=[];self.guide_lines=(None,None)
         self.pan_offsets=[(0.,0.),(0.,0.)];self.pan_drag=None
-        for label,var,fn in (("叠加原图",self.overlay,self.draw),("路径锚点",self.anchor_mode,self.selection_box),("直接选择",self.direct_pick,None),("网格吸附",self.snap_grid,None),("智能参考线",self.smart_snap,None)):
+        for label,var,fn in (("叠加原图",self.overlay,self.draw),("路径锚点",self.anchor_mode,self.selection_box),("直接选择",self.direct_pick,None),("智能参考线",self.smart_snap,None)):
             ttk.Checkbutton(nav,text=label,variable=var,command=fn).pack(side="left",padx=3)
         ttk.Checkbutton(nav,text="组内路径",variable=self.deep_pick).pack(side="left",padx=3)
-        ttk.Button(nav,text="网格…",command=self.grid_dialog).pack(side="left",padx=2)
         ttk.Button(nav,text="适合窗口",command=self.reset_view).pack(side="left",padx=2)
         ttk.Label(nav,text="缩放").pack(side="left",padx=4)
         ttk.Scale(nav,from_=.5,to=3,variable=self.zoom,command=lambda _:self.draw(),length=105).pack(side="left")
         sets=ttk.Frame(w,padding=(12,3,12,8));sets.pack(fill="x")
         ttk.Label(sets,textvariable=self.scope_text,style="Muted.TLabel").pack(side="left",padx=4)
-        ttk.Button(sets,text="进入对象",command=self.enter_object_scope).pack(side="left",padx=2)
-        ttk.Button(sets,text="返回上层",command=self.leave_object_scope).pack(side="left",padx=2)
-        ttk.Label(sets,text="对象集合",style="Muted.TLabel").pack(side="left")
         self.set_name=tk.StringVar(w)
-        self.set_picker=ttk.Combobox(sets,textvariable=self.set_name,state="readonly",width=20);self.set_picker.pack(side="left",padx=6)
-        for title,fn in (("命名集合…",self.create_set),("选中集合",self.select_set),("解除集合",self.remove_set)):
-            ttk.Button(sets,text=title,command=fn).pack(side="left",padx=2)
         self.region_info=tk.StringVar(w,"在左侧原图拖动框选区域")
         ttk.Label(sets,textvariable=self.region_info,style="Muted.TLabel",wraplength=320).pack(side="right",padx=6)
         self.panes=panes=ttk.Panedwindow(w,orient="horizontal");panes.pack(fill="both",expand=True,padx=6)
@@ -106,15 +99,10 @@ class EditorDialog:
         compare=ttk.Frame(panes,width=260);panes.add(compare,weight=1)
         ttk.Label(compare,text="参考图",style="CardTitle.TLabel").pack(anchor="w",pady=(4,7))
         ttk.Label(compare,text="原图（拖动框选局部）").pack(anchor="w")
-        ttk.Button(compare,text="框选后拆分局部路径",command=self.split_selected_region).pack(fill="x",pady=3)
         source_canvas=tk.Canvas(compare,bg=theme.CANVAS,highlightthickness=0,height=220)
         source_canvas.pack(fill="both",expand=True)
         source_canvas.bind("<Configure>",lambda _:self.draw())
         self.views.append(source_canvas)
-        ttk.Label(compare,text="复刻图预览").pack(anchor="w")
-        self.compare_canvas=tk.Canvas(compare,bg=theme.CANVAS,highlightthickness=0,height=220)
-        self.compare_canvas.pack(fill="both",expand=True)
-        self.compare_canvas.bind("<Configure>",lambda _:self.draw())
 
         edit_pane=ttk.Frame(panes,width=620);panes.add(edit_pane,weight=4)
         ttk.Label(edit_pane,text="编辑画布",style="CardTitle.TLabel").pack(anchor="w",pady=(4,7))
@@ -337,7 +325,6 @@ class EditorDialog:
         if kept:self.tree.selection_set(kept);self.tree.see(kept[0])
         else:self.box=None
         names=list(self.doc.object_sets())
-        self.set_picker.configure(values=names)
         if self.set_name.get() not in names:self.set_name.set(names[0] if names else "")
         self.text_table.refresh()
         from .text_table import native_rows
@@ -424,13 +411,6 @@ class EditorDialog:
                     xx=x+(px-vx)*size[0]/vw;yy=y+(py-vy)*size[1]/vh
                     if kind=="handle":c.create_oval(xx-3,yy-3,xx+3,yy+3,fill="#fbbf24",outline="#92400e")
                     else:c.create_rectangle(xx-3,yy-3,xx+3,yy+3,fill="white",outline="#2563eb")
-        c=self.compare_canvas;c.delete("all")
-        im=white(self.preview)
-        fit=max(.01,min((c.winfo_width()-12)/im.width,(c.winfo_height()-12)/im.height))
-        size=(max(1,round(im.width*fit)),max(1,round(im.height*fit)))
-        self.compare_photo=ImageTk.PhotoImage(im.resize(size,Image.Resampling.LANCZOS),master=self.window)
-        c.create_image((c.winfo_width()-size[0])/2,(c.winfo_height()-size[1])/2,
-                       image=self.compare_photo,anchor="nw")
 
     def reset_view(self):
         self.cancel_transform();self.point_drag=None

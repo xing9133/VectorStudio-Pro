@@ -135,20 +135,9 @@ class Desktop:
         ttk.Label(sidebar,text="  工作区",style="Nav.TLabel").pack(anchor="w",pady=(0,6))
         self.project_button=nav("打开项目…",self.open_project)
         nav("打开已有 SVG…",self.open_existing_svg)
-        self.ai_button=nav("AI 语义重建…",self.open_ai_drawing)
-        nav("导出已有 SVG…",self.export_existing_svg)
-        ttk.Label(sidebar,text="  工具与设置",style="Nav.TLabel").pack(anchor="w",pady=(22,5))
-        self.batch_button=nav("批量转换（Free-Svg）",self.open_batch)
-        nav("Codex 环境检查",self.check_codex)
+        ttk.Label(sidebar,text="  设置",style="Nav.TLabel").pack(anchor="w",pady=(22,5))
         self.engine_config=nav("运行环境与 AI 设置",self.configure_engine)
         nav("快速入门",self.show_guide)
-        tools=ttk.Menubutton(sidebar,text="更多工具",style="Nav.TButton")
-        menu=tk.Menu(tools,tearoff=False)
-        menu.add_command(label="新建空白矢量画布",command=self.new_drawing)
-        menu.add_command(label="高级实验功能（原创绘图）",command=lambda:self.open_ai_drawing(experimental=True))
-        tools.configure(menu=menu);tools.pack(fill="x",pady=3)
-        # Retain the old control handle for callers without displaying an extra button.
-        self.new_button=ttk.Button(sidebar,text="新建绘图…",command=self.new_drawing)
         ttk.Label(sidebar,text="本地优先 · 免费基础功能\nAI 服务额度由用户账户决定",style="Nav.TLabel",justify="left").pack(side="bottom",anchor="w",pady=8)
 
         workspace=ttk.Frame(root,padding=(22,17))
@@ -157,7 +146,7 @@ class Desktop:
         header=ttk.Frame(workspace);header.grid(row=0,column=0,sticky="ew",pady=(0,14))
         header.columnconfigure(0,weight=1)
         ttk.Label(header,text="高保真矢量复刻",style="Title.TLabel").grid(row=0,column=0,sticky="w")
-        ttk.Label(header,text="高保真复刻  →  独立对象识别  →  局部精修  →  专业导出",style="Muted.TLabel").grid(row=1,column=0,sticky="w",pady=(5,0))
+        ttk.Label(header,text="整图或框选复刻  →  对象编辑  →  SVG / PPTX / PDF",style="Muted.TLabel").grid(row=1,column=0,sticky="w",pady=(5,0))
         self.open_button=ttk.Button(header,text="导入 PNG/JPG",command=self.choose_source,style="Primary.TButton")
         self.open_button.grid(row=0,column=1,rowspan=2,sticky="e",padx=(12,0))
 
@@ -166,10 +155,11 @@ class Desktop:
         ttk.Label(controls,text="当前文件",style="CardTitle.TLabel").grid(row=0,column=0,sticky="w")
         ttk.Label(controls,textvariable=self.source_label,style="CardMuted.TLabel",wraplength=520).grid(row=0,column=1,columnspan=4,sticky="w",padx=12)
         ttk.Label(controls,text="复刻引擎",style="Card.TLabel").grid(row=1,column=0,sticky="w",pady=(10,0))
-        self.engine_picker=ttk.Combobox(controls,textvariable=self.engine_choice,values=(DEFAULT_ENGINE,*(x for x in ENGINES if x!=DEFAULT_ENGINE),FUSION_ENGINE,CODEX_ENGINE),state="readonly",width=23)
+        self.engine_picker=ttk.Combobox(controls,textvariable=self.engine_choice,values=(DEFAULT_ENGINE,"free-svg"),state="readonly",width=23)
         self.engine_picker.grid(row=1,column=1,sticky="w",padx=(12,8),pady=(10,0))
         self.engine_picker.bind("<<ComboboxSelected>>",self.engine_changed)
-        ttk.Label(controls,text="预设",style="Card.TLabel").grid(row=1,column=2,sticky="e",padx=(0,8),pady=(10,0))
+        self.preset_label=ttk.Label(controls,text="预设",style="Card.TLabel")
+        self.preset_label.grid(row=1,column=2,sticky="e",padx=(0,8),pady=(10,0))
         self.preset=ttk.Combobox(controls,textvariable=self.quality,values=PRESETS,state="readonly",width=12)
         self.preset.grid(row=1,column=3,sticky="w",pady=(10,0))
         self.confirm=ttk.Checkbutton(controls,text="确认仅处理示意图，不是原始实验或临床影像",variable=self.diagram_confirmed,command=self.enable_start,style="Card.TCheckbutton")
@@ -179,7 +169,6 @@ class Desktop:
         self.start_button=ttk.Button(actions,text="开始复刻",command=self.start,state="disabled",style="Primary.TButton")
         self.start_button.pack(side="left")
         self.cancel_button=ttk.Button(actions,text="取消",command=self.cancel,state="disabled");self.cancel_button.pack(side="left",padx=5)
-        self.quality_button=ttk.Button(actions,text="质量分析…",command=self.open_quality,state="disabled");self.quality_button.pack(side="left",padx=3)
         self.editor_button=ttk.Button(actions,text="局部精修…",command=self.open_editor,state="disabled");self.editor_button.pack(side="right")
         self.objects_button=ttk.Button(actions,text="独立对象识别…",command=lambda:self.open_ai_drawing(current=True),state="disabled");self.objects_button.pack(side="right",padx=3)
         self.save_button=ttk.Button(actions,text="保存 SVG",command=self.choose_destination,state="disabled");self.save_button.pack(side="right",padx=4)
@@ -197,9 +186,7 @@ class Desktop:
             canvas.bind("<Configure>",lambda _event,slot=i:self.draw(slot))
             if i==0:canvas.bind("<Double-Button-1>",lambda _:self.choose_source() if self.timer is None else None)
         bottom=ttk.Frame(workspace);bottom.grid(row=4,column=0,sticky="ew",pady=(12,0))
-        self.ocr_button=ttk.Button(bottom,text="全图 OCR（可选）…",command=self.open_ocr,state="disabled");self.ocr_button.pack(side="left")
-        self.region_trace_button=ttk.Button(bottom,text="框选区域复刻…",command=self.open_region_trace,state="disabled");self.region_trace_button.pack(side="left",padx=5)
-        self.region_ocr_button=ttk.Button(bottom,text="框选 OCR（可选）",command=self.open_region_ocr,state="disabled");self.region_ocr_button.pack(side="left",padx=5)
+        self.region_trace_button=ttk.Button(actions,text="框选区域复刻…",command=self.open_region_trace,state="disabled");self.region_trace_button.pack(side="left",padx=5)
         self.pptx_button=ttk.Button(bottom,text="专业导出…",command=self.open_pptx,state="disabled",style="Primary.TButton");self.pptx_button.pack(side="right")
         footer=ttk.Frame(workspace);footer.grid(row=5,column=0,sticky="ew",pady=(9,0))
         footer.columnconfigure(0,weight=1)
@@ -214,18 +201,15 @@ class Desktop:
         else:
             self.start_button.configure(state="disabled")
 
-        eligible = (self.source and self.diagram_confirmed.get() and self.timer is None)
-        self.ocr_button.configure(state="normal" if eligible else "disabled")
         region_eligible = self.source and self.diagram_confirmed.get() and self.timer is None
-        self.region_ocr_button.configure(state="normal" if region_eligible else "disabled")
         self.region_trace_button.configure(state="normal" if region_eligible else "disabled")
 
     def engine_changed(self, _event=None):
         if self.engine_choice.get() != "free-svg":
             self.quality.set("style")
-            self.preset.configure(state="disabled")
+            self.preset.configure(state="disabled");self.preset.grid_remove();self.preset_label.grid_remove()
         else:
-            self.preset.configure(state="readonly")
+            self.preset.configure(state="readonly");self.preset.grid();self.preset_label.grid()
         self.enable_start()
         if self.engine_choice.get()==DEFAULT_ENGINE and not (self.cell_checkout and self.cell_python):
             self.status.set("默认 Cell Precision 64 需要独立运行环境；可手动选择 Free-Svg。")
@@ -254,7 +238,7 @@ class Desktop:
         ttk.Label(frame,text="四步完成科研图重建",style="Title.TLabel").pack(anchor="w",pady=(0,10))
         for title,desc in (("01  导入图形","选择 PNG / JPG 科研示意图，核对图像用途。原始实验影像不适用。"),
                            ("02  高保真复刻","默认 Cell Precision 64；未配置时提示安装，不静默切换。Free-Svg 可手动选择。"),
-                           ("03  独立对象与局部精修","点击独立对象识别或局部精修；可用橡皮擦、吸管与局部换字。AI 须授权，SAM 可选。全图 OCR 不默认运行。"),
+                           ("03  独立对象与局部精修","点击独立对象识别或局部精修；也可直接框选区域复刻。文字恢复在编辑器内按需运行，AI 须授权。"),
                            ("04  保存与导出","保存可编辑 SVG 或使用专业导出。复杂对象仍需检查提取完整性。")):
             card=ttk.Frame(frame,style="Card.TFrame",padding=12);card.pack(fill="x",pady=4)
             ttk.Label(card,text=title,style="CardTitle.TLabel").pack(anchor="w")
@@ -428,7 +412,6 @@ class Desktop:
         self.pptx_button.configure(state="disabled")
         self.editor_button.configure(state="disabled")
         self.objects_button.configure(state="disabled")
-        self.quality_button.configure(state="disabled")
         self.enable_start()
         self.draw(0)
         self.draw(1)
@@ -460,7 +443,6 @@ class Desktop:
         self.pptx_button.configure(state="disabled")
         self.editor_button.configure(state="disabled")
         self.objects_button.configure(state="disabled")
-        self.quality_button.configure(state="disabled")
         try:
             self.job = TraceJob(self.source, self.quality.get() if engine == "free-svg" else "style",
                                 engine=engine, cell_checkout=self.cell_checkout,
@@ -470,15 +452,12 @@ class Desktop:
             messagebox.showerror("无法启动", str(exc), parent=self.root)
             return
         self.open_button.configure(state="disabled")
-        self.batch_button.configure(state="disabled")
         self.start_button.configure(state="disabled")
         self.preset.configure(state="disabled")
         self.engine_picker.configure(state="disabled")
         self.engine_config.configure(state="disabled")
         self.confirm.configure(state="disabled")
         self.cancel_button.configure(state="normal")
-        self.ocr_button.configure(state="disabled")
-        self.region_ocr_button.configure(state="disabled")
         self.region_trace_button.configure(state="disabled")
         self.progress.grid(row=0,column=1,sticky="e",padx=6)
         self.progress.start(15)
@@ -498,7 +477,6 @@ class Desktop:
             self.pptx_button.configure(state="normal")
             self.editor_button.configure(state="normal")
             self.objects_button.configure(state="normal")
-            self.quality_button.configure(state="normal")
             if report.get("fusion"):
                 winner=report["fusion"]["winner"]
                 rows=report["fusion"]["candidates"]
@@ -513,7 +491,6 @@ class Desktop:
     def set_idle(self):
         self.progress.stop();self.progress.grid_remove()
         self.open_button.configure(state="normal")
-        self.batch_button.configure(state="normal")
         self.engine_picker.configure(state="readonly")
         self.engine_config.configure(state="normal")
         self.engine_changed()
@@ -542,6 +519,7 @@ class Desktop:
 
     def open_ai_drawing(self,*,experimental=False,current=False):
         if self.timer is not None:return
+        if experimental:raise ValueError("正式桌面已移除原创绘图实验入口")
         if self.ai_draw_dialog is not None and self.ai_draw_dialog.window.winfo_exists():
             self.ai_draw_dialog.window.lift()
             if current:

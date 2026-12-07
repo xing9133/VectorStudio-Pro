@@ -23,20 +23,12 @@ class AIDrawDialog:
         ttk.Label(core,text="从已有高保真 SVG 开始。AI 提出对象位置，本地分组并检查；当前只保证候选，不保证完整分割。",wraplength=720).pack(anchor="w")
         for title,items in (
             ("1 识别与分组（Codex 默认）",(("AI 通用对象识别",self.semantic_propose),("导入视觉模型 JSON",self.semantic_import_reply),("审阅后生成对象组",self.semantic_apply))),
-            ("2 可选精细分割（SAM 已单独安装时使用）",(("SAM 精细轮廓",self.semantic_refine_masks),("审阅掩膜并分组",self.semantic_apply_masks))),
-            ("3 修复已有 SVG 与管理素材",(("SVG 局部精修",self.local_svg_edit),("生成素材仓库",self.open_vault),("导入已有 SVG",self.import_image_svg),("TT 2.6 SVG 缓存",self.import_tt_svg)))):
+            ("2 可选精细分割（SAM 已单独安装时使用）",(("SAM 精细轮廓",self.semantic_refine_masks),("审阅掩膜并分组",self.semantic_apply_masks)))):
             frame=ttk.LabelFrame(core,text=title,padding=10);frame.pack(fill="x",pady=6)
             for label,fn in items:
                 button=ttk.Button(frame,text=label,command=fn);button.pack(side="left",padx=4);self.controls.append(button)
-        auth=ttk.LabelFrame(core,text="可选 ChatGPT 授权（独立于 Codex CLI 登录）",padding=10);auth.pack(fill="x",pady=6)
-        for label,fn in (("ChatGPT 登录",self.chatgpt_login),("恢复本地授权",self.chatgpt_resume)):
-            button=ttk.Button(auth,text=label,command=fn);button.pack(side="left",padx=4);self.controls.append(button)
-        self.subscription_picker=ttk.Combobox(auth,textvariable=self.subscription_model,values=[],state="readonly",width=24)
-        self.subscription_picker.pack(side="left",padx=4);self.controls.append(self.subscription_picker)
-        ttk.Label(core,text="Codex 识别只需要已登录的本地 Codex CLI；无需这里的 ChatGPT 实验授权或 DeepSeek 密钥。",wraplength=720).pack(anchor="w",pady=4)
-        switch=ttk.Frame(w,padding=(12,6));switch.pack(side="top",fill="x")
-        self.switch_button=ttk.Button(switch,text="高级实验功能…",command=self.toggle_experiments)
-        self.switch_button.pack(side="right");self.controls.append(self.switch_button)
+        ttk.Label(core,text="识别与分组完成后进入 SVG 编辑器；Codex 使用本机登录，DeepSeek 需明确授权。",wraplength=720).pack(anchor="w",pady=4)
+        self.subscription_picker=None
         ttk.Label(w,textvariable=self.status,wraplength=900,padding=8).pack(side="bottom",fill="x")
         p=self.experiment_panel=ttk.Frame(w,padding=10)
         self.mode=tk.StringVar(w,"mechanism");self.title=tk.StringVar(w,"Scientific illustration")
@@ -96,12 +88,10 @@ class AIDrawDialog:
         if self.experiments_visible:
             self.experiment_panel.pack(fill="both",expand=True)
             self.window.title("高级实验功能 · 原创绘图（非核心）")
-            self.switch_button.configure(text="返回语义重建")
             self.window.geometry("980x760")
         else:
             self.core_panel.pack(fill="both",expand=True)
             self.window.title("AI 语义重建 · 高保真复刻")
-            self.switch_button.configure(text="高级实验功能…")
             self.window.geometry("820x560")
     def toggle_experiments(self):
         if not self.experiments_visible and not messagebox.askyesno("高级实验功能","自由绘图、构图和直接生成 SVG 暂停重点开发。仍可实验使用；模型调用需要另行授权。是否打开？",parent=self.window):return
@@ -198,7 +188,8 @@ class AIDrawDialog:
         self.start(job,self.subscription_ready)
     def subscription_ready(self,result):
         self.chatgpt_session,models=result
-        ids=[key for key,_ in models];self.subscription_picker.configure(values=ids)
+        ids=[key for key,_ in models]
+        if self.subscription_picker is not None:self.subscription_picker.configure(values=ids)
         self.experimental_subscription_picker.configure(values=ids)
         if ids:self.subscription_model.set(ids[0])
         self.status.set("已取得订阅授权；请选择可用模型。尚未验证实际推理额度。")
