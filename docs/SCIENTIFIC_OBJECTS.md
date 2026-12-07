@@ -86,3 +86,17 @@ path, falling back to their old clone only when the archive is absent.
 The ZIP is not yet in the repository; upload the source-only ZIP (not the
 original backup containing Git history) after reviewing redistribution rights.
 Do not claim restored CI until the archive is present and tests pass.
+
+
+### Restored Cell Precision 64 comparison
+
+The uploaded archive on main has the expected Git blob
+1765e307736edc0e254186d6e7d1603203442f51 (183037 bytes). The embedded-engine
+published-figure run at commit c6d0e7f measured full-resolution RGB SSIM
+0.9600230866853388; the target contour was unresolved ("no contained supported
+vector paths"), so no downstream operation was tested. The independent benchmark
+now compares that baseline with the restored Cell Precision 64 in separate
+jobs, same publisher bytes and development contour. No automatic semantic
+recognition or completeness claim is made. Both jobs publish diagnostic
+artifacts even on failure. Local references supplied by the user remain
+explicitly separate from the pinned publisher source.

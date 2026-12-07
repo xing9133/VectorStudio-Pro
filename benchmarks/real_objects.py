@@ -3,12 +3,13 @@
 Existing development contour is NOT a gold-standard semantic annotation.
 No human approval is simulated as scientific verification.
 """
-import argparse,io,json,hashlib
+import argparse,io,json,hashlib,os
 from pathlib import Path
 from urllib.request import Request,urlopen
 import numpy as np
 from PIL import Image,ImageDraw
 from vectorstudio.fusion import reconstruct,full_resolution_metrics,sha
+from vectorstudio.cell_engine import LocalCellRuntime,trace_cell
 from vectorstudio.svg_document import SVGDocument,xml
 from vectorstudio.scientific_objects import propose_contour,apply_contour,export_selection,collect_selection
 from vectorstudio.canvas_pick import hits
@@ -139,9 +140,11 @@ def main(argv=None):
     parser.add_argument("--output",type=Path,default=Path("real-object-results"))
     parser.add_argument("--reference",type=Path,help="Optional exact licensed 550x332 source, supplied locally")
     parser.add_argument("--svg",type=Path,help="Optional already reconstructed registered SVG; engine recorded as supplied")
+    parser.add_argument("--engine",choices=("embedded","cell-precision-64"),default="embedded")
     a=parser.parse_args(argv)
+    if a.svg and a.engine!="embedded":parser.error("Supplied SVG has unverified engine provenance")
     out=a.output;out.mkdir(exist_ok=False)
-    report={"source":URL,"credit":CREDIT,"engine":"supplied SVG" if a.svg else "embedded Free-Svg only",
+    report={"source":URL,"credit":CREDIT,"engine":"supplied SVG" if a.svg else ("Cell Precision 64" if a.engine=="cell-precision-64" else "embedded Free-Svg only"),
             "cell_precision_tested":False,"semantic_completeness_verified":False,"status":"started"}
     def save(): (out/"report.json").write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
     save()
@@ -153,6 +156,8 @@ def main(argv=None):
                 raw=response.read(20_000_001)
         if len(raw)>20_000_000:raise ValueError("Source exceeds limit")
         report["source_sha256"]=hashlib.sha256(raw).hexdigest()
+        if not a.reference and report["source_sha256"]!="cdb3070ba5b1bbda35210bf7abd6dc4ef67426e61c7286708985cf8ee76138b5":
+            raise ValueError("Published source changed from previous real-object benchmark")
         with Image.open(io.BytesIO(raw)) as im:
             if im.size!=(550,332):raise ValueError("Source dimensions differ from the existing development contour")
             ref=im.convert("RGBA")
@@ -162,6 +167,11 @@ def main(argv=None):
         target=out/"baseline.svg"
         if a.svg:
             target.write_bytes(a.svg.read_bytes())
+        elif a.engine=="cell-precision-64":
+            runtime=LocalCellRuntime(os.environ["VECTORSTUDIO_CELL_CHECKOUT"],os.environ["VECTORSTUDIO_CELL_PYTHON"])
+            report["reconstruction"]=trace_cell(src,target,runtime=runtime,engine="cell-precision-64")
+            report["cell_precision_tested"]=True
+            report["recovered_source_snapshot"]=runtime.recovered
         else:
             report["reconstruction"]=reconstruct(src,target,cell_runtime=None)["fusion"]
         d=SVGDocument(target);preview=d.preview()
