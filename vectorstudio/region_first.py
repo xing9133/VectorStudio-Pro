@@ -25,7 +25,7 @@ def validate_box(image,box):
     return x,y,X,Y
 
 def prepare_crop(image,box,*,points=None,mask=None):
-    x,y,X,Y=validate_box(image,box);crop=image.convert("RGBA").crop(box)
+    x,y,X,Y=validate_box(image,box);crop=image.crop(box).convert("RGBA")
     w,h=crop.size
     if points is not None and mask is not None:raise ValueError("Choose one reviewed mask")
     if points is not None:
@@ -45,11 +45,11 @@ def prepare_crop(image,box,*,points=None,mask=None):
     # Cell's upstream precision backend flattens alpha on white. Fill the
     # excluded area with nearest visible foreground RGB, then clip native SVG.
     # This avoids injecting an artificial white border into palette tracing.
-    rgb=np.array(white(crop),copy=True)
+    original_rgb=np.asarray(white(crop));rgb=original_rgb.copy()
     if not mask.all():
         yy,xx=distance_transform_edt(~mask,return_distances=False,return_indices=True)
         rgb[~mask]=rgb[yy[~mask],xx[~mask]]
-    target=np.zeros_like(rgba);target[mask,:3]=np.asarray(white(crop))[mask];target[mask,3]=255
+    target=np.zeros_like(rgba);target[mask,:3]=original_rgb[mask];target[mask,3]=255
     return Image.fromarray(rgb),Image.fromarray(target),mask,bool(((rgba[:,:,3]>0)&(rgba[:,:,3]<255)&mask).any())
 
 def mask_path(mask):
@@ -68,7 +68,7 @@ def mask_path(mask):
 def trace_region(image,box,*,runtime,points=None,mask=None):
     rgb,target,support,partial=prepare_crop(image,box,points=points,mask=mask)
     with TemporaryDirectory(prefix="vs-region-first-") as tmp:
-        p=Path(tmp);rgb.save(p/"input.png")
+        p=Path(tmp);rgb.save(p/"input.png",compress_level=1)
         trace_cell(p/"input.png",p/"trace.svg",runtime=runtime,engine="cell-precision-64")
         d=SVGDocument(p/"trace.svg")
         if d.viewbox!=(0,0,*target.size):raise ValueError("Local trace registration differs")

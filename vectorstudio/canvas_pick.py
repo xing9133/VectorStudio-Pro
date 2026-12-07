@@ -4,9 +4,10 @@ Normal clicks stop at the first painted hit; Ctrl can enumerate overlap.
 Deep picking preserves ancestor transforms, clipping and presentation.
 """
 from copy import deepcopy
+from collections import OrderedDict
 import math,re
 from xml.etree import ElementTree as ET
-from .svg_document import render,tag,DEFS,NUM
+from .svg_document import render,tag,DEFS,NUM,xml
 from .region_candidates import bounds
 MAX_WORK=64_000_000
 MAX_CANDIDATES=4096
@@ -39,10 +40,15 @@ def hits(doc,x,y,canvas,*,radius=0,deep=False,limit=None,scope=None):
     left,top=max(0,math.floor(px-radius)),max(0,math.floor(py-radius))
     right,bottom=min(W,math.floor(px+radius)+1),min(H,math.floor(py+radius)+1)
     neutral=not(set(doc.root.attrib)-{"width","height","viewBox","version","id","preserveAspectRatio"})
-    rev=getattr(doc,"_revision",0);cached=getattr(doc,"_pick_bounds_cache",None)
-    if cached is None or cached[0]!=rev:
-        cached=(rev,{});doc._pick_bounds_cache=cached
-    cache=cached[1]
+    # Cache small exact-tile hit lists, never full per-object rasters.
+    state=xml(doc.root);cached=getattr(doc,"_pick_bounds_cache",None)
+    if cached is None or cached[0]!=state:
+        cached=(state,{},OrderedDict());doc._pick_bounds_cache=cached
+    cache,queries=cached[1:]
+    query=(W,H,left,top,right,bottom,deep,limit,scope)
+    if query in queries:
+        queries.move_to_end(query)
+        return list(queries[query])
     defs=[n for n in doc.root if tag(n) in DEFS]
     tile_width=max(1,right-left);tile_height=max(1,bottom-top)
     crop=(vx+left*w/W,vy+top*h/H,(right-left)*w/W,(bottom-top)*h/H)
@@ -94,4 +100,7 @@ def hits(doc,x,y,canvas,*,radius=0,deep=False,limit=None,scope=None):
         if im.getchannel("A").getbbox():
             result.append(key)
             if limit is not None and len(result)>=limit:break
+    if len(result)<=128:
+        queries[query]=tuple(result);queries.move_to_end(query)
+        while len(queries)>128:queries.popitem(last=False)
     return result

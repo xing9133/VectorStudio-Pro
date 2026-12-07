@@ -14,6 +14,8 @@ class RegionTraceDialog:
         self.image=image.copy();self.runtime=runtime;self.on_open=on_open;self.on_replace=on_replace;self.on_add=on_add;self.on_assemble=on_assemble
         self.pool=ThreadPoolExecutor(max_workers=1);self.future=None;self.timer=None
         self.box=None;self.points=None;self.mask=None;self.candidates=[];self.result=None;self.mapping=None;self.drag=None;self.task=None;self.sam_options=None
+        from .sam_session import SamSession
+        self.sam_session=SamSession()
         self.previous=parent.grab_current()
         self.window=w=tk.Toplevel(parent);w.title("区域优先复刻 · Cell Precision 64");w.geometry("1050x650");w.minsize(800,480);w.transient(parent)
         w.protocol("WM_DELETE_WINDOW",self.close)
@@ -96,7 +98,7 @@ class RegionTraceDialog:
         PolygonPicker(self.window,self.image,self.box,chosen)
     def segment(self):
         if self.future or not self.box:return
-        from .semantic_masks import CONFIGS,load_predictor
+        from .semantic_masks import CONFIGS
         from .region_mask import predict_box
         from tkinter import simpledialog
         if self.sam_options is None:
@@ -110,8 +112,8 @@ class RegionTraceDialog:
         self.invalidate();self.task="sam"
         def work():
             import torch
-            predictor=load_predictor(*opts)
-            with torch.inference_mode():return predict_box(self.image,box,predictor)
+            with torch.inference_mode():
+                return self.sam_session.run(*opts,lambda predictor:predict_box(self.image,box,predictor))
         self.future=self.pool.submit(work);self.refresh()
         self.status.set("正在本机 SAM 分割，不上传图片。");self.timer=self.window.after(80,self.poll)
     def show_mask(self):
@@ -212,6 +214,9 @@ class RegionTraceDialog:
     def close(self):
         if self.future is not None:
             self.status.set("局部描摹尚在运行，结束后可关闭。");return False
-        self.pool.shutdown(wait=False,cancel_futures=True);self.window.destroy()
+        self.pool.shutdown(wait=False,cancel_futures=True);self.sam_session.clear()
+        if self.timer is not None:self.window.after_cancel(self.timer);self.timer=None
+        self.result=None;self.mask=None;self.candidates=[];self.preview_photo=None
+        self.window.destroy()
         if self.previous is not None and self.previous.winfo_exists():self.previous.grab_set()
         return True

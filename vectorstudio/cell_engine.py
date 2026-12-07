@@ -119,7 +119,8 @@ def trace_cell(source, output, *, runtime, engine="cell-precision", overwrite=Fa
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".vs-cell-", dir=output.parent) as tmp:
         png, svg = Path(tmp) / "input.png", Path(tmp) / "result.svg"
-        image.save(png)
+        # Lossless temporary transport; reduce compression CPU work.
+        image.save(png,compress_level=1)
         runtime.render(png, svg, engine.removeprefix("cell-"))
         if digest(source) != before:
             raise ValueError("Source changed during tracing")
