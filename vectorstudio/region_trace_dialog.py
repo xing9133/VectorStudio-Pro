@@ -10,8 +10,8 @@ from .region_first import validate_box,trace_region,save_result
 from .svg_document import SVGDocument,white
 
 class RegionTraceDialog:
-    def __init__(self,parent,image,runtime,on_open,*,on_replace=None,initial_box=None):
-        self.image=image.copy();self.runtime=runtime;self.on_open=on_open;self.on_replace=on_replace
+    def __init__(self,parent,image,runtime,on_open,*,on_replace=None,on_add=None,on_assemble=None,initial_box=None):
+        self.image=image.copy();self.runtime=runtime;self.on_open=on_open;self.on_replace=on_replace;self.on_add=on_add;self.on_assemble=on_assemble
         self.pool=ThreadPoolExecutor(max_workers=1);self.future=None;self.timer=None
         self.box=None;self.points=None;self.mask=None;self.candidates=[];self.result=None;self.mapping=None;self.drag=None;self.task=None;self.sam_options=None
         self.previous=parent.grab_current()
@@ -37,6 +37,11 @@ class RegionTraceDialog:
         self.replace_button=None
         if on_replace is not None:
             self.replace_button=ttk.Button(bar,text="原位替换…",command=self.replace,state="disabled");self.replace_button.pack(side="right",padx=3)
+        self.add_button=None;self.assembly_button=None
+        if on_add is not None:
+            self.add_button=ttk.Button(bar,text="追加到画布并继续",command=self.append_result,state="disabled");self.add_button.pack(side="right",padx=3)
+        if on_assemble is not None:
+            self.assembly_button=ttk.Button(w,text="开始连续组装（原图坐标）",command=self.assemble);self.assembly_button.pack(anchor="w",padx=12)
         self.review=tk.BooleanVar(w,False)
         self.review_button=ttk.Checkbutton(w,text="已核对边界及外观（框选本身不保证语义完整）",variable=self.review,command=self.refresh,state="disabled");self.review_button.pack(anchor="w",padx=12)
         self.status=tk.StringVar(w,"请在左侧框选对象。矩形模式保留框内背景，套索模式仅保留选区。")
@@ -63,7 +68,8 @@ class RegionTraceDialog:
         idle=self.future is None
         for btn in (self.trace,self.lasso,self.sam,self.brush):btn.configure(state="normal" if idle and self.box else "disabled")
         self.review_button.configure(state="normal" if idle and self.result else "disabled")
-        for btn in (self.save,self.edit,self.replace_button):
+        if self.assembly_button is not None:self.assembly_button.configure(state='normal' if idle else 'disabled')
+        for btn in (self.save,self.edit,self.replace_button,self.add_button):
             if btn is not None:btn.configure(state="normal" if idle and self.result and self.review.get() else "disabled")
 
     def start_box(self,e):
@@ -174,6 +180,20 @@ class RegionTraceDialog:
         if path:
             try:save_result(self.result,path,confirmed=True);self.status.set("已导出独立 SVG。")
             except Exception as exc:self.status.set("未导出："+str(exc)[:400])
+    def append_result(self):
+        if not self.result or not self.review.get() or self.on_add is None:return
+        try:
+            if self.on_add(self.result):
+                self.invalidate();self.box=None;self.points=None;self.mask=None;self.candidates=[];self.draw();self.refresh();self.status.set("已追加；请框选下一个对象。")
+        except Exception as exc:self.status.set("未追加："+str(exc)[:350])
+    def assemble(self):
+        if self.future is not None or self.on_assemble is None:return
+        if self.result and not self.review.get():
+            self.status.set("请核对当前结果，或重新框选后启动空画布。");return
+        try:
+            if self.on_assemble(self.result):
+                self.previous=None;self.close()
+        except Exception as exc:self.status.set("未启动组装："+str(exc)[:350])
     def replace(self):
         if not self.result or not self.review.get() or self.on_replace is None:return
         if self.on_replace(self.result):self.close()

@@ -109,5 +109,10 @@ def add_region(doc,image,result,*,confirmed=False):
     support=np.asarray(expected)[:,:,3]>0
     if (delta&~support).any():raise ValueError("Unexpected outside-object changes")
     # Explicit painter order: later objects are on top. No background guessing.
-    doc.change(lambda:setattr(doc,"root",root))
+    def change():
+        doc.root=root;doc._index()
+        from .bio_links import sync
+        sync(doc)
+        if render(doc.root).tobytes()!=after.tobytes():raise ValueError("Assembly preview changed")
+    doc.change(change)
     return group.get("id")

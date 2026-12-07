@@ -101,3 +101,21 @@ actual published arrow and full GUI validation remain pending.
 At a5160b3 all eight workflows passed. R4 real run 47846289431 confirmed nine registered replacements, zero outside-mask changed pixels, native audit, independent movement, standalone export and exact undo. Clearing selected old geometry is not complete old-object removal; M0 cleared 672 of 2381 reviewed mask pixels. R5 adds filled_arrow as a single closed native path with editable connector metadata. Straight-arrow proposals compare rendered foreground overlap for open and filled candidates; only a sufficiently better filled candidate is suggested. User reviews direction. Synthetic tests added; real arrow corpus and curved/multi-segment connectors remain outstanding. No automatic old-path deletion or default OCR changes.
 
 R5 simple-shape fitter estimates a uniform background, isolates a single solid-color connected foreground, compares native rect/ellipse/circle rendered binary overlap (minimum .94 IoU). The new editor entry previews source and candidate before confirmed undoable insertion. It does not erase old paths. Rejects crowded or clipped regions and multicolor interiors; no rotated ellipse, rounded rectangle, complex stroke or gradient support yet. Synthetic tests and Windows/Linux workflow added; actual results pending.
+
+
+## R5.4–R7 guided mixed canvas
+
+R5.3 scientific object workflow 47848368615 passed. R5.4 uses a
+reviewed manually clicked polyline or quadratic Bézier path, with open
+arrow or inhibition head aligned to the final tangent; control points
+remain native path anchors. No automatic curved-path recognition.
+R6 fits one human-confirmed text label from a source rectangle, or
+runs optional local Tesseract on that region. It previews native text
+and can either append it or call the existing explicit-path manual
+replacement transaction. No whole-image OCR runs by default.
+R7 starts a transparent registered canvas from the region-first dialog
+and can repeatedly append approved object crops with unique IDs,
+verified render registration and undo. Editor menus add shapes,
+connectors and text on the same canvas. Later objects paint above older
+ones; unselected areas stay transparent rather than being inferred.
+GUI and real mixed-canvas acceptance still required.

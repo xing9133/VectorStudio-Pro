@@ -349,7 +349,16 @@ class Desktop:
                     self.status.set("请先保存并关闭已有编辑器。");return False
                 self.editor_dialog=EditorDialog(self.root,ref,None,"Region-object",document=doc)
                 return True
-            self.region_trace_dialog=RegionTraceDialog(self.root,self.images[0],runtime,edit)
+            def assemble(result):
+                if self.editor_dialog is not None and self.editor_dialog.window.winfo_exists():
+                    self.status.set("请先保存并关闭已有编辑器。");return False
+                from .mixed_reconstruction import new_document,add_region
+                original=self.images[0].copy();doc=new_document(original.size)
+                if result is not None:add_region(doc,original,result,confirmed=True)
+                self.editor_dialog=EditorDialog(self.root,original,None,"Mixed-assembly",document=doc,region_runtime_paths=(self.cell_checkout,self.cell_python))
+                if result is not None:self.editor_dialog.saved_state=b""
+                return True
+            self.region_trace_dialog=RegionTraceDialog(self.root,self.images[0],runtime,edit,on_assemble=assemble)
         except Exception as exc:messagebox.showerror("区域复刻未启动",str(exc)[:400],parent=self.root)
 
     def open_region_ocr(self):
