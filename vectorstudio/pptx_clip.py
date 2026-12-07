@@ -1,6 +1,6 @@
 """Conservative native polygon clip materialization for the PPTX export copy.
 
-Only explicit, opaque, solid polygon/rectangle leaves and neutral groups.
+Only explicit, opaque, solid closed path/rectangle leaves and neutral groups.
 Preserve transforms and painter order. No raster fallback, source changes or
 approximate curve flattening. Require exact renders at native and double scale.
 """
@@ -10,13 +10,12 @@ from xml.etree import ElementTree as ET
 import pathops
 from .svg_document import NS,tag,xml,render,matrix,multiply,inverse,IDENT
 from .path_nodes import parse_path
-from .polygon_cut import path_data
 from .cell_engine import safe_svg
 
 S="{"+NS+"}"
 REF=re.compile(r"url\(#([\w.-]+)\)")
 PAINT=re.compile(r"#[0-9a-fA-F]{6}|black|white")
-def path(node,transform=IDENT):
+def path(node,transform=IDENT,*,curves=True):
     p=pathops.Path()
     p.fillType=pathops.FillType.EVEN_ODD if node.get("fill-rule","nonzero")=="evenodd" else pathops.FillType.WINDING
     if tag(node)=="rect":
@@ -32,12 +31,24 @@ def path(node,transform=IDENT):
         if k=="Z":
             if not opened:raise ValueError("Invalid closed polygon")
             p.close();opened=False;continue
-        if k not in ("M","L") or k=="M" and opened or k=="L" and not opened:raise ValueError("Only explicitly closed polygons supported")
-        x,y=values;u,v=a*x+c*y+e,b*x+d*y+f
-        if not all(math.isfinite(z) and abs(z)<=100000 for z in (u,v)):raise ValueError("Coordinate budget exceeded")
-        (p.moveTo if k=="M" else p.lineTo)(u,v);opened=True;count+=1
+        if k not in (("M","L","Q","C") if curves else ("M","L")) or k=="M" and opened or k!="M" and not opened:raise ValueError("Only explicitly closed supported paths")
+        coords=[]
+        for x,y in zip(values[::2],values[1::2]):
+            u,v=a*x+c*y+e,b*x+d*y+f
+            if not all(math.isfinite(z) and abs(z)<=100000 for z in (u,v)):raise ValueError("Coordinate budget exceeded")
+            coords.extend((u,v))
+        {"M":p.moveTo,"L":p.lineTo,"Q":p.quadTo,"C":p.cubicTo}[k](*coords);opened=True;count+=len(coords)//2
     if opened or not count:raise ValueError("Open or empty polygon")
     return p,count
+
+def native_data(shape):
+    parts=[];count=0
+    for verb,points in shape:
+        if verb==pathops.PathVerb.CLOSE:parts.append("Z");continue
+        name={pathops.PathVerb.MOVE:"M",pathops.PathVerb.LINE:"L",pathops.PathVerb.QUAD:"Q",pathops.PathVerb.CUBIC:"C"}.get(verb)
+        if name is None:raise ValueError("Unsupported result curve")
+        parts.append(name+" "+" ".join(format(v,".10g") for pt in points for v in pt));count+=len(points)
+    return " ".join(parts),count
 
 def materialize(source):
     safe_svg(source);data=source.read_bytes();root=ET.fromstring(data)
@@ -60,10 +71,10 @@ def materialize(source):
             clips[key]=child
     # Do not change paths that can be referenced by other objects.
     if any(n.get("href") or n.get("{http://www.w3.org/1999/xlink}href") for n in root.iter()):raise ValueError("Referenced geometry unsupported")
-    out=deepcopy(root);budget=0;changed=removed=0
-    def geometry(node,m):
+    out=deepcopy(root);budget=0;changed=removed=0;mask_cache={}
+    def geometry(node,m,*,curves=True):
         nonlocal budget
-        p,count=path(node,m);budget+=count
+        p,count=path(node,m,curves=curves);budget+=count
         if budget>500000:raise ValueError("Total clip vertex budget exceeded")
         return p
     def visit(parent,world=IDENT,active=(),neutral=True,depth=0):
@@ -95,9 +106,11 @@ def materialize(source):
             # remain intact in the export copy.
             shape=geometry(n,IDENT);inv=inverse(m)
             for clip,clip_world in inherited:
-                mask=geometry(clip,multiply(inv,clip_world))
-                shape=pathops.op(shape,mask,pathops.PathOp.INTERSECTION)
-            commands,count=path_data(shape);budget+=count
+                coords=multiply(inv,clip_world);cache_key=(id(clip),coords)
+                if cache_key not in mask_cache:
+                    mask_cache[cache_key]=geometry(clip,coords,curves=False)
+                shape=pathops.op(shape,mask_cache[cache_key],pathops.PathOp.INTERSECTION)
+            commands,count=native_data(shape);budget+=count
             if budget>500000 or count>60000:raise ValueError("Resulting path exceeds vertex budget")
             if not count:parent.remove(n);removed+=1;continue
             if shape.fillType!=pathops.FillType.WINDING:raise ValueError("Nonzero winding required for native PPTX")
