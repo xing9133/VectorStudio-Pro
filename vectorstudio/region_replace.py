@@ -72,10 +72,13 @@ def propose(doc,original,keys,result):
     cleared=render(root)
     removed=_delta(before,cleared)
     if not removed.any() or (removed&~allowed).any():raise ValueError("No visible old geometry cleared or clearing exceeds mask")
-    # Only remove the candidate marker from our internally generated asset;
-    # the normal asset parser still validates every shape/reference.
+    # The internal Cell trace carries non-paint classification metadata.
+    # Strip only these known inert fields, never arbitrary SVG attributes.
+    # The external asset normalizer and exact registration proof stay strict.
     asset=ET.fromstring(result["svg"])
-    for n in asset.iter():n.attrib.pop("data-vs-scientific-object",None)
+    for n in asset.iter():
+        for k in ("data-vs-scientific-object","data-structure-kind","data-name"):
+            n.attrib.pop(k,None)
     group=build_group(xml(asset),root,box,visible_fit=False)
     group.set("data-vs-scientific-object","candidate");group.set("data-name","Region-first replacement")
     # Verify registered local preview exactly, before composing with existing art.

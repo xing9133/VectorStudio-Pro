@@ -73,3 +73,25 @@ replacement acceptance; synthetic fixture covers a shared path and
 independent new-object movement. New regression results pending.
 
 Real R4 acceptance reuses the exact first-run publisher/whole-trace bytes and the nine archived R1 local traces. Each case selects the earlier rough-polygon candidate group, tests exact-coordinate replacement, strict native audit, standalone export, independent movement and both undo transactions. Reports old cleared pixel counts, not the completeness of old removal. All failures retained. The synthetic shared-path test passed in the first R4 corpus job; real R4 and full regression still pending.
+
+
+## R4 compatibility retry and R5 first connector fitter
+
+R4 real run 47845439176 rejected all nine archived crops at asset import
+because of Cell's inert data-structure-kind metadata. Strip only the
+known internal classification fields before the unchanged strict asset
+normalizer; preserve exact-coordinate render proof. Regression fixture
+now includes this real metadata. Real R4 retry is necessary.
+
+R5 first increment: select a single straight connector on the reference
+image, then use 科研组件 → 框选连接符拟合. Estimate background from the
+border, reject crowded/cropped/low-contrast regions, use the dominant
+connected foreground and principal axis, estimate shaft width, ink color
+and asymmetric endpoint spread. Propose native editable line or open arrow
+using the existing connector dialog. User can change kind (including
+inhibition), reverse direction, adjust endpoints, stroke and head; original
+crop displayed for comparison. This is a heuristic suggestion, not semantic
+recognition. Adds a new native connector without deleting old geometry.
+Curved, filled-head, multi-segment arrows and automatic old-path replacement
+are not yet supported. Synthetic horizontal/vertical/crowded cases added;
+actual published arrow and full GUI validation remain pending.

@@ -71,7 +71,7 @@ class EditorDialog:
         menu("对象 ▾",(("进入所选对象内部",self.enter_object_scope),("返回上一层",self.leave_object_scope),("移动",self.move_dialog),("缩放/旋转",self.transform_dialog),("组合",self.group),("确认为独立科研对象…",self.confirm_object),("导出所选对象 SVG…",self.export_selected_object),("收藏所选科研对象…",self.collect_selected_object),("从本地 SVG 替换…",self.replace_local_svg),("取消组合",self.ungroup),("隐藏/显示",self.toggle),("锁定/解锁",self.toggle_lock),("前移",lambda:self.order(1)),("后移",lambda:self.order(-1)),("复制对象",self.duplicate_selected),("复制 Ctrl+C",self.copy_selected),("粘贴 Ctrl+V",self.paste_selected),("删除 Delete",self.delete_selected),("对齐/等距…",self.layout_dialog)))
         menu("外观 ▾",(("填充",lambda:self.paint("fill")),("边框",lambda:self.paint("stroke")),("不透明度",self.opacity),("线宽",self.line_width),("字体",self.font_family),("重建渐变…",self.reconstruct_gradient),("渐变色标…",self.gradient_editor),("渐变候选…",self.gradient_candidates)))
         menu("精修 ▾",(("区域复刻并原位替换…",self.region_first_replace),("局部重建…",self.rebuild_region),("清除选区",self.clear_region),("质量分析…",self.open_quality),("空间拆分…",self.spatial_split),("简化路径…",self.simplify_paths),("曲线拟合…",self.fit_curves),("区域候选",self.select_region_candidates),("轮廓套索…",self.lasso_candidates),("轮廓提取独立科研对象…",self.extract_scientific_object),("切分选中路径…",self.cut_lasso),("矢量橡皮擦（所选路径）…",self.erase_lasso),("自由笔刷橡皮擦…",self.erase_brush),("局部背景修补…",self.patch_background),("吸管背景修补…",self.patch_background_sampled),("双点吸管渐变修补…",lambda:self.patch_background_sampled(gradient=True)),("导入AI候选…",self.import_proposals),("AI定位…",self.request_proposals)))
-        menu("科研组件 ▾",(("箭头/抑制符号…",self.connector_dialog),("生物组件…",self.bio_component_dialog),("动态连接…",self.bio_link_dialog),("SMILES…",self.chemical_dialog),("素材署名清单…",self.export_attribution)))
+        menu("科研组件 ▾",(("框选连接符拟合…",lambda:self.connector_dialog(suggest=True)),("箭头/抑制符号…",self.connector_dialog),("生物组件…",self.bio_component_dialog),("动态连接…",self.bio_link_dialog),("SMILES…",self.chemical_dialog),("素材署名清单…",self.export_attribution)))
         ttk.Button(bar,text="素材库…",command=self.toggle_assets).pack(side="left",padx=3)
 
         nav=ttk.Frame(w,padding=(12,3));nav.pack(fill="x")
@@ -935,21 +935,33 @@ class EditorDialog:
         ttk.Button(pane,text="建立连接",command=apply).grid(row=10,column=0,columnspan=2,pady=8)
         dlg.protocol("WM_DELETE_WINDOW",close);dlg.grab_set()
 
-    def connector_dialog(self):
+    def connector_dialog(self,*,suggest=False):
         from .manual_connector import KINDS
         keys=self.tree.selection()
-        key=keys[0] if len(keys)==1 and self.doc.nodes[keys[0]].get("data-vs-connector") else None
+        key=keys[0] if not suggest and len(keys)==1 and self.doc.nodes[keys[0]].get("data-vs-connector") else None
         vx,vy,w,h=self.doc.viewbox
         info={"start":(vx+w*.35,vy+h*.5),"end":(vx+w*.65,vy+h*.5),"kind":"arrow","color":"#333333","width":2.,"head":10.}
+        if suggest:
+            if self.blank or not self.region or tuple(self.doc.viewbox)!=(0,0,*self.original.size):
+                self.status.set("请在左侧原图框选一个单独的直线或箭头，四周留少量背景。");return
+            try:
+                from .region_connector import suggest_connector
+                info=suggest_connector(self.original,tuple(self.region))
+            except Exception as exc:self.status.set("拟合未完成："+str(exc)[:300]);return
         if key:
             try:self.doc.require_editable(key);info=self.doc.connector_info(key)
             except Exception as exc:self.status.set(str(exc));return
-        elif self.region and self.doc.viewbox==(0.,0.,float(self.original.width),float(self.original.height)):
+        elif not suggest and self.region and self.doc.viewbox==(0.,0.,float(self.original.width),float(self.original.height)):
             x,y,X,Y=self.region;info.update(start=(x,(y+Y)/2),end=(X,(y+Y)/2))
         dlg=tk.Toplevel(self.window);dlg.title("编辑原生连接符" if key else "添加原生连接符");dlg.transient(self.window)
         prior=self.window.grab_current()
         pane=ttk.Frame(dlg,padding=12);pane.pack(fill="both",expand=True)
         ttk.Label(pane,text="手工核对后添加/编辑符号；不推断分子关系。坐标为对象本地 SVG 单位，新增符号位于顶层。",wraplength=420).grid(row=0,column=0,columnspan=2,sticky="w",pady=4)
+        if suggest:
+            crop=white(self.original.crop(self.region));crop.thumbnail((360,140),Image.Resampling.LANCZOS)
+            dlg.source_photo=ImageTk.PhotoImage(crop,master=dlg)
+            ttk.Label(pane,image=dlg.source_photo).grid(row=8,column=0,columnspan=2,pady=4)
+            ttk.Label(pane,text="根据选区拟合的建议值。请核对箭头类型和方向；应用仅新增原生连接符，不删除旧路径。",wraplength=420).grid(row=9,column=0,columnspan=2)
         fields={}
         for i,(name,label,value) in enumerate((("kind","类型 arrow / inhibition / line",info["kind"]),("start","起点 x,y",",".join(map(str,info["start"]))),("end","终点 x,y",",".join(map(str,info["end"]))),("color","颜色 #RRGGBB",info["color"]),("width","线宽",info["width"]),("head","箭头/横杠大小",info["head"])),1):
             fields[name]=tk.StringVar(dlg,value)

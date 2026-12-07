@@ -14,7 +14,7 @@ class RegionReplaceTests(unittest.TestCase):
             p=Path(tmp)/"source.svg";p.write_text(source);d=SVGDocument(p);state=xml(d.root)
             original=d.preview();box=(15,15,65,65);mask=np.zeros((50,50),bool);mask[5:40,5:40]=True
             def fake(src,dest,**kwargs):
-                dest.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50" viewBox="0 0 50 50"><rect id="new" width="50" height="50" fill="#4499aa"/></svg>')
+                dest.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50" viewBox="0 0 50 50"><rect id="new" width="50" height="50" fill="#4499aa" data-structure-kind="rect"/></svg>')
             with patch("vectorstudio.region_first.trace_cell",side_effect=fake):
                 result=trace_region(original,box,runtime=None,mask=mask)
             q=propose(d,original,["old"],result)
