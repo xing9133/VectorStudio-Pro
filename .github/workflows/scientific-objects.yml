@@ -7,6 +7,7 @@ on:
       - 'vectorstudio/editor_dialog.py'
       - 'vectorstudio/vector_eraser.py'
       - 'vectorstudio/background_patch.py'
+      - 'vectorstudio/manual_text_replace.py'
       - 'vectorstudio/mask_picker.py'
       - 'vectorstudio/semantic_regions.py'
       - 'tests/test_scientific_objects.py'

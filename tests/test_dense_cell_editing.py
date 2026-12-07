@@ -65,7 +65,7 @@ class DenseGUI(unittest.TestCase):
                 e.execute(lambda:e.doc.style("target",fill="#0066ff"))
                 self.assertNotEqual(e.preview.getpixel((822,520)),original.getpixel((822,520)))
                 e.undo();self.assertEqual(e.preview.tobytes(),original.tobytes())
-                self.assertIn("0 条原生文字",e.object_summary.get())
+                self.assertIn("0/0 条可见可编辑原生文字",e.object_summary.get())
                 e.window.destroy();root.update()
                 jpg=Path(tmp)/"reference.jpg";original.convert("RGB").save(jpg)
                 raw=jpg.read_bytes()

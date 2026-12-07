@@ -202,3 +202,21 @@ glyphs are not counted. The published-figure benchmark adds an explicit
 Cell Precision 64 protected OCR mode with native edit/undo verification.
 Raw OCR test-only approvals are not expert transcription verification.
 No automatic biology/Greek-letter correction is done.
+
+
+### V3.5.46 local outlined-text replacement
+
+A direct Cell Precision 64 SVG need not undergo full OCR/retracing to correct
+a few labels. The editor's 局部换字 action uses the explicitly selected
+polygon paths and reviewed rectangular label region. The selected path
+difference preserves any shared geometry outside the box, then adds a plain
+native text node using a chosen font/color/weight and a measured fitting
+rectangle. The three-panel original/cleared/new-label preview requires
+confirmation. Both clearing and final replacement reject any changed pixel
+outside the box; existing unselected nodes are preserved, undo is atomic.
+No automatic glyph detection, font identification or occluded-background
+recovery is claimed. Unsupported shapes or excessive text fail closed.
+Synthetic tests cover a shared old-glyph/arrow path, existing editable text,
+and preservation of a previously grouped cell. The previous dense GUI test
+is updated to assert the new explicit native-text counter instead of the
+retired wording. Real published figure manual correction is still pending.

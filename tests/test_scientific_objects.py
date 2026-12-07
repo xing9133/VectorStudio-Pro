@@ -225,3 +225,25 @@ class BatchAndEraserTests(unittest.TestCase):
             self.assertTrue(d.nodes[key].get("fill").startswith("url(#vs-background-gradient-"))
             self.assertNotEqual(d.preview().getpixel((48,45)),d.preview().getpixel((70,45)))
             d.undo();self.assertEqual(xml(d.root),state)
+
+
+    def test_manual_replace_shared_glyph_path_and_preserve_graphics(self):
+        from vectorstudio.manual_text_replace import propose,apply
+        from vectorstudio.text_table import native_rows,replace_text
+        source='<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120" viewBox="0 0 200 120"><rect id="bg" width="200" height="120" fill="#ffffff"/><path id="shared" fill="#222222" d="M 25 30 L 33 30 L 33 45 L 25 45 Z M 40 30 L 48 30 L 48 45 L 40 45 Z M 150 30 L 175 30 L 175 34 L 150 34 Z"/><g id="cell" data-vs-scientific-object="reviewed"><circle id="body" cx="100" cy="80" r="16" fill="#aaccee"/></g><text id="existing" x="120" y="100" font-size="12">ATP</text></svg>'
+        with TemporaryDirectory() as tmp:
+            p=Path(tmp)/"source.svg";p.write_text(source);d=SVGDocument(p);state=xml(d.root)
+            other=xml(d.nodes["cell"]);label=xml(d.nodes["existing"]);arrow=d.preview().getpixel((160,31))
+            q=propose(d,["shared"],(17,20,100,55),"NF-κB",family="Arial")
+            self.assertEqual(xml(d.root),state);self.assertEqual(q["outside_changed_pixels"],0)
+            self.assertEqual(q["cleared"].getpixel((28,35))[:3],(255,255,255))
+            with self.assertRaises(ValueError):apply(d,q)
+            key=apply(d,q,confirmed=True)
+            self.assertEqual(d.nodes[key].text,"NF-κB")
+            self.assertEqual(d.preview().getpixel((160,31)),arrow)
+            self.assertEqual(xml(d.nodes["cell"]),other);self.assertEqual(xml(d.nodes["existing"]),label)
+            self.assertTrue(next(r for r in native_rows(d) if r["id"]==key)["editable"])
+            self.assertEqual(replace_text(d,[key],"NF-κB","FADD"),1)
+            out=Path(tmp)/"edited.svg";d.export(out);self.assertEqual(SVGDocument(out).nodes[key].text,"FADD")
+            self.assertTrue(d.undo());self.assertTrue(d.undo());self.assertEqual(xml(d.root),state)
+            with self.assertRaises(ValueError):propose(d,["cell"],(17,20,100,55),"NF-κB")
