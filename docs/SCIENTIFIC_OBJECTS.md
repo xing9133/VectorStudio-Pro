@@ -66,3 +66,23 @@ Run locally with `python -m benchmarks.real_objects --reference original.png
 --svg existing-registered.svg --output real-object-results` to inspect an
 existing authorized reconstruction; the supplied SVG engine is unverified.
 No EXE packaging. A full multi-object held-out real-image evaluation remains open.
+
+
+## Cell upstream recovery (V3.5.43)
+
+The user-supplied archive contains the original Git object at exactly the
+previous PIN, version 4.2.1, MIT license. A source-only snapshot was generated
+using git archive of that commit (58 tracked files; no .git history/config).
+The recovery module verifies both the exact ZIP SHA-256 and the canonical
+SHA-256 of every tracked file before running the source. Existing Git checkout
+verification is unchanged. Restore using:
+
+    python -m vectorstudio.cell_recovery third_party/cell-su7free-7924492-clean.zip /path/to/new/cell-su7free
+
+Set the existing local Cell runtime checkout to that extracted folder, with
+a separate Python interpreter containing requirements.txt. The two primary
+CI workflows prefer the verified archive at the above repository-relative
+path, falling back to their old clone only when the archive is absent.
+The ZIP is not yet in the repository; upload the source-only ZIP (not the
+original backup containing Git history) after reviewing redistribution rights.
+Do not claim restored CI until the archive is present and tests pass.

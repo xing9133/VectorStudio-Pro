@@ -19,8 +19,12 @@ jobs:
       - run: python -m pip install -c requirements-stage1.lock .
       - name: Prepare pinned local engines
         run: |
-          git clone --quiet https://github.com/aka-num/cell-su7free.git "$RUNNER_TEMP/cell-su7free"
-          git -C "$RUNNER_TEMP/cell-su7free" checkout --quiet 79244920f94b127e87fb958ab1b7418b25e70500
+          if [ -f third_party/cell-su7free-7924492-clean.zip ]; then
+            python -m vectorstudio.cell_recovery third_party/cell-su7free-7924492-clean.zip "$RUNNER_TEMP/cell-su7free"
+          else
+            git clone --quiet https://github.com/aka-num/cell-su7free.git "$RUNNER_TEMP/cell-su7free"
+            git -C "$RUNNER_TEMP/cell-su7free" checkout --quiet 79244920f94b127e87fb958ab1b7418b25e70500
+          fi
           python -m venv "$RUNNER_TEMP/cell-runtime"
           "$RUNNER_TEMP/cell-runtime/bin/python" -m pip install -r "$RUNNER_TEMP/cell-su7free/requirements.txt"
           git clone --quiet https://github.com/ther-185/Free-Svg.git "$RUNNER_TEMP/Free-Svg"

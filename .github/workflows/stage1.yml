@@ -50,8 +50,12 @@ jobs:
         run: |
           upstream="$RUNNER_TEMP/cell-su7free"
           runtime="$RUNNER_TEMP/cell-runtime"
-          git clone --quiet https://github.com/aka-num/cell-su7free.git "$upstream"
-          git -C "$upstream" checkout --quiet 79244920f94b127e87fb958ab1b7418b25e70500
+          if [ -f third_party/cell-su7free-7924492-clean.zip ]; then
+            python -m vectorstudio.cell_recovery third_party/cell-su7free-7924492-clean.zip "$upstream"
+          else
+            git clone --quiet https://github.com/aka-num/cell-su7free.git "$upstream"
+            git -C "$upstream" checkout --quiet 79244920f94b127e87fb958ab1b7418b25e70500
+          fi
           python -m venv "$runtime"
           "$runtime/bin/python" -m pip install -r "$upstream/requirements.txt"
           export VECTORSTUDIO_CELL_CHECKOUT="$upstream"

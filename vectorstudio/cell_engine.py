@@ -59,11 +59,17 @@ class LocalCellRuntime:
         self.env.update(PYTHONIOENCODING="utf-8", PYTHONUTF8="1",
                         PYTHONDONTWRITEBYTECODE="1", OPENBLAS_NUM_THREADS="1",
                         OMP_NUM_THREADS="1")
-        if self.run(["git", "-C", self.checkout, "rev-parse", "HEAD"]).strip() != PIN:
-            raise ValueError(f"cell-su7free checkout must be pinned to {PIN}")
-        if self.run(["git", "-C", self.checkout, "status", "--porcelain",
-                     "--untracked-files=normal"]).strip():
-            raise ValueError("cell-su7free checkout has changes; use a clean pinned checkout")
+        if (self.checkout / ".git").exists():
+            if self.run(["git", "-C", self.checkout, "rev-parse", "HEAD"]).strip() != PIN:
+                raise ValueError(f"cell-su7free checkout must be pinned to {PIN}")
+            if self.run(["git", "-C", self.checkout, "status", "--porcelain",
+                         "--untracked-files=normal"]).strip():
+                raise ValueError("cell-su7free checkout has changes; use a clean pinned checkout")
+            self.recovered=False
+        else:
+            from .cell_recovery import verify_tree
+            verify_tree(self.checkout)
+            self.recovered=True
 
     def run(self, command, *, cwd=None, env=None):
         try:
@@ -79,6 +85,9 @@ class LocalCellRuntime:
     def render(self, source, output, backend):
         # Isolate the user configuration and remove all API credential variables.
         # The upstream CLI is explicitly instructed not to call AI or OCR.
+        if self.recovered:
+            from .cell_recovery import verify_tree
+            verify_tree(self.checkout)
         palette=[]
         if backend=="precision-64":
             backend="precision";palette=["--colors","64"]
