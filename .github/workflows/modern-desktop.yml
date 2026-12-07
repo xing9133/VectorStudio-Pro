@@ -11,6 +11,11 @@ on:
       - "vectorstudio/preview_surface.py"
       - "vectorstudio/svg_document.py"
       - "tests/test_preview_perf.py"
+      - "tests/test_perf_stability.py"
+      - "vectorstudio/dpi.py"
+      - "vectorstudio/sam_session.py"
+      - "vectorstudio/desktop_job.py"
+      - "vectorstudio/canvas_pick.py"
       - "vectorstudio/desktop.py"
       - "vectorstudio/editor_dialog.py"
       - "vectorstudio/ocr_dialog.py"
@@ -32,6 +37,7 @@ jobs:
       - run: python -m pip install -c requirements-stage1.lock .
       - run: python -m compileall -q vectorstudio
       - run: python -m unittest discover -s tests -p test_preview_perf.py -v
+      - run: python -m unittest discover -s tests -p test_perf_stability.py -v
       - run: xvfb-run -a -s "-screen 0 1600x1000x24" python scripts/capture_desktop_preview.py desktop-screens
       - run: xvfb-run -a python -m unittest discover -s tests -p test_focused_desktop.py -v
       - run: xvfb-run -a python -m unittest discover -s tests -p test_text_table.py -v
@@ -53,6 +59,7 @@ jobs:
       - run: python -m pip install -c requirements-stage1.lock .
       - run: python -m compileall -q vectorstudio
       - run: python -m unittest discover -s tests -p test_preview_perf.py -v
+      - run: python -m unittest discover -s tests -p test_perf_stability.py -v
       - run: python -m unittest discover -s tests -p test_focused_desktop.py -v
       - run: python -m unittest discover -s tests -p test_text_table.py -v
       - run: python -m unittest discover -s tests -p test_runtime_settings.py -v

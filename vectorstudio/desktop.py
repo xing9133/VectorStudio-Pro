@@ -121,8 +121,9 @@ class Desktop:
         if not settings_error and not runtime_status(self.runtime_values)["cell"]:
             self.status.set("默认 Cell Precision 64 尚需配置运行环境；可手动选择 Free-Svg。全图 OCR 不自动执行。")
         root.title("VectorStudio Pro | 科研图形重建")
-        root.geometry(f"{max(1024,min(1280,root.winfo_screenwidth()-48))}x{max(640,min(800,root.winfo_screenheight()-100))}")
-        root.minsize(1024,640)
+        from .dpi import window_size
+        screen=(root.winfo_screenwidth(),root.winfo_screenheight());size=window_size(screen,(1280,800),(1024,640))
+        root.geometry(f"{size[0]}x{size[1]}");root.minsize(min(1024,size[0]),min(640,size[1]))
         root.columnconfigure(1,weight=1)
         root.rowconfigure(0,weight=1)
         root.protocol("WM_DELETE_WINDOW",self.close)
@@ -691,6 +692,8 @@ class Desktop:
 
 
 def main():
+    from .dpi import enable
+    enable()
     root = tk.Tk()
     Desktop(root)
     root.mainloop()

@@ -38,6 +38,8 @@ def install(root):
     style.configure("Card.TFrame",background=WHITE)
     style.configure("Card.TLabel",background=WHITE,foreground=INK)
     style.configure("CardTitle.TLabel",background=WHITE,foreground=INK,font=(family,12,"bold"))
+    style.configure("PaneTitle.TLabel",background="#e3eaf2",foreground=INK,font=(family,11,"bold"))
+    style.configure("Status.TLabel",background=WHITE,foreground=MUTED,font=(family,9))
     style.configure("Muted.TLabel",foreground=MUTED,background=BG,font=(family,9))
     style.configure("CardMuted.TLabel",foreground=MUTED,background=WHITE,font=(family,9))
     style.configure("Title.TLabel",foreground=INK,background=BG,font=(family,18,"bold"))

@@ -55,7 +55,9 @@ class EditorDialog:
         from . import ui_theme as theme
         w.configure(bg=theme.BG)
         w.title("VectorStudio Pro · SVG 对象编辑")
-        w.geometry(f"{max(1024,min(1420,w.winfo_screenwidth()-48))}x{max(640,min(850,w.winfo_screenheight()-100))}");w.minsize(1024,640)
+        from .dpi import window_size
+        screen=(w.winfo_screenwidth(),w.winfo_screenheight());size=window_size(screen,(1420,850),(1024,640))
+        w.geometry(f"{size[0]}x{size[1]}");w.minsize(min(1024,size[0]),min(640,size[1]))
         w.transient(parent);w.protocol("WM_DELETE_WINDOW",self.close)
         header=ttk.Frame(w,padding=(14,10,14,4));header.pack(fill="x")
         ttk.Label(header,text="矢量编辑工作台",style="Title.TLabel").pack(side="left")
@@ -100,15 +102,14 @@ class EditorDialog:
         self.panes=panes=ttk.Panedwindow(w,orient="horizontal");panes.pack(fill="both",expand=True,padx=6)
         self.views=[]
         compare=ttk.Frame(panes,width=260);panes.add(compare,weight=1)
-        ttk.Label(compare,text="参考图",style="CardTitle.TLabel").pack(anchor="w",pady=(4,7))
-        ttk.Label(compare,text="原图（拖动框选局部）").pack(anchor="w")
+        ttk.Label(compare,text="参考图 · 拖动框选",style="PaneTitle.TLabel",padding=(9,7)).pack(fill="x")
         source_canvas=tk.Canvas(compare,bg=theme.CANVAS,highlightthickness=0,height=220)
         source_canvas.pack(fill="both",expand=True)
         source_canvas.bind("<Configure>",lambda _:self.redraw.request())
         self.views.append(source_canvas)
 
         edit_pane=ttk.Frame(panes,width=620);panes.add(edit_pane,weight=4)
-        ttk.Label(edit_pane,text="编辑画布",style="CardTitle.TLabel").pack(anchor="w",pady=(4,7))
+        ttk.Label(edit_pane,text="矢量编辑画布",style="PaneTitle.TLabel",padding=(9,7)).pack(fill="x")
         edit_canvas=tk.Canvas(edit_pane,bg=theme.CANVAS,highlightthickness=0)
         edit_canvas.pack(fill="both",expand=True);edit_canvas.bind("<Configure>",lambda _:self.redraw.request());self.views.append(edit_canvas)
         right_tabs=ttk.Notebook(panes,width=365);panes.add(right_tabs,weight=1)
@@ -159,7 +160,8 @@ class EditorDialog:
             for key,dx,dy in (("Left",-1,0),("Right",1,0),("Up",0,-1),("Down",0,1)):
                 widget.bind("<"+key+">",lambda e,x=dx,y=dy:self.nudge(e,x,y))
                 widget.bind("<Shift-"+key+">",lambda e,x=dx,y=dy:self.nudge(e,10*x,10*y))
-        ttk.Label(w,textvariable=self.status,wraplength=1000,padding=6).pack(fill="x")
+        ttk.Separator(w).pack(fill="x",pady=(4,0))
+        ttk.Label(w,textvariable=self.status,style="Status.TLabel",wraplength=1000,padding=(10,6)).pack(fill="x")
         w.bind("<Control-z>",lambda _:self.undo());w.bind("<Control-y>",lambda _:self.redo())
         w.bind("<Escape>",self.cancel_transform,add="+")
         self.refresh_tree();w.grab_set()

@@ -80,6 +80,11 @@ class TraceJob:
             self._temp.cleanup()
             raise
 
+    @staticmethod
+    def _tail(path,limit=8192):
+        with path.open('rb') as f:
+            f.seek(max(0,path.stat().st_size-limit));return f.read(limit).decode('utf-8',errors='replace').strip()
+
     def poll(self):
         """Return the engine report on success, None while running or after cancel."""
         if self._closed or self.cancelled:
@@ -88,12 +93,16 @@ class TraceJob:
         if status is None:
             return None
         if status != 0:
-            reason = self._stderr.read_text(encoding="utf-8", errors="replace").strip()
+            reason = self._tail(self._stderr)
             raise RuntimeError(reason[-1600:] or f"Vectorization stopped ({status}).")
         if self.result is None:
-            self.result = json.loads(self._stdout.read_text(encoding="utf-8"))
-            if self.result["audit"]["status"] != "PASS" or not self._output.is_file():
-                raise RuntimeError("No validated SVG was produced.")
+            if self._stdout.stat().st_size>8*1024*1024:raise RuntimeError("Engine report exceeds size limit")
+            try:
+                report=json.loads(self._stdout.read_text(encoding="utf-8"))
+                valid=report["audit"]["status"]=="PASS" and self._output.is_file()
+            except (ValueError,TypeError,KeyError,UnicodeError) as exc:raise RuntimeError("Malformed engine report") from exc
+            if not valid:raise RuntimeError("No validated SVG was produced.")
+            self.result=report
         return self.result
 
     def preview(self) -> Image.Image:
@@ -154,5 +163,6 @@ class TraceJob:
                 else:
                     self._process.kill()
                 self._process.wait(timeout=2)
-        self._closed = True
         self._temp.cleanup()
+        self._closed = True
+        self.result=None

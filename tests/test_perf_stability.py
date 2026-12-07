@@ -42,3 +42,24 @@ class PerfStabilityTests(unittest.TestCase):
             a=Path(tmp)/"default.png";b=Path(tmp)/"fast.png"
             im.save(a);im.save(b,compress_level=1)
             with Image.open(a) as x,Image.open(b) as y:self.assertEqual(x.tobytes(),y.tobytes())
+
+    def test_failed_job_report_not_cached(self):
+        from types import SimpleNamespace
+        from vectorstudio.desktop_job import TraceJob
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp);j=TraceJob.__new__(TraceJob)
+            j._closed=j.cancelled=False;j.result=None;j._process=SimpleNamespace(poll=lambda:0)
+            j._stdout=p/"out";j._stderr=p/"err";j._output=p/"result.svg";j._output.write_text("test")
+            for raw in ('{"audit":{"status":"FAIL"}}','invalid json'):
+                j._stdout.write_text(raw)
+                for _ in range(2):
+                    with self.assertRaises(RuntimeError):j.poll()
+                    self.assertIsNone(j.result)
+            j._stderr.write_bytes(b"x"*9000+b"END")
+            self.assertLessEqual(len(j._tail(j._stderr)),8192)
+            self.assertTrue(j._tail(j._stderr).endswith("END"))
+    def test_window_bounds(self):
+        from vectorstudio.dpi import window_size
+        self.assertEqual(window_size((1920,1080),(1420,850),(1024,640)),(1420,850))
+        self.assertEqual(window_size((800,600),(1420,850),(1024,640)),(800,600))
+        self.assertEqual(window_size((1280,800),(1420,850),(1024,640)),(1232,700))
