@@ -11,7 +11,9 @@ from PIL import Image,ImageDraw
 from scipy.ndimage import binary_dilation,distance_transform_edt
 from .semantic_ai import prepare,review_manifest
 from .semantic_regions import reviewed,plan_items,same
-from .svg_document import SVGDocument,render,xml,white
+from .svg_document import SVGDocument,render,xml,white,tag
+from .engine import read_diagram
+from tempfile import TemporaryDirectory
 from .fusion import sha
 from .local_svg_patch import parse
 
@@ -125,12 +127,56 @@ def review_masks(source,svg,path):
     if sha(source)!=binding["reference_sha256"]:raise ValueError("Reference changed")
     return [(r["label"],mask_preview(im,mask)) for r,mask,_ in items]
 
+def plan_mask_groups(doc,items):
+    """Compare conservative and local-component ownership per reviewed mask."""
+    before=doc.preview();root=deepcopy(doc.root);rows=[]
+    protected={n.get("id"):xml(n) for n in root.iter() if n.get("id") and (tag(n)=="text" or n.get("data-vs-scientific-object"))}
+    occupied=np.zeros((before.height,before.width),bool)
+    if not 1<=len(items)<=24 or len(items)*before.width*before.height>64_000_000:
+        raise ValueError("Invalid mask budget")
+    for r,m,b in items:
+        if m.shape!=occupied.shape or m.dtype!=np.bool_ or m.sum()<16 or m.mean()>.4 or (m&occupied).any():
+            raise ValueError("Invalid or overlapping masks")
+        occupied|=m
+    with TemporaryDirectory(prefix=".vs-mask-batch-") as tmp:
+        p=Path(tmp)/"trial.svg"
+        for item in items:
+            p.write_bytes(xml(root));trial=SVGDocument(p)
+            first,fr=plan_items(trial,[item],precise_masks=True)
+            baseline=fr["regions"][0]
+            alt,ar=plan_items(trial,[item],precise_masks=True,local_components=True)
+            alternatives=sorted([(first,baseline),(alt,ar["regions"][0])],key=lambda pair:pair[1].get("visible_pixels",0),reverse=True)
+            row=dict(baseline)
+            for candidate,facts in alternatives:
+                if facts["status"]!="partial_group":continue
+                by_id={n.get("id"):n for n in candidate.iter() if n.get("id")}
+                if any(k not in by_id or xml(by_id[k])!=v for k,v in protected.items()):continue
+                row=dict(facts);key=row["group_id"]
+                by_id[key].set("data-vs-scientific-object","candidate")
+                protected[key]=xml(by_id[key]);root=candidate;break
+            else:
+                row={"id":item[0]["id"],"label":item[0]["label"],"status":"unresolved","reason":baseline.get("reason","protected object or text would change")}
+            row["baseline_visible_pixels"]=baseline.get("visible_pixels",0)
+            row["semantic_completeness_verified"]=False
+            rows.append(row)
+    if not same(before,render(root)):raise ValueError("Mask grouping changed original pixels")
+    for row,(_,m,_) in zip(rows,items):
+        if row["status"]!="partial_group":continue
+        q=deepcopy(root);q.remove(next(n for n in q if n.get("id")==row["group_id"]))
+        delta=np.any(np.asarray(before)!=np.asarray(render(q)),axis=2)
+        if not delta.any() or (delta&~m).any():raise ValueError("Final group affects pixels outside its mask")
+        row["final_visible_pixels"]=int(delta.sum());row["final_outside_changed_pixels"]=0
+    return root,{"regions":rows,"pixel_exact":True,"pixel_masks_used":True,
+                 "semantic_completeness_verified":False,"complete_object_extraction_verified":False,
+                 "publication_ready":False}
+
+
 def apply_masks(source,svg,path,output,*,confirmed=False):
     if confirmed is not True:raise ValueError("Review each pixel mask and explicitly confirm")
     output=Path(output)
     if output.exists() or output.is_symlink() or not output.parent.is_dir():raise ValueError("Choose new output directory")
     doc,binding,items=load_masks(source,svg,path)
-    root,report=plan_items(doc,items,precise_masks=True)
+    root,report=plan_mask_groups(doc,items)
     if sha(source)!=binding["reference_sha256"] or sha(svg)!=binding["source_sha256"]:raise ValueError("Source changed")
     output.mkdir();p=output/"grouped.svg";p.write_bytes(xml(root))
     final=SVGDocument(p);before=doc.preview()

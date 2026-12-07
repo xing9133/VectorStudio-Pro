@@ -251,3 +251,22 @@ Tests exercise independent brush footprints, preserved unselected geometry,
 undo, gradient direction, and real Tk dialog construction and callbacks.
 The new tests must pass before stage completion. Actual published-figure
 manual retouch evaluation is still outstanding.
+
+
+### V3.5.48 official SAM CPU validation
+
+The previous SAM adapter was exercised with a fake predictor. This increment
+fixes missing reference-image import in mask review, uses a per-mask
+conservative/local-component comparison, preserves earlier reviewed groups
+and text, and marks groups as editable candidates. Reviewed AI polygons
+also use the same-canvas enhanced batch planner. The new separate Linux
+CPU workflow installs official SAM 2.1 tiny, disables CUDA extension
+building, records checkpoint SHA256 and upstream commit, and reconstructs
+the same pinned published image with Cell Precision 64. Six manual
+development polygons are the prompts; actual model execution does not
+establish automatic semantic recognition or biological ground-truth IoU.
+Candidate masks, overlays, unresolved rows, extraction coverage, native
+export/deletion/undo diagnostics and CPU time are recorded. No paid
+model calls, no weights bundled with desktop, no GPU required by the
+test. The official runtime remains optional. Real workflow results are
+required before claiming actual model validation.

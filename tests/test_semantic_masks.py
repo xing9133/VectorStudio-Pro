@@ -32,6 +32,9 @@ class MaskTests(unittest.TestCase):
             self.assertTrue(same(doc.preview(),SVGDocument(p/"group/grouped.svg").preview()))
             self.assertTrue((p/"group/removed-01.png").exists());self.assertTrue((p/"group/uncovered-01.png").exists())
             self.assertFalse(r["complete_object_extraction_verified"])
+            self.assertEqual(SVGDocument(p/"group/grouped.svg").nodes[r["regions"][0]["group_id"]].get("data-vs-scientific-object"),"candidate")
+            from vectorstudio.semantic_masks import review_masks
+            self.assertEqual(len(review_masks(ref,s,m)),1)
             (p/"masks/mask-01.png").write_bytes(b"bad")
             with self.assertRaises(ValueError):apply_masks(ref,s,m,p/"bad",confirmed=True)
     def test_reject_invalid_and_far_masks(self):

@@ -1,0 +1,48 @@
+name: Official SAM 2.1 CPU real figure acceptance
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'vectorstudio/semantic_masks.py'
+      - 'benchmarks/real_sam.py'
+      - '.github/workflows/real-sam.yml'
+permissions:
+  contents: read
+jobs:
+  sam-cpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      OMP_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '1'
+      SAM2_BUILD_CUDA: '0'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -c requirements-stage1.lock .
+      - name: Prepare official CPU model
+        run: |
+          python -m pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cpu
+          git clone https://github.com/facebookresearch/sam2.git "$RUNNER_TEMP/sam2"
+          git -C "$RUNNER_TEMP/sam2" checkout --detach 2b90b9f5ceec907a1c18123530e92e794ad901a4
+          python -m pip install "$RUNNER_TEMP/sam2"
+          curl --fail --location --max-time 240 --output "$RUNNER_TEMP/sam2.1_hiera_tiny.pt" https://dl.fbaipublicfiles.com/segment_anything_2/092824/sam2.1_hiera_tiny.pt
+          sha256sum "$RUNNER_TEMP/sam2.1_hiera_tiny.pt"
+      - name: Restore verified Cell source
+        run: |
+          python -m vectorstudio.cell_recovery third_party/cell-su7free-7924492-clean.zip "$RUNNER_TEMP/cell-su7free"
+          python -m venv "$RUNNER_TEMP/cell-runtime"
+          "$RUNNER_TEMP/cell-runtime/bin/python" -m pip install -r "$RUNNER_TEMP/cell-su7free/requirements.txt"
+          echo "VECTORSTUDIO_CELL_CHECKOUT=$RUNNER_TEMP/cell-su7free" >> "$GITHUB_ENV"
+          echo "VECTORSTUDIO_CELL_PYTHON=$RUNNER_TEMP/cell-runtime/bin/python" >> "$GITHUB_ENV"
+      - run: python -m benchmarks.real_sam --checkpoint "$RUNNER_TEMP/sam2.1_hiera_tiny.pt" --output real-sam-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-sam-cpu-diagnostics
+          path: real-sam-results/
+          if-no-files-found: warn

@@ -128,7 +128,10 @@ def apply_reviewed(source,svg,manifest,*,confirmed=False):
     doc,binding,_=review_manifest(source,svg,manifest)
     rows=manifest["regions"]
     if not rows:raise ValueError("No reviewed objects to group")
-    root,report=plan(doc,rows)
+    from .scientific_objects import propose_batch
+    proposal=propose_batch(doc,rows)
+    root=proposal["root"]
+    report={"regions":proposal["rows"],"pixel_exact":True,"semantic_completeness_verified":False,"publication_ready":False}
     if sha(source)!=binding["reference_sha256"] or sha(svg)!=binding["source_sha256"]:raise ValueError("Source changed")
     report.update({"human_review_confirmed":True,"precise_segmentation_verified":False,"complete_object_extraction_verified":False})
     return root,report
