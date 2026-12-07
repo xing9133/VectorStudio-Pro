@@ -34,3 +34,15 @@ class ClipTests(unittest.TestCase):
             self.assertTrue(report["materialized"])
             self.assertIn(b"C ",data)
             self.assertEqual(render(ET.fromstring(data)).tobytes(),render(ET.fromstring(raw)).tobytes())
+
+    def test_axis_aligned_butt_line_is_exact(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"source.svg"
+            raw=BASE.replace('<path id="blue" d="M20 20H40V60H20Z" fill="#336699"/>','<line id="blue" x1="5" y1="30.5" x2="85" y2="30.5" fill="none" stroke="#336699" stroke-width="1"/>')
+            p.write_text(raw)
+            data,report=materialize(p)
+            self.assertEqual(report["outlined_lines"],1)
+            self.assertEqual(render(ET.fromstring(raw)).tobytes(),render(ET.fromstring(data)).tobytes())
+            self.assertEqual(preflight(data)["svg_objects"],3)
+            p.write_text(raw.replace('stroke-width="1"','stroke-width="1" stroke-linecap="round"'))
+            with self.assertRaises(ValueError):materialize(p)

@@ -41,6 +41,23 @@ def path(node,transform=IDENT,*,curves=True):
     if opened or not count:raise ValueError("Open or empty polygon")
     return p,count
 
+def outline_line(node):
+    # Only axis-aligned, solid, opaque, butt-cap strokes can be represented
+    # by an exact rectangle here. Keep arbitrary strokes unsupported.
+    allowed={"id","transform","clip-path","fill","fill-rule","fill-opacity","stroke","stroke-width","stroke-opacity","opacity","stroke-linecap","x1","y1","x2","y2"}
+    if set(node.attrib)-allowed-{k for k in node.attrib if k.startswith("data-")} or len(node):
+        raise ValueError("Unsupported clipped line attributes")
+    if node.get("fill","none")!="none" or not PAINT.fullmatch(node.get("stroke","none")) or node.get("stroke-linecap","butt")!="butt" or float(node.get("opacity","1"))!=1 or float(node.get("stroke-opacity","1"))!=1:
+        raise ValueError("Only opaque solid butt-cap lines supported")
+    x,y,X,Y=(float(node.get(k,"0")) for k in ("x1","y1","x2","y2"))
+    w=float(node.get("stroke-width","1"))
+    if not all(math.isfinite(v) for v in (x,y,X,Y,w)) or w<=0 or (x,y)==(X,Y) or (x!=X and y!=Y):
+        raise ValueError("Only nonempty axis-aligned lines supported")
+    l,t,r,b=(x-w/2,min(y,Y),x+w/2,max(y,Y)) if x==X else (min(x,X),y-w/2,max(x,X),y+w/2)
+    attrs={k:v for k,v in node.attrib.items() if k in {"id","transform","clip-path"} or k.startswith("data-")}
+    attrs.update(x=str(l),y=str(t),width=str(r-l),height=str(b-t),fill=node.get("stroke"),stroke="none")
+    return ET.Element(S+"rect",attrs)
+
 def native_data(shape):
     parts=[];count=0
     for verb,points in shape:
@@ -71,14 +88,14 @@ def materialize(source):
             clips[key]=child
     # Do not change paths that can be referenced by other objects.
     if any(n.get("href") or n.get("{http://www.w3.org/1999/xlink}href") for n in root.iter()):raise ValueError("Referenced geometry unsupported")
-    out=deepcopy(root);budget=0;changed=removed=0;mask_cache={}
+    out=deepcopy(root);budget=0;changed=removed=outlined=0;mask_cache={}
     def geometry(node,m,*,curves=True):
         nonlocal budget
         p,count=path(node,m,curves=curves);budget+=count
         if budget>500000:raise ValueError("Total clip vertex budget exceeded")
         return p
     def visit(parent,world=IDENT,active=(),neutral=True,depth=0):
-        nonlocal changed,removed,budget
+        nonlocal changed,removed,budget,outlined
         if depth>32:raise ValueError("Nested clip depth exceeded")
         for n in list(parent):
             kind=tag(n)
@@ -99,6 +116,10 @@ def materialize(source):
                 n.attrib.pop("clip-path",None)
                 continue
             if not inherited:continue
+            if kind=="line":
+                if not neutral:raise ValueError("Inherited line paint unsupported")
+                rect=outline_line(n);i=list(parent).index(n);parent.remove(n);parent.insert(i,rect)
+                n=rect;kind="rect";outlined+=1
             allowed={"id","transform","clip-path","fill","fill-rule","fill-opacity","stroke","stroke-width","stroke-opacity","opacity"}|({"d"} if kind=="path" else {"x","y","width","height"} if kind=="rect" else set())
             if not neutral or len(n) or set(n.attrib)-allowed-metadata or not PAINT.fullmatch(n.get("fill","black")) or n.get("stroke","none")!="none" or float(n.get("opacity","1"))!=1 or float(n.get("fill-opacity","1"))!=1 or n.get("fill-rule","nonzero") not in ("nonzero","evenodd"):
                 raise ValueError("Clip contains non-flat or unsupported paint")
@@ -129,4 +150,4 @@ def materialize(source):
         for n in (a,b):
             n.set("width",str(W*scale));n.set("height",str(H*scale))
         if render(a).tobytes()!=render(b).tobytes():raise ValueError("Clip conversion changes rendered pixels")
-    return xml(out),{"materialized":True,"changed_shapes":changed,"fully_clipped_shapes":removed,"pixel_exact_scales":[1,2],"native_only":True}
+    return xml(out),{"materialized":True,"changed_shapes":changed,"fully_clipped_shapes":removed,"outlined_lines":outlined,"pixel_exact_scales":[1,2],"native_only":True}
