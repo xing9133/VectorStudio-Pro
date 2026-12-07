@@ -27,7 +27,7 @@ def source(row,out,local=None):
     if row["sha256"] and digest!=row["sha256"]:raise ValueError(f"Pinned digest mismatch: expected {row['sha256']}; received {digest}; no substitution")
     with Image.open(io.BytesIO(raw)) as im:
         if im.format not in ("JPEG","PNG") or min(im.size)<100 or im.width*im.height>16_000_000:raise ValueError("Unexpected source raster")
-        if list(im.size)!=row["dimensions"]:raise ValueError("Pinned source canvas mismatch")
+        if row.get("dimensions") is not None and list(im.size)!=row["dimensions"]:raise ValueError("Pinned source canvas mismatch")
         ref=im.convert("RGBA")
     (out/"publisher-image.bin").write_bytes(raw);ref.save(out/"original.png")
     (out/"SOURCE.txt").write_text(row["credit"]+"\n"+row["article"]+"\n"+row["license"]+"\n"+row["download"]+"\nAutomated derived diagnostic, not original artwork.\n",encoding="utf-8")
@@ -103,8 +103,8 @@ def run_case(row,out,runtime,ocr_runtime,with_ocr,local=None):
     save();return r
 
 def main(argv=None):
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--output",type=Path,required=True);p.add_argument("--sample",required=True);p.add_argument("--ocr",action="store_true");p.add_argument("--local-source",type=Path,help="Exact pinned original publisher bytes");a=p.parse_args(argv)
-    samples=json.loads(MANIFEST.read_text(encoding="utf-8"));row=next(x for x in samples if x["id"]==a.sample)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--output",type=Path,required=True);p.add_argument("--sample",required=True);p.add_argument("--manifest",type=Path,default=MANIFEST);p.add_argument("--ocr",action="store_true");p.add_argument("--local-source",type=Path,help="Exact pinned original publisher bytes");a=p.parse_args(argv)
+    samples=json.loads(a.manifest.read_text(encoding="utf-8"));row=next(x for x in samples if x["id"]==a.sample)
     runtime=LocalCellRuntime(os.environ["VECTORSTUDIO_CELL_CHECKOUT"],os.environ["VECTORSTUDIO_CELL_PYTHON"])
     rt=None
     if a.ocr:

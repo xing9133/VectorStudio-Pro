@@ -302,3 +302,31 @@ class BatchAndEraserTests(unittest.TestCase):
             self.assertEqual(im.getpixel((35,50)),im.getpixel((85,50)))
             d.undo();self.assertEqual(xml(d.root),state)
             with self.assertRaises(ValueError):propose(d,"residue",points,"#000000",end_color="#ffffff",gradient_points=[(60,20),(60,20)])
+
+
+class ContourDeepScanTests(unittest.TestCase):
+    def test_bounded_retry_on_same_polygon(self):
+        from unittest.mock import patch
+        from vectorstudio.scientific_objects import propose_contour
+        from vectorstudio.semantic_regions import plan_items
+        source='<svg xmlns="http://www.w3.org/2000/svg" width="140" height="140" viewBox="0 0 140 140"><circle id="a" cx="40" cy="40" r="10" fill="#008855"/><circle id="b" cx="85" cy="85" r="10" fill="#aa8844"/></svg>'
+        with TemporaryDirectory() as tmp:
+            p=Path(tmp)/"source.svg";p.write_text(source);d=SVGDocument(p)
+            before=d.preview();state=xml(d.root)
+            polygon=[(18,1),(138,121),(121,138),(1,18)]
+            def reduced_budget(*args,**kwargs):
+                # Exercise actual geometry at a small cap, not a fake outcome.
+                if "footprint_limit" not in kwargs:kwargs["footprint_limit"]=1
+                return plan_items(*args,**kwargs)
+            with patch("vectorstudio.semantic_regions.plan_items",side_effect=reduced_budget):
+                old=propose_contour(d,polygon,"Two components",deep_scan=False)
+                new=propose_contour(d,polygon,"Two components")
+            a,b=old["report"],new["report"]
+            self.assertEqual(a["status"],"partial_group")
+            self.assertEqual(b["status"],"partial_group")
+            self.assertTrue(b["deep_scan_attempted"])
+            self.assertEqual(a["visible_pixels"],b["ordinary_enhanced_visible_pixels"])
+            self.assertGreater(b["visible_pixels"],a["visible_pixels"])
+            self.assertEqual(a["region_pixels"],b["region_pixels"])
+            self.assertEqual(xml(d.root),state)
+            self.assertEqual(render(new["root"]).tobytes(),before.tobytes())

@@ -126,3 +126,34 @@ move/scale, duplicate/delete and native standalone export checks.
 Every test starts from the immutable grouped SVG. Unresolved prompts
 and operation failures stay in the denominator. No claim of semantic
 accuracy or actual SAM success until workflow results are available.
+
+
+## V3.5.50.2 second expansion and contour retry
+
+Run 47836366268: nine SAM masks, nine candidate groups, 108/108
+topmost click samples, 45/45 operation checks. The fixed original
+polygon visible-change fractions were brain 71.11%, M0 16.80%,
+M1 50.87%, TGF-beta receptor 44.39%, Fas 59.94%, Caveolin-1 70.01%,
+bacteria 65.93%, kidneys 66.72%, tissue swelling 68.65%.
+The SAM mask-specific fractions are different denominators.
+Do not infer full semantic object extraction, or prefer either method
+solely because it removes more pixels. Original polygon M1 had
+215 crossing candidates and 55 budget skips; M0 had 109 and no skips.
+Extend bounded deep scan (up to 1000 isolated footprint checks) to the
+manual contour workflow when previous coverage <85% and the budget
+was exhausted, preserving the original mask and pixel proofs. Record
+ordinary and deep results and rerun archived new-object tests. M0 is
+not expected to be fixed by this alone. The regression fixture exercises
+actual two-circle geometry with a deliberately reduced initial budget.
+The full prior offline Windows/Linux, PPTX and PDF workflow passed.
+
+A second six-figure candidate corpus of published cell/organelle
+mechanisms is added separately. Captions checked on publisher pages:
+lysosomal/autophagic pathways, lysosome stress, microglial mitochondria,
+ER-mitochondria contacts, ER contact sites in diabetes, and organelle
+network. URLs follow publisher naming scheme and are not yet verified
+downloads. New first-run bytes/dimensions are observed, not pinned,
+and failures remain in the denominator. Two native trace engines,
+visual and native audit, and primitive edit checks; no full-image OCR
+in this second batch (per user default). Further semantic annotations,
+higher-resolution assets, and graphical abstracts remain outstanding.

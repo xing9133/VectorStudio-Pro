@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - 'benchmarks/corpus_objects.py'
+      - 'vectorstudio/scientific_objects.py'
+      - 'vectorstudio/semantic_regions.py'
       - 'benchmarks/corpus_object_regions.json'
       - '.github/workflows/corpus-objects.yml'
 permissions:

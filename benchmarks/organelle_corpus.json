@@ -1,0 +1,68 @@
+[
+  {
+    "id": "lysosomal-pathways",
+    "split": "new",
+    "kind": "mechanism",
+    "credit": "Exploiting the Potential of Drosophila Models in Lysosomal Storage Disorders: Pathological Mechanisms and Drug Discovery, Biomedicines 9(3), 268 (2021), Figure 1",
+    "article": "https://doi.org/10.3390/biomedicines9030268",
+    "license": "Open access article; verify figure-specific third-party restrictions. Diagnostic use only.",
+    "download": "https://mdpi-res.com/biomedicines/biomedicines-9-00268/article_deploy/html/images/biomedicines-9-00268-g001-550.jpg",
+    "sha256": null,
+    "dimensions": null
+  },
+  {
+    "id": "lysosome-stress",
+    "split": "new",
+    "kind": "mechanism",
+    "credit": "The Link Between Endoplasmic Reticulum Stress and Lysosomal Dysfunction Under Oxidative Stress in Cancer Cells, Biomolecules 15(7), 930 (2025), Figure 1",
+    "article": "https://doi.org/10.3390/biom15070930",
+    "license": "Open access article; verify figure-specific third-party restrictions. Diagnostic use only.",
+    "download": "https://mdpi-res.com/biomolecules/biomolecules-15-00930/article_deploy/html/images/biomolecules-15-00930-g001-550.jpg",
+    "sha256": null,
+    "dimensions": null
+  },
+  {
+    "id": "microglia-mitochondria",
+    "split": "new",
+    "kind": "mechanism",
+    "credit": "Glial Cells in the Early Stages of Neurodegeneration: Pathogenesis and Therapeutic Targets, IJMS 26(24), 11995 (2025), Figure 5",
+    "article": "https://doi.org/10.3390/ijms262411995",
+    "license": "Open access article; verify figure-specific third-party restrictions. Diagnostic use only.",
+    "download": "https://mdpi-res.com/ijms/ijms-26-11995/article_deploy/html/images/ijms-26-11995-g005-550.jpg",
+    "sha256": null,
+    "dimensions": null
+  },
+  {
+    "id": "er-mito-contact",
+    "split": "new",
+    "kind": "mechanism",
+    "credit": "ER–Mitochondria Contact Sites Reporters: Strengths and Weaknesses of the Available Approaches, IJMS 21(21), 8157 (2020), Figure 1",
+    "article": "https://doi.org/10.3390/ijms21218157",
+    "license": "Open access article; verify figure-specific third-party restrictions. Diagnostic use only.",
+    "download": "https://mdpi-res.com/ijms/ijms-21-08157/article_deploy/html/images/ijms-21-08157-g001-550.jpg",
+    "sha256": null,
+    "dimensions": null
+  },
+  {
+    "id": "er-diabetes",
+    "split": "new",
+    "kind": "mechanism",
+    "credit": "Current Status of Endoplasmic Reticulum Stress in Type II Diabetes, Molecules 26(14), 4362 (2021), Figure 1",
+    "article": "https://doi.org/10.3390/molecules26144362",
+    "license": "Open access article; verify figure-specific third-party restrictions. Diagnostic use only.",
+    "download": "https://mdpi-res.com/molecules/molecules-26-04362/article_deploy/html/images/molecules-26-04362-g001-550.jpg",
+    "sha256": null,
+    "dimensions": null
+  },
+  {
+    "id": "organelle-network",
+    "split": "new",
+    "kind": "mechanism",
+    "credit": "Positive-Sense RNA Viruses Reprogramming Membrane Contact Sites to Remodel Organelles and Control Cell Fate, Viruses 18(9), 966 (2026), Figure 1",
+    "article": "https://doi.org/10.3390/v18090966",
+    "license": "Open access article; verify figure-specific third-party restrictions. Diagnostic use only.",
+    "download": "https://mdpi-res.com/viruses/viruses-18-00966/article_deploy/html/images/viruses-18-00966-g001-550.jpg",
+    "sha256": null,
+    "dimensions": null
+  }
+]

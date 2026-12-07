@@ -162,7 +162,7 @@ def _neutral_graphics_copy(doc):
         return SVGDocument(p)
 
 
-def propose_contour(doc, points, name, *, enhanced=True, region_id="editor-object"):
+def propose_contour(doc, points, name, *, enhanced=True, deep_scan=True, region_id="editor-object"):
     """Plan on a copy of the current document; no mutation before review."""
     from .semantic_regions import plan_items, reviewed, same
     from PIL import Image, ImageDraw
@@ -182,14 +182,28 @@ def propose_contour(doc, points, name, *, enhanced=True, region_id="editor-objec
     root,report=plan_items(trial,items,precise_masks=True)
     row=report["regions"][0]
     baseline_pixels=row.get("visible_pixels",0)
+    local_rows=[]
+    deep_rows=[]
     if enhanced:
         # Try increasingly local ownership without sacrificing the existing
         # conservative candidate. Coverage is diagnostic, not semantic truth.
         for cuts in (False,True):
             candidate,rr=plan_items(trial,items,precise_masks=True,local_components=True,exact_cuts=cuts)
-            alt=rr["regions"][0]
+            alt=rr["regions"][0];local_rows.append(dict(alt))
             if alt.get("visible_pixels",0)>row.get("visible_pixels",0) and alt["status"]=="partial_group":
                 root,row=candidate,alt
+    ordinary_pixels=row.get("visible_pixels",0)
+    # Reuse the SAM deep-search strategy for the same reviewed polygon.
+    # Never increase the mask or relax exact painter-order/outside-mask proof.
+    if enhanced and deep_scan and row.get("visible_mask_coverage",0)<.85 and any(r.get("footprint_budget_skips",0)>0 for r in local_rows):
+        for cuts in (False,True):
+            candidate,rr=plan_items(trial,items,precise_masks=True,local_components=True,exact_cuts=cuts,footprint_limit=1000)
+            alt=rr["regions"][0];deep_rows.append(dict(alt))
+            if alt.get("visible_pixels",0)>row.get("visible_pixels",0) and alt["status"]=="partial_group":
+                root,row=candidate,alt
+    row["ordinary_enhanced_visible_pixels"]=ordinary_pixels
+    row["deep_scan_attempted"]=bool(deep_rows)
+    row["deep_scan_trials"]=[{"status":r["status"],"visible_pixels":r.get("visible_pixels",0),"footprint_tests":r.get("footprint_tests",0),"exact_cuts_accepted":r.get("exact_cuts_accepted",0)} for r in deep_rows]
     row["baseline_visible_pixels"]=baseline_pixels
     row["enhanced_visible_pixels"]=row.get("visible_pixels",0)
     row["semantic_completeness_verified"]=False
