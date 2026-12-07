@@ -45,3 +45,5 @@ pixel radius and up to 20 undo snapshots. Manual changes invalidate prior
 SVG review. The trace remains Cell64 with native clipping. No automatic OCR
 or network calls. Actual SAM corpus and desktop interaction still need
 verification. Original in-place replacement remains separate.
+
+The new separate region-first SAM workflow runs official pinned Tiny CPU on nine boxes, retains all candidate masks and previews, measures rough-contour IoU only as a diagnostic, traces the top-score candidate for test reproducibility and checks group movement/undo and strict standalone output. No human mask approval or semantic ground truth implied. A real Tk brush test covers add/remove/undo and confirmation; actual workflow results required.

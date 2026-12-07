@@ -1,0 +1,67 @@
+name: Region-first official SAM box and Cell64 acceptance
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'vectorstudio/region_mask.py'
+      - 'vectorstudio/mask_brush_dialog.py'
+      - 'vectorstudio/region_trace_dialog.py'
+      - 'tests/test_region_mask.py'
+      - 'tests/test_region_mask_gui.py'
+      - 'benchmarks/region_first_sam.py'
+      - '.github/workflows/region-first-sam.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sam-cpu:
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [stroke-autophagy, ipf-fibroblast, sepsis-aki]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      OMP_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '1'
+      SAM2_BUILD_CUDA: '0'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -c requirements-stage1.lock .
+      - run: python -m unittest discover -s tests -p test_region_mask.py -v
+      - name: Tk mask correction smoke test
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth python3-tk
+          VECTORSTUDIO_GUI_TEST=1 xvfb-run -a python -m unittest discover -s tests -p test_region_mask_gui.py -v
+      - name: Prepare official CPU model
+        run: |
+          python -m pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cpu
+          git clone https://github.com/facebookresearch/sam2.git "$RUNNER_TEMP/sam2"
+          git -C "$RUNNER_TEMP/sam2" checkout --detach 2b90b9f5ceec907a1c18123530e92e794ad901a4
+          python -m pip install "$RUNNER_TEMP/sam2"
+          curl --fail --location --max-time 240 --output "$RUNNER_TEMP/sam2.1_hiera_tiny.pt" https://dl.fbaipublicfiles.com/segment_anything_2/092824/sam2.1_hiera_tiny.pt
+          echo "7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69  $RUNNER_TEMP/sam2.1_hiera_tiny.pt" | sha256sum --check
+      - name: Restore verified Cell engine
+        run: |
+          python -m vectorstudio.cell_recovery third_party/cell-su7free-7924492-clean.zip "$RUNNER_TEMP/cell-su7free"
+          python -m venv "$RUNNER_TEMP/cell-runtime"
+          "$RUNNER_TEMP/cell-runtime/bin/python" -m pip install -r "$RUNNER_TEMP/cell-su7free/requirements.txt"
+          echo "VECTORSTUDIO_CELL_CHECKOUT=$RUNNER_TEMP/cell-su7free" >> "$GITHUB_ENV"
+          echo "VECTORSTUDIO_CELL_PYTHON=$RUNNER_TEMP/cell-runtime/bin/python" >> "$GITHUB_ENV"
+      - name: Retrieve exact first-run diagnostic artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 47832283093 --name "corpus-${{ matrix.sample }}" --dir first-run
+      - run: python -m benchmarks.region_first_sam --sample ${{ matrix.sample }} --input first-run --checkpoint "$RUNNER_TEMP/sam2.1_hiera_tiny.pt" --output region-sam-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: region-first-sam-${{ matrix.sample }}
+          path: region-sam-results/
+          if-no-files-found: warn
