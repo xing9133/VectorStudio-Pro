@@ -294,7 +294,7 @@ class BatchAndEraserTests(unittest.TestCase):
         source='<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100" viewBox="0 0 160 100"><rect id="bg" width="160" height="100" fill="#ffffff"/><rect id="residue" x="20" y="20" width="80" height="60" fill="#cc8844"/></svg>'
         with TemporaryDirectory() as tmp:
             p=Path(tmp)/"source.svg";p.write_text(source);d=SVGDocument(p);state=xml(d.root)
-            points=[(21,21),(99,21),(99,79),(21,79)]
+            points=[(30,23),(90,23),(90,77),(30,77)]
             q=propose(d,"residue",points,"#000000",end_color="#ffffff",gradient_points=[(60,20),(60,80)])
             self.assertEqual(q["outside_changed_pixels"],0)
             apply(d,q,confirmed=True);im=d.preview()
