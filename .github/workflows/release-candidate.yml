@@ -1,0 +1,63 @@
+name: P6–P8 release candidate stress and startup
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'benchmarks/release_stress.py'
+      - 'benchmarks/startup_performance.py'
+      - 'vectorstudio/engine_ids.py'
+      - 'vectorstudio/svg_document.py'
+      - '.github/workflows/release-candidate.yml'
+permissions:
+  contents: read
+  actions: read
+env:
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  PYTHONUTF8: '1'
+jobs:
+  stress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [stroke-autophagy, ipf-fibroblast, sepsis-aki]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -c requirements-stage1.lock .
+      - run: python -m unittest discover -s tests -p test_perf_stability.py -v
+      - name: Retrieve exact archived SCI source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 47832283093 --name "corpus-${{ matrix.sample }}" --dir first-run
+      - run: python -m benchmarks.release_stress --sample ${{ matrix.sample }} --input first-run --output stress-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-stress-${{ matrix.sample }}
+          path: stress-results/
+          if-no-files-found: warn
+  startup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update -qq && sudo apt-get install -y xvfb xauth fonts-noto-cjk
+      - run: python -m pip install -c requirements-stage1.lock .
+      - run: git worktree add --detach "$RUNNER_TEMP/before" cc4b5b0a17ad9bc95d90b6bb3a713f9a572e4cc9
+      - run: xvfb-run -a python -m benchmarks.startup_performance --baseline "$RUNNER_TEMP/before" --output startup-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: startup-comparison
+          path: startup-results/
+          if-no-files-found: warn
