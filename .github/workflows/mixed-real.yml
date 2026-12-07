@@ -1,0 +1,44 @@
+name: R8 real mixed reconstruction acceptance
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'vectorstudio/mixed_reconstruction.py'
+      - 'vectorstudio/mixed_dialogs.py'
+      - 'benchmarks/mixed_real.py'
+      - '.github/workflows/mixed-real.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  mixed:
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [stroke-autophagy, ipf-fibroblast, sepsis-aki]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -c requirements-stage1.lock .
+      - run: python -m unittest discover -s tests -p test_mixed_reconstruction.py -v
+      - name: Retrieve immutable first-run and local trace artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 47832283093 --name "corpus-${{ matrix.sample }}" --dir first-run
+          gh run download 47841234423 --name "region-first-${{ matrix.sample }}" --dir local-results
+      - run: python -m benchmarks.mixed_real --sample ${{ matrix.sample }} --input first-run --local local-results --output mixed-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mixed-${{ matrix.sample }}
+          path: mixed-results/
+          if-no-files-found: warn

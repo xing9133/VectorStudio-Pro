@@ -119,3 +119,24 @@ verified render registration and undo. Editor menus add shapes,
 connectors and text on the same canvas. Later objects paint above older
 ones; unselected areas stay transparent rather than being inferred.
 GUI and real mixed-canvas acceptance still required.
+
+
+## R8 real mixed acceptance
+
+R5.4–R7 core full regression 47849604924 passed; integrated Windows/Linux
+scientific-object workflow 47850218864 passed, including guided path,
+native text and two-region append/undo tests. Actual full desktop
+interaction still requires separate GUI testing.
+
+R8 uses the pinned publisher images, whole-image Cell64 traces and
+nine actual archived local traces for three new figures. Tests consecutive
+assembly, independent movement/undo, registered whole-canvas replacement
+and strict native SVG audit. The visually inspected sepsis figure adds
+the actual Sepsis label and one horizontal gray arrow, and attempts
+reviewed native text/arrow replacement on the full trace. Reports
+before/after full-image fidelity, actual native text nodes, no raster
+nodes and PPTX native preflight rejection or acceptance, not an actual
+PPTX export. No automatic hidden background recovery. Partial canvas
+assembly is not complete reproduction; original polygon annotations
+are development examples, not expert semantic ground truth. Failures
+are retained. Run results and final visual review remain required.
