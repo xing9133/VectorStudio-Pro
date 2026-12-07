@@ -46,3 +46,16 @@ class ClipTests(unittest.TestCase):
             self.assertEqual(preflight(data)["svg_objects"],3)
             p.write_text(raw.replace('stroke-width="1"','stroke-width="1" stroke-linecap="round"'))
             with self.assertRaises(ValueError):materialize(p)
+
+    def test_clipped_gradient_fixed_svg_and_native_transport(self):
+        from vectorstudio.pptx_gradient import prepare_geometry
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"source.svg"
+            raw=BASE.replace('<defs>','<defs><linearGradient id="grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#123456"/><stop offset="1" stop-color="#ABCDEF"/></linearGradient>').replace('fill="#bb4433"','fill="url(#grad)"')
+            p.write_text(raw);data,report=materialize(p)
+            self.assertEqual(render(ET.fromstring(raw)).tobytes(),render(ET.fromstring(data)).tobytes())
+            self.assertEqual(len(report["gradient_specs"]),1)
+            transport,spec=prepare_geometry(data,report["gradient_specs"])
+            self.assertEqual(preflight(transport)["svg_objects"],3)
+            self.assertEqual(spec[0]["angle"],90)
+            self.assertEqual(p.read_text(),raw)

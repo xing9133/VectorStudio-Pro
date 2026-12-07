@@ -24,7 +24,9 @@ def main():
             row.update(normalization="pass",clip_report=info)
             normalized=case/"normalized.svg";normalized.write_bytes(data)
             row["audit"]=audit_svg(normalized,strict_ids=True,allow_raster=False)["status"]
-            row["preflight"]=preflight(data)
+            from vectorstudio.pptx_gradient import prepare_geometry
+            transport,_=prepare_geometry(data,info.get("gradient_specs",{}))
+            row["preflight"]=preflight(transport)
             if row["audit"]!="PASS":raise ValueError("Native SVG audit failed")
             ppt=case/"object.pptx";facts=export(src,ppt,runtime);row["pptx_audit"]=facts
             with ZipFile(ppt) as z:

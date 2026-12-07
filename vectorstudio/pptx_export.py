@@ -407,6 +407,8 @@ def export(source, output, runtime):
             # Existing pinned backend still handles its previously supported
             # redundant full-canvas clips. Never remove an unverified clip.
             clip_report["normalization_rejected"]=str(exc)[:300]
+    from .pptx_gradient import prepare_geometry,restore
+    data,gradient_specs=prepare_geometry(data,clip_report.get("gradient_specs",{}))
     info=preflight(data)
     with TemporaryDirectory(prefix=".vectorstudio-pptx-",dir=output.parent) as tmp:
         work=Path(tmp)
@@ -420,8 +422,11 @@ def export(source, output, runtime):
         audit_pptx(native,expected)
         strokes=work/"with-stroke-style.pptx"
         restored_strokes=preserve_stroke_layout(native,strokes,cache)
-        widened=preserve_wide_text_layout(strokes,staged,cache)
+        text_ready=work/"with-text-layout.pptx"
+        widened=preserve_wide_text_layout(strokes,text_ready,cache)
+        restored_gradients=restore(text_ready,staged,cache,gradient_specs)
         result=audit_pptx(staged,expected)
+        result["native_gradients_restored"]=restored_gradients
         result["wide_text_boxes_adjusted"]=widened
         result["native_stroke_styles_restored"]=restored_strokes
         result["clip_materialization"]=clip_report

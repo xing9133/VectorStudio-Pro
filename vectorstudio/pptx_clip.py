@@ -75,12 +75,13 @@ def materialize(source):
     W,H=float(root.get("width",w)),float(root.get("height",h))
     if not all(math.isfinite(v) for v in (x,y,w,h,W,H)) or min(w,h,W,H)<=0 or W*H>4_000_000 or not math.isclose(W/H,w/h,rel_tol=1e-6):
         raise ValueError("Clip verification needs bounded matching viewport (native <=4 MP)")
-    ids={};clips={}
+    ids={};clips={};gradients={}
     for n in root.iter():
         key=n.get("id")
         if key:
             if key in ids:raise ValueError("Duplicate SVG ID")
             ids[key]=n
+        if tag(n)=="linearGradient" and key:gradients[key]=n
         if tag(n)=="clipPath":
             if not key or set(n.attrib)-{"id","clipPathUnits"} or n.get("clipPathUnits","userSpaceOnUse")!="userSpaceOnUse" or len(n)!=1:raise ValueError("Unsupported clip definition")
             child=n[0];allowed={"id","d"} if tag(child)=="path" else {"id","x","y","width","height"}
@@ -88,7 +89,7 @@ def materialize(source):
             clips[key]=child
     # Do not change paths that can be referenced by other objects.
     if any(n.get("href") or n.get("{http://www.w3.org/1999/xlink}href") for n in root.iter()):raise ValueError("Referenced geometry unsupported")
-    out=deepcopy(root);budget=0;changed=removed=outlined=0;mask_cache={}
+    out=deepcopy(root);budget=0;changed=removed=outlined=0;mask_cache={};gradient_specs={};new_gradients=[]
     def geometry(node,m,*,curves=True):
         nonlocal budget
         p,count=path(node,m,curves=curves);budget+=count
@@ -121,11 +122,13 @@ def materialize(source):
                 rect=outline_line(n);i=list(parent).index(n);parent.remove(n);parent.insert(i,rect)
                 n=rect;kind="rect";outlined+=1
             allowed={"id","transform","clip-path","fill","fill-rule","fill-opacity","stroke","stroke-width","stroke-opacity","opacity"}|({"d"} if kind=="path" else {"x","y","width","height"} if kind=="rect" else set())
-            if not neutral or len(n) or set(n.attrib)-allowed-metadata or not PAINT.fullmatch(n.get("fill","black")) or n.get("stroke","none")!="none" or float(n.get("opacity","1"))!=1 or float(n.get("fill-opacity","1"))!=1 or n.get("fill-rule","nonzero") not in ("nonzero","evenodd"):
+            fill=n.get("fill","black");ref=REF.fullmatch(fill);gradient=gradients.get(ref[1]) if ref else None
+            if not neutral or len(n) or set(n.attrib)-allowed-metadata or not (PAINT.fullmatch(fill) or gradient is not None) or n.get("stroke","none")!="none" or float(n.get("opacity","1"))!=1 or float(n.get("fill-opacity","1"))!=1 or n.get("fill-rule","nonzero") not in ("nonzero","evenodd"):
                 raise ValueError("Clip contains non-flat or unsupported paint")
             # Intersect in the leaf's own coordinate system. Parent transforms
             # remain intact in the export copy.
-            shape=geometry(n,IDENT);inv=inverse(m)
+            shape=geometry(n,IDENT);inv=inverse(m);original_bounds=shape.bounds
+            if gradient is not None and any(verb not in (pathops.PathVerb.MOVE,pathops.PathVerb.LINE,pathops.PathVerb.CLOSE) for verb,_ in shape):raise ValueError("Gradient requires straight-edged geometry")
             for clip,clip_world in inherited:
                 coords=multiply(inv,clip_world);cache_key=(id(clip),coords)
                 if cache_key not in mask_cache:
@@ -137,11 +140,22 @@ def materialize(source):
             if shape.fillType!=pathops.FillType.WINDING:raise ValueError("Nonzero winding required for native PPTX")
             attrs={k:v for k,v in n.attrib.items() if k not in {"clip-path","d","x","y","width","height","fill-rule"}}
             attrs.update(d=commands,fill=attrs.get("fill","black"),**{"fill-rule":"nonzero"})
+            if gradient is not None:
+                from .pptx_gradient import gradient_definition
+                key=n.get("id")
+                if not key:raise ValueError("Gradient geometry needs an ID")
+                serial=len(new_gradients)+1;gid=f"vs-export-gradient-{serial}"
+                while gid in ids:serial+=1;gid=f"vs-export-gradient-{serial}"
+                ids[gid]=True
+                fixed,spec=gradient_definition(gradient,original_bounds,shape.bounds,gid,m)
+                spec["gradient_id"]=gid;gradient_specs[key]=spec;new_gradients.append(fixed);attrs["fill"]="url(#"+gid+")"
             i=list(parent).index(n);parent.remove(n);parent.insert(i,ET.Element(S+"path",attrs));changed+=1
     visit(out)
     for defs in list(out.iter(S+"defs")):
         for n in list(defs):
             if tag(n)=="clipPath":defs.remove(n)
+    if new_gradients:
+        defs=ET.Element(S+"defs");defs.extend(new_gradients);out.insert(0,defs)
     if any(n.get("clip-path") for n in out.iter()):raise ValueError("Residual clip")
     # Verify original and normalized geometry on transparent RGBA, not
     # white-composited pixels. Exact raster equality is a necessary gate.
@@ -150,4 +164,4 @@ def materialize(source):
         for n in (a,b):
             n.set("width",str(W*scale));n.set("height",str(H*scale))
         if render(a).tobytes()!=render(b).tobytes():raise ValueError("Clip conversion changes rendered pixels")
-    return xml(out),{"materialized":True,"changed_shapes":changed,"fully_clipped_shapes":removed,"outlined_lines":outlined,"pixel_exact_scales":[1,2],"native_only":True}
+    return xml(out),{"materialized":True,"changed_shapes":changed,"fully_clipped_shapes":removed,"outlined_lines":outlined,"pixel_exact_scales":[1,2],"native_only":True,"gradient_specs":gradient_specs}
