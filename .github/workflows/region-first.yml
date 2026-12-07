@@ -1,0 +1,50 @@
+name: Region-first local native SVG acceptance
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'vectorstudio/region_first.py'
+      - 'vectorstudio/region_trace_dialog.py'
+      - 'tests/test_region_first.py'
+      - 'benchmarks/region_first_real.py'
+      - '.github/workflows/region-first.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  corpus:
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [stroke-autophagy, ipf-fibroblast, sepsis-aki]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -c requirements-stage1.lock .
+      - run: python -m unittest discover -s tests -p test_region_first.py -v
+      - name: Restore verified Cell engine
+        run: |
+          python -m vectorstudio.cell_recovery third_party/cell-su7free-7924492-clean.zip "$RUNNER_TEMP/cell-su7free"
+          python -m venv "$RUNNER_TEMP/cell-runtime"
+          "$RUNNER_TEMP/cell-runtime/bin/python" -m pip install -r "$RUNNER_TEMP/cell-su7free/requirements.txt"
+          echo "VECTORSTUDIO_CELL_CHECKOUT=$RUNNER_TEMP/cell-su7free" >> "$GITHUB_ENV"
+          echo "VECTORSTUDIO_CELL_PYTHON=$RUNNER_TEMP/cell-runtime/bin/python" >> "$GITHUB_ENV"
+      - name: Retrieve exact first-run artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 47832283093 --name "corpus-${{ matrix.sample }}" --dir first-run
+      - run: python -m benchmarks.region_first_real --sample ${{ matrix.sample }} --input first-run --output region-first-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: region-first-${{ matrix.sample }}
+          path: region-first-results/
+          if-no-files-found: warn

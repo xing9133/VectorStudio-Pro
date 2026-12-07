@@ -76,6 +76,7 @@ class Desktop:
         self.source = None
         self.source_digest = None
         self.region_ocr_dialog = None
+        self.region_trace_dialog = None
         self.job = None
         self.batch_dialog = None
         self.ocr_dialog = None
@@ -197,6 +198,7 @@ class Desktop:
             if i==0:canvas.bind("<Double-Button-1>",lambda _:self.choose_source() if self.timer is None else None)
         bottom=ttk.Frame(workspace);bottom.grid(row=4,column=0,sticky="ew",pady=(12,0))
         self.ocr_button=ttk.Button(bottom,text="全图 OCR（可选）…",command=self.open_ocr,state="disabled");self.ocr_button.pack(side="left")
+        self.region_trace_button=ttk.Button(bottom,text="框选区域复刻…",command=self.open_region_trace,state="disabled");self.region_trace_button.pack(side="left",padx=5)
         self.region_ocr_button=ttk.Button(bottom,text="框选 OCR（可选）",command=self.open_region_ocr,state="disabled");self.region_ocr_button.pack(side="left",padx=5)
         self.pptx_button=ttk.Button(bottom,text="专业导出…",command=self.open_pptx,state="disabled",style="Primary.TButton");self.pptx_button.pack(side="right")
         footer=ttk.Frame(workspace);footer.grid(row=5,column=0,sticky="ew",pady=(9,0))
@@ -216,6 +218,7 @@ class Desktop:
         self.ocr_button.configure(state="normal" if eligible else "disabled")
         region_eligible = self.source and self.diagram_confirmed.get() and self.timer is None
         self.region_ocr_button.configure(state="normal" if region_eligible else "disabled")
+        self.region_trace_button.configure(state="normal" if region_eligible else "disabled")
 
     def engine_changed(self, _event=None):
         if self.engine_choice.get() != "free-svg":
@@ -328,6 +331,26 @@ class Desktop:
                 free_home=self.runtime_values.get("free_home") or None,copy_source=True,base_svg=base)
             self.ocr_dialog.window.lift();self.ocr_dialog.window.grab_set()
         except Exception as exc:messagebox.showerror("无法打开文字工作台",str(exc)[:400],parent=self.root)
+
+    def open_region_trace(self):
+        if not self.source or not self.diagram_confirmed.get() or self.timer is not None:return
+        if self.region_trace_dialog is not None and self.region_trace_dialog.window.winfo_exists():
+            self.region_trace_dialog.window.lift();return
+        if not (self.cell_checkout and self.cell_python and Path(self.cell_checkout).is_dir() and Path(self.cell_python).is_file()):
+            if not self.configure_cell():return
+        try:
+            from .cell_engine import LocalCellRuntime
+            from .region_trace_dialog import RegionTraceDialog
+            from .editor_dialog import EditorDialog
+            if _digest(self.source)!=self.source_digest:raise ValueError("原图已变化，请重新导入。")
+            runtime=LocalCellRuntime(self.cell_checkout,self.cell_python)
+            def edit(doc,ref):
+                if self.editor_dialog is not None and self.editor_dialog.window.winfo_exists():
+                    self.status.set("请先保存并关闭已有编辑器。");return False
+                self.editor_dialog=EditorDialog(self.root,ref,None,"Region-object",document=doc)
+                return True
+            self.region_trace_dialog=RegionTraceDialog(self.root,self.images[0],runtime,edit)
+        except Exception as exc:messagebox.showerror("区域复刻未启动",str(exc)[:400],parent=self.root)
 
     def open_region_ocr(self):
         if not self.source or not self.diagram_confirmed.get() or self.timer is not None:
@@ -447,6 +470,7 @@ class Desktop:
         self.cancel_button.configure(state="normal")
         self.ocr_button.configure(state="disabled")
         self.region_ocr_button.configure(state="disabled")
+        self.region_trace_button.configure(state="disabled")
         self.progress.grid(row=0,column=1,sticky="e",padx=6)
         self.progress.start(15)
         self.status.set(f"正在处理（{engine}），可取消。")
@@ -652,6 +676,7 @@ class Desktop:
             self.status.set(f"已保存：{destination.name}")
 
     def close(self):
+        if self.region_trace_dialog is not None and self.region_trace_dialog.window.winfo_exists() and not self.region_trace_dialog.close():return
         if self.ai_draw_dialog is not None and self.ai_draw_dialog.window.winfo_exists() and not self.ai_draw_dialog.close():return
         if self.editor_dialog is not None and self.editor_dialog.window.winfo_exists() and not self.editor_dialog.close():return
         if self.region_ocr_dialog is not None and self.region_ocr_dialog.window.winfo_exists():
