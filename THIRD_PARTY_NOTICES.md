@@ -17,3 +17,6 @@ The Stage 3 optional OCR adapter invokes a separately installed [Tesseract](http
 ## Optional V3.4.6 chemistry backend
 
 The optional `chemistry` extra invokes independently installed [RDKit](https://github.com/rdkit/rdkit), pinned to 2025.9.4. No RDKit source, executable, molecular database, or wheel is vendored here. The adapter draws user-supplied SMILES; it does not retrieve proprietary chemical drawings. Verify the installed wheel's license and bundled third-party notices before any binary redistribution. The standard portable build does not automatically include this optional extra.
+
+## P8 Windows candidate restriction
+Repository visibility was verified as public. Until the redistribution gate is resolved, Windows candidate CI builds only ephemeral binaries and uploads diagnostic reports/hashes, not the executable or ZIP. The build-environment distribution and notice-file inventory is a starting point for platform binary compliance review, not legal clearance. Actual bundled native notices and the separate Free-Svg README terms still need resolution.
