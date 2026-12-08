@@ -14,12 +14,22 @@ def discover_root(anchor, *, component=None, environ=None, home=None):
     candidates=[Path(configured).expanduser()] if configured else []
     candidates.extend(p/"VectorStudio-Runtimes" for p in Path(anchor).resolve().parents)
     candidates.append(Path(home if home is not None else Path.home())/"VectorStudio-Runtimes")
-    for candidate in candidates:
+    fallback=None
+    rel="Scripts/python.exe" if os.name=="nt" else "bin/python"
+    for index,candidate in enumerate(candidates):
         cell=existing(candidate/"cell-su7free"/"app.py","file")
         free=existing(candidate/"Free-Svg"/"scripts"/"local_runtime.py","file")
-        if (component=="cell" and cell) or (component=="free" and free) or (component is None and (cell or free)):
+        if not ((component=="cell" and cell) or (component=="free" and free) or (component is None and (cell or free))):
+            continue
+        # An explicit root is intentional. Among automatic roots, prefer
+        # an entire runtime rather than a bare checkout that masks it.
+        if configured and index==0:return candidate
+        cell_ready=cell and existing(candidate/"cell-python"/rel,"file")
+        free_ready=free and existing(candidate/"free-svg-home"/"venvs/free-svg"/rel,"file")
+        if (component=="cell" and cell_ready) or (component=="free" and free_ready) or (component is None and (cell_ready or free_ready)):
             return candidate
-    return None
+        if fallback is None:fallback=candidate
+    return fallback
 
 def merge_discovered(detected,saved):
     """Nonempty manual preferences win; blank means auto-detect on startup."""
@@ -54,6 +64,13 @@ def save(values,path=None):
         tmp.write_text(json.dumps({"version":1,"paths":values},ensure_ascii=False,indent=2),encoding="utf-8")
         os.chmod(tmp,0o600);os.replace(tmp,p)
     return p
+
+def cell_python_candidates(checkout):
+    """Find conventional local venvs without executing or downloading anything."""
+    if not checkout:return []
+    folder=Path(checkout).expanduser()
+    rel="Scripts/python.exe" if os.name=="nt" else "bin/python"
+    return [folder.parent/"cell-python"/rel,folder/".venv"/rel,folder/"venv"/rel]
 
 def free_python(values):
     home=values.get("free_home")
@@ -92,7 +109,12 @@ class RuntimeDialog:
                 def choose(key=k,typ=kind):
                     f=filedialog.askdirectory if typ=="dir" else filedialog.askopenfilename
                     path=f(parent=w)
-                    if path:self.vars[key].set(path);self.refresh()
+                    if path:
+                        self.vars[key].set(path)
+                        if key=="cell_checkout" and not self.vars["cell_python"].get().strip():
+                            match=next((p for p in cell_python_candidates(path) if existing(p,"file")),None)
+                            if match:self.vars["cell_python"].set(str(match))
+                        self.refresh()
                 ttk.Button(frame,text="浏览…",command=choose).grid(row=i,column=2)
         self.summary=tk.StringVar(w);ttk.Label(body,textvariable=self.summary,wraplength=680,justify="left").pack(fill="x",pady=6)
         ttk.Label(body,text="留空的路径将在下次启动时自动查找；手动填写的路径优先。仅检查文件结构，实际版本、依赖和 Codex 登录仍需验证。不会自动下载或保存密钥。",style="Muted.TLabel",wraplength=680).pack(anchor="w")

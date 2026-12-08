@@ -94,7 +94,7 @@ class Desktop:
         self.cell_checkout = os.environ.get("VECTORSTUDIO_CELL_CHECKOUT") or (str(runtime_root / "cell-su7free") if runtime_root else None)
         cell_python = runtime_root / "cell-python" / ("Scripts/python.exe" if os.name == "nt" else "bin/python") if runtime_root else None
         self.cell_python = os.environ.get("VECTORSTUDIO_CELL_PYTHON") or (str(cell_python) if cell_python and cell_python.is_file() else None)
-        from .runtime_settings import load,merge_discovered
+        from .runtime_settings import load,merge_discovered,cell_python_candidates,existing as path_exists
         existing=self.codex_options
         self.runtime_values={"cell_checkout":self.cell_checkout or "","cell_python":self.cell_python or "",
             "free_checkout":os.environ.get("VECTORSTUDIO_FREE_CHECKOUT") or (str(existing[1]) if existing else str(free_root/"Free-Svg") if free_root else ""),
@@ -103,6 +103,9 @@ class Desktop:
         settings_error=False
         try:self.runtime_values=merge_discovered(self.runtime_values,load())
         except (OSError,ValueError):settings_error=True
+        if not self.runtime_values["cell_python"]:
+            found=next((p for p in cell_python_candidates(self.runtime_values["cell_checkout"]) if path_exists(p,"file")),None)
+            if found:self.runtime_values["cell_python"]=str(found)
         self.apply_runtime_settings(self.runtime_values,announce=False)
         self.runtime_dialog=None
         self.diagram_confirmed = tk.BooleanVar(root)
@@ -281,16 +284,35 @@ class Desktop:
         self.status.set("Codex 已选择；实际启动时核验 CLI、固定版本和运行环境。")
         return True
 
+    def check_cell_paths(self):
+        from .runtime_settings import status
+        self.runtime_available=status(self.runtime_values)
+        return self.runtime_available["cell"]
+
     def configure_cell(self):
+        from .runtime_settings import cell_python_candidates,status,save
         checkout = filedialog.askdirectory(parent=self.root, title="选择固定版本的 cell-su7free 仓库")
         if not checkout:
             return False
-        python = filedialog.askopenfilename(parent=self.root, title="选择独立环境的 Python 可执行文件")
+        if not (Path(checkout)/"app.py").is_file():
+            messagebox.showerror("运行环境未准备","所选目录缺少 app.py，请选择 Cell 源码目录。",parent=self.root)
+            return False
+        python=next((str(p) for p in cell_python_candidates(checkout) if p.is_file()),None)
+        if not python:
+            python = filedialog.askopenfilename(parent=self.root, title="选择独立环境的 Python 可执行文件")
         if not python:
             return False
-        self.cell_checkout, self.cell_python = checkout, python
-        self.runtime_values.update(cell_checkout=checkout,cell_python=python)
-        self.status.set("已选择独立引擎环境，启动转换时核验版本。")
+        values=dict(self.runtime_values,cell_checkout=checkout,cell_python=python)
+        if not status(values)["cell"]:
+            messagebox.showerror("运行环境未准备","找不到 Cell 源码或 Python 文件。",parent=self.root)
+            return False
+        self.apply_runtime_settings(values,announce=False)
+        try:
+            save(values)
+        except (OSError,ValueError) as exc:
+            self.status.set("本次可使用已选环境，但保存失败："+str(exc)[:200])
+        else:
+            self.status.set("已保存独立引擎环境；启动转换时仍核验固定版本。")
         return True
 
     def open_ocr(self):
@@ -398,6 +420,8 @@ class Desktop:
             messagebox.showerror("无法导入", str(exc), parent=self.root)
 
     def set_source(self, source: Path):
+        if self.timer is not None:
+            raise ValueError("当前任务尚未结束，请先取消或等待本次转换完成。")
         digest = _digest(source)
         original = read_diagram(source)
         if _digest(source) != digest:
@@ -433,7 +457,7 @@ class Desktop:
                 "是否明确授权发送本图？",parent=self.root)
             if not codex_consent:
                 return
-        elif engine in ENGINES[1:] and not (self.cell_checkout and self.cell_python and Path(self.cell_checkout).is_dir() and Path(self.cell_python).is_file()):
+        elif engine in ENGINES[1:] and not self.check_cell_paths():
             if not self.configure_cell():
                 return
         if self.job:
@@ -486,8 +510,23 @@ class Desktop:
             else:
                 self.status.set(f"已生成 {report['audit']['vector_element_count']} 个矢量元素。下一步：独立对象识别或局部精修。旧字可局部换字；全图 OCR 按需开启。")
         except (OSError, ValueError, RuntimeError) as exc:
+            # Release failed temporary output before another source is loaded.
+            # If cleanup fails, keep the job reference for an explicit retry.
+            reason=str(exc)
+            if self.job is not None:
+                try:
+                    self.job.close()
+                except (OSError,RuntimeError) as cleanup:
+                    reason+="\n临时文件清理失败："+str(cleanup)
+                else:self.job=None
+            self.images[1]=None
+            self.draw(1)
+            for button in (self.save_button,self.pptx_button,self.editor_button,self.objects_button):
+                button.configure(state="disabled")
+            self.set_idle()
             self.status.set("描摹失败，未保存任何文件。")
-            messagebox.showerror("描摹失败", str(exc), parent=self.root)
+            messagebox.showerror("描摹失败", reason, parent=self.root)
+            return
         self.set_idle()
 
     def set_idle(self):

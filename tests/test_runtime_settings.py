@@ -1,7 +1,7 @@
 import os,tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch
-from vectorstudio.runtime_settings import load,save,status,free_python,discover_root,merge_discovered
+from vectorstudio.runtime_settings import load,save,status,free_python,discover_root,merge_discovered,cell_python_candidates
 
 class RuntimeSettingsTests(unittest.TestCase):
     def test_local_paths_only_roundtrip(self):
@@ -37,6 +37,16 @@ class RuntimeSettingsTests(unittest.TestCase):
             explicit=p/"explicit";marker=explicit/"cell-su7free"/"app.py"
             marker.parent.mkdir(parents=True);marker.touch()
             self.assertTrue(discover_root(anchor,component="cell",environ={"VECTORSTUDIO_RUNTIME_ROOT":str(explicit)},home=home).samefile(explicit))
+    def test_complete_automatic_runtime_preferred(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp);anchor=p/"app"/"desktop.py"
+            partial=p/"app"/"VectorStudio-Runtimes";complete=p/"home"/"VectorStudio-Runtimes"
+            for root in (partial,complete):
+                marker=root/"cell-su7free"/"app.py";marker.parent.mkdir(parents=True);marker.touch()
+            exe=cell_python_candidates(complete/"cell-su7free")[0]
+            exe.parent.mkdir(parents=True);exe.touch()
+            self.assertTrue(discover_root(anchor,component="cell",environ={},home=p/"home").samefile(complete))
+            self.assertTrue(discover_root(anchor,component="cell",environ={"VECTORSTUDIO_RUNTIME_ROOT":str(partial)},home=p/"home").samefile(partial))
     def test_blank_settings_do_not_hide_detected_runtimes(self):
         detected={"cell_checkout":"/detected/cell","cell_python":"/detected/python","codex":"/detected/codex"}
         merged=merge_discovered(detected,{"cell_checkout":"","cell_python":"/manual/python","codex":""})

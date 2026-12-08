@@ -77,6 +77,31 @@ class DesktopGuiTests(unittest.TestCase):
         # starting background workers; Tcl interpreters are thread-affine.
         gc.collect()
 
+    def test_failed_trace_cleans_up_and_preserves_source(self):
+        import tkinter as tk
+        from unittest.mock import Mock
+        from vectorstudio.desktop import Desktop
+        with tempfile.TemporaryDirectory() as temp:
+            root=tk.Tk()
+            app=Desktop(root)
+            try:
+                source=example(Path(temp)/"source.png")
+                app.set_source(source)
+                job=Mock();job.poll.side_effect=RuntimeError("test trace failure")
+                app.job=job
+                app.timer="busy"
+                with self.assertRaises(ValueError):app.set_source(source)
+                app.timer=None
+                with patch("vectorstudio.desktop.messagebox.showerror"):
+                    app.poll()
+                job.close.assert_called_once()
+                self.assertIsNone(app.job)
+                self.assertEqual(app.source,source)
+                self.assertIsNone(app.images[1])
+                self.assertIn("描摹失败",app.status.get())
+                self.assertEqual(str(app.save_button["state"]),"disabled")
+            finally:app.close()
+
     def test_multistroke_brush_dialog(self):
         import tkinter as tk
         from types import SimpleNamespace
