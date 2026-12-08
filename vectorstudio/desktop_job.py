@@ -15,8 +15,7 @@ import tempfile
 from PIL import Image
 
 from .engine import PRESETS
-from .cell_engine import ENGINES
-from .engine_ids import CODEX_ENGINE,FUSION_ENGINE
+from .engine_ids import ENGINES,CODEX_ENGINE,FUSION_ENGINE
 
 
 def worker_command(module,args):

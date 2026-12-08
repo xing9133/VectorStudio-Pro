@@ -30,13 +30,13 @@ class RuntimeSettingsTests(unittest.TestCase):
             cell.parent.mkdir(parents=True);cell.touch()
             home=p/"user";free=home/"VectorStudio-Runtimes"/"Free-Svg"/"scripts"/"local_runtime.py"
             free.parent.mkdir(parents=True);free.touch()
-            self.assertEqual(discover_root(anchor,component="cell",environ={},home=home),sibling)
-            self.assertEqual(discover_root(anchor,component="free",environ={},home=home),home/"VectorStudio-Runtimes")
+            self.assertTrue(discover_root(anchor,component="cell",environ={},home=home).samefile(sibling))
+            self.assertTrue(discover_root(anchor,component="free",environ={},home=home).samefile(home/"VectorStudio-Runtimes"))
             free.unlink()
             self.assertIsNone(discover_root(anchor,component="free",environ={},home=home))
             explicit=p/"explicit";marker=explicit/"cell-su7free"/"app.py"
             marker.parent.mkdir(parents=True);marker.touch()
-            self.assertEqual(discover_root(anchor,component="cell",environ={"VECTORSTUDIO_RUNTIME_ROOT":str(explicit)},home=home),explicit)
+            self.assertTrue(discover_root(anchor,component="cell",environ={"VECTORSTUDIO_RUNTIME_ROOT":str(explicit)},home=home).samefile(explicit))
     def test_blank_settings_do_not_hide_detected_runtimes(self):
         detected={"cell_checkout":"/detected/cell","cell_python":"/detected/python","codex":"/detected/codex"}
         merged=merge_discovered(detected,{"cell_checkout":"","cell_python":"/manual/python","codex":""})

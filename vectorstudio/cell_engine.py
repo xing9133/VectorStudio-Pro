@@ -14,13 +14,14 @@ from .engine import read_diagram, _supply_missing_ids
 from ._free_svg.validate_vector_svg import audit_svg
 
 PIN = "79244920f94b127e87fb958ab1b7418b25e70500"
-ENGINES = ("free-svg", "cell-precision", "cell-contour", "cell-precision-64")
+from .engine_ids import ENGINES
 MAX_SVG_BYTES = 64 * 1024 * 1024
 URL = re.compile(r"url\(\s*['\"]?([^)'\"\s]+)", re.I)
 
 
 def digest(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    with Path(path).open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def safe_svg(path):

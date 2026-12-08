@@ -7,6 +7,25 @@ from vectorstudio.svg_document import SVGDocument
 from vectorstudio.canvas_pick import hits,render
 
 class PerfStabilityTests(unittest.TestCase):
+    def test_desktop_import_keeps_editor_and_ocr_lazy(self):
+        import subprocess,sys
+        code = """import sys
+import vectorstudio.desktop
+import vectorstudio.preview_surface
+blocked = ('vectorstudio.svg_document','vectorstudio.labels','vectorstudio.cell_engine','skimage','torch')
+assert not [k for k in blocked if k in sys.modules], [k for k in blocked if k in sys.modules]
+from vectorstudio.engine_ids import ENGINES
+assert 'cell-precision-64' in ENGINES
+"""
+        result=subprocess.run([sys.executable,"-c",code],capture_output=True,text=True,timeout=30)
+        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+    def test_cell_digest_streaming(self):
+        import hashlib
+        from vectorstudio.cell_engine import digest
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"source.png";payload=b"test-data"*100000;p.write_bytes(payload)
+            with patch("pathlib.Path.read_bytes",side_effect=AssertionError("full-buffer read")):
+                self.assertEqual(digest(p),hashlib.sha256(payload).hexdigest())
     def test_repeat_pick_cache(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)/"a.svg";p.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect id="a" width="100" height="100" fill="red"/></svg>')

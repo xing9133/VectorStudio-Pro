@@ -4,7 +4,6 @@ The supplied PIL frames must be treated as immutable. The editor replaces
 its preview with a new frame after every committed document mutation.
 """
 from PIL import Image,ImageTk
-from .svg_document import white
 
 class Surface:
     def __init__(self):
@@ -15,6 +14,7 @@ class Surface:
         size=tuple(size)
         if self.source is source and self.overlay is overlay and self.size==size and self.photo is not None:
             return self.photo
+        from .svg_document import white
         # Flatten BEFORE downsampling as in the editor's existing display.
         base=white(source)
         if overlay is not None:

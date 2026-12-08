@@ -68,7 +68,8 @@ def trace_diagram(source: Path, output: Path, *, quality: str = "style",
     with tempfile.TemporaryDirectory(prefix=".vectorstudio-", dir=output.parent) as tmp:
         png = Path(tmp) / "input.png"
         svg = Path(tmp) / "traced.svg"
-        normalized.save(png)
+        # Lossless PNG transport; avoid spending CPU on temporary compression.
+        normalized.save(png,compress_level=1)
         trace_file(png, svg, quality=quality)
         _supply_missing_ids(svg)
         report = audit_svg(svg, strict_ids=True, allow_raster=False)

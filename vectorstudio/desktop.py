@@ -12,16 +12,21 @@ from PIL import Image, ImageTk
 
 from .desktop_job import TraceJob
 from .engine import PRESETS, read_diagram
-from .labels import _digest
-from .cell_engine import ENGINES
-from .engine_ids import CODEX_ENGINE,FUSION_ENGINE
+from .engine_ids import ENGINES,CODEX_ENGINE,FUSION_ENGINE
+
+
+def _digest(path):
+    # Import OCR/label helpers only when a source image is selected.
+    from .labels import _digest as digest
+    return digest(path)
 
 DEFAULT_ENGINE = "cell-precision-64"
 
 
-def discover_codex_options():
+def discover_codex_options(*, runtime_root=None):
     """Reuse explicitly configured local runtimes and a native Codex CLI."""
-    runtime_root = discover_runtime_root("free")
+    if runtime_root is None:
+        runtime_root = discover_runtime_root("free")
     checkout = os.environ.get("VECTORSTUDIO_FREE_CHECKOUT")
     if not checkout and runtime_root:
         checkout = str(runtime_root / "Free-Svg")
@@ -82,14 +87,14 @@ class Desktop:
         self.surfaces=[Surface(),Surface()]
         self.redraws=[IdleRedraw(root,lambda i=i:self.draw(i)) for i in range(2)]
         self.quality = tk.StringVar(root, value="style")
-        self.codex_options = discover_codex_options()
         self.engine_choice = tk.StringVar(root, value=DEFAULT_ENGINE)
         runtime_root = discover_runtime_root("cell")
         free_root = discover_runtime_root("free")
+        self.codex_options = discover_codex_options(runtime_root=free_root)
         self.cell_checkout = os.environ.get("VECTORSTUDIO_CELL_CHECKOUT") or (str(runtime_root / "cell-su7free") if runtime_root else None)
         cell_python = runtime_root / "cell-python" / ("Scripts/python.exe" if os.name == "nt" else "bin/python") if runtime_root else None
         self.cell_python = os.environ.get("VECTORSTUDIO_CELL_PYTHON") or (str(cell_python) if cell_python and cell_python.is_file() else None)
-        from .runtime_settings import load,status as runtime_status,merge_discovered
+        from .runtime_settings import load,merge_discovered
         existing=self.codex_options
         self.runtime_values={"cell_checkout":self.cell_checkout or "","cell_python":self.cell_python or "",
             "free_checkout":os.environ.get("VECTORSTUDIO_FREE_CHECKOUT") or (str(existing[1]) if existing else str(free_root/"Free-Svg") if free_root else ""),
@@ -110,7 +115,7 @@ class Desktop:
         # A usable offline default. Configuring an AI account must never
         # silently switch the primary action to a remote provider.
         self.engine_choice.set(DEFAULT_ENGINE)
-        if not settings_error and not runtime_status(self.runtime_values)["cell"]:
+        if not settings_error and not self.runtime_available["cell"]:
             self.status.set("默认 Cell Precision 64 尚需配置运行环境；可手动选择 Free-Svg。全图 OCR 不自动执行。")
         root.title("VectorStudio Pro | 科研图形重建")
         from .dpi import window_size
@@ -682,6 +687,8 @@ class Desktop:
         self.root.destroy()
         for surface in self.surfaces:surface.clear()
         self.photos[:]=[None,None]
+        self.images[:]=[None,None]
+        self.job=None
         self.quality=self.diagram_confirmed=self.status=self.source_label=self.engine_choice=None
 
 
