@@ -134,8 +134,10 @@ class TraceJob:
         """Terminate any active child before releasing its temporary output."""
         if self._closed:
             return
+        # Invalidate result immediately, even if cleanup must be retried.
+        self.cancelled = True
+        self.result = None
         if self._process.poll() is None:
-            self.cancelled = True
             # External engine runs below our CLI process; stop the entire tree.
             if os.name == "nt" and self.engine != "free-svg":
                 taskkill = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32/taskkill.exe"
@@ -156,11 +158,18 @@ class TraceJob:
             try:
                 self._process.wait(timeout=2)
             except subprocess.TimeoutExpired:
-                if os.name != "nt":
-                    os.killpg(self._process.pid, signal.SIGKILL)
-                else:
-                    self._process.kill()
-                self._process.wait(timeout=2)
+                try:
+                    if os.name != "nt":
+                        os.killpg(self._process.pid, signal.SIGKILL)
+                    else:
+                        self._process.kill()
+                except ProcessLookupError:
+                    pass
+                try:
+                    self._process.wait(timeout=2)
+                except subprocess.TimeoutExpired as exc:
+                    # Do not delete files still owned by a live worker.
+                    raise RuntimeError("Worker did not stop; retry cleanup before starting another task.") from exc
         self._temp.cleanup()
         self._closed = True
         self.result=None

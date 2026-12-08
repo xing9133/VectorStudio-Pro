@@ -77,6 +77,25 @@ class DesktopGuiTests(unittest.TestCase):
         # starting background workers; Tcl interpreters are thread-affine.
         gc.collect()
 
+    def test_source_changed_after_import_blocks_worker(self):
+        import tkinter as tk
+        from vectorstudio.desktop import Desktop
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as temp:
+            root=tk.Tk();app=Desktop(root)
+            try:
+                source=example(Path(temp)/"source.png")
+                app.set_source(source);app.diagram_confirmed.set(True)
+                app.engine_choice.set("free-svg")
+                Image.new("RGB",(180,120),"red").save(source)
+                with patch("vectorstudio.desktop.messagebox.showerror"),patch("vectorstudio.desktop.TraceJob") as worker:
+                    app.start()
+                worker.assert_not_called()
+                self.assertFalse(app.diagram_confirmed.get())
+                self.assertIsNone(app.job)
+                self.assertEqual(str(app.start_button["state"]),"disabled")
+            finally:app.close()
+
     def test_failed_trace_cleans_up_and_preserves_source(self):
         import tkinter as tk
         from unittest.mock import Mock

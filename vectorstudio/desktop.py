@@ -443,8 +443,19 @@ class Desktop:
         self.draw(1)
         self.status.set("请确认图像类型后开始描摹。")
 
+    def verify_source(self):
+        if self.source is None or _digest(self.source)!=self.source_digest:
+            raise ValueError("原图已变化，请重新导入并确认。")
+
     def start(self):
         if not self.source or not self.diagram_confirmed.get() or self.timer is not None:
+            return
+        try:
+            self.verify_source()
+        except (OSError,ValueError) as exc:
+            self.diagram_confirmed.set(False)
+            self.enable_start()
+            messagebox.showerror("原图已变化",str(exc),parent=self.root)
             return
         engine = self.engine_choice.get()
         codex_consent=False
@@ -461,7 +472,11 @@ class Desktop:
             if not self.configure_cell():
                 return
         if self.job:
-            self.job.close()
+            try:self.job.close()
+            except (OSError,RuntimeError) as exc:
+                self.cancel_button.configure(state="normal")
+                messagebox.showerror("旧任务清理未完成",str(exc),parent=self.root)
+                return
         self.job = None
         self.images[1] = None
         self.draw(1)
@@ -497,6 +512,7 @@ class Desktop:
             if report is None:
                 self.timer = self.root.after(60, self.poll)
                 return
+            self.verify_source()
             self.images[1] = self.job.preview()
             self.draw(1)
             self.save_button.configure(state="normal")
@@ -544,7 +560,14 @@ class Desktop:
             self.root.after_cancel(self.timer)
             self.timer = None
         if self.job:
-            self.job.close()
+            try:self.job.close()
+            except (OSError,RuntimeError) as exc:
+                # Keep reference so cleanup can be retried; never start a
+                # replacement worker while the old one may still own files.
+                self.cancel_button.configure(state="normal")
+                self.status.set("取消清理未完成，请再次点击取消。")
+                messagebox.showerror("清理未完成",str(exc),parent=self.root)
+                return
             self.job = None
         self.set_idle()
         self.status.set("已取消，未保存任何文件。")
@@ -721,7 +744,11 @@ class Desktop:
             self.root.after_cancel(self.timer)
             self.timer = None
         if self.job:
-            self.job.close()
+            try:self.job.close()
+            except (OSError,RuntimeError) as exc:
+                self.cancel_button.configure(state="normal")
+                messagebox.showerror("关闭前清理未完成",str(exc),parent=self.root)
+                return
         for redraw in self.redraws:redraw.cancel()
         self.root.destroy()
         for surface in self.surfaces:surface.clear()
