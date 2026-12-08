@@ -1,7 +1,7 @@
 import os,tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch
-from vectorstudio.runtime_settings import load,save,status,free_python
+from vectorstudio.runtime_settings import load,save,status,free_python,discover_root,merge_discovered
 
 class RuntimeSettingsTests(unittest.TestCase):
     def test_local_paths_only_roundtrip(self):
@@ -15,12 +15,35 @@ class RuntimeSettingsTests(unittest.TestCase):
             data["free_checkout"]=str(p/"free");data["free_home"]=str(p/"home")
             ocr=Path(data["free_checkout"])/"scripts/prepare_ocr.py";ocr.parent.mkdir(parents=True);ocr.touch()
             fp=free_python(data);fp.parent.mkdir(parents=True);fp.touch()
+            self.assertFalse(status(data)["cell"])
+            (p/"app.py").touch()
             self.assertTrue(status(data)["cell"]);self.assertTrue(status(data)["ocr"])
             save(data,cfg);self.assertEqual(load(cfg),data)
             with self.assertRaises(ValueError):save({**data,"api_key":"not supported"},cfg)
             with self.assertRaises(ValueError):save({**data,"codex":"relative.exe"},cfg)
             self.assertEqual(load(cfg),data)
             fp.unlink();self.assertFalse(status(data)["ocr"])
+    def test_independent_runtime_discovery(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp);anchor=p/"app"/"vectorstudio"/"desktop.py"
+            sibling=p/"VectorStudio-Runtimes";cell=sibling/"cell-su7free"/"app.py"
+            cell.parent.mkdir(parents=True);cell.touch()
+            home=p/"user";free=home/"VectorStudio-Runtimes"/"Free-Svg"/"scripts"/"local_runtime.py"
+            free.parent.mkdir(parents=True);free.touch()
+            self.assertEqual(discover_root(anchor,component="cell",environ={},home=home),sibling)
+            self.assertEqual(discover_root(anchor,component="free",environ={},home=home),home/"VectorStudio-Runtimes")
+            free.unlink()
+            self.assertIsNone(discover_root(anchor,component="free",environ={},home=home))
+            explicit=p/"explicit";marker=explicit/"cell-su7free"/"app.py"
+            marker.parent.mkdir(parents=True);marker.touch()
+            self.assertEqual(discover_root(anchor,component="cell",environ={"VECTORSTUDIO_RUNTIME_ROOT":str(explicit)},home=home),explicit)
+    def test_blank_settings_do_not_hide_detected_runtimes(self):
+        detected={"cell_checkout":"/detected/cell","cell_python":"/detected/python","codex":"/detected/codex"}
+        merged=merge_discovered(detected,{"cell_checkout":"","cell_python":"/manual/python","codex":""})
+        self.assertEqual(merged["cell_checkout"],detected["cell_checkout"])
+        self.assertEqual(merged["cell_python"],"/manual/python")
+        self.assertEqual(merged["codex"],detected["codex"])
+        self.assertEqual(merged["free_home"],"")
     def test_corrupt_configuration_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)/"bad.json";p.write_text('{"version":99,"paths":{}}')

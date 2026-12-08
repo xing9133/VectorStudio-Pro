@@ -5,6 +5,25 @@ import tkinter as tk
 from tkinter import ttk,filedialog,messagebox
 
 FIELDS=("cell_checkout","cell_python","free_checkout","free_home","codex")
+
+def discover_root(anchor, *, component=None, environ=None, home=None):
+    """Path-only discovery; Cell does not require a Free-Svg installation."""
+    if component not in (None,"cell","free"):raise ValueError("Unknown runtime component")
+    env=os.environ if environ is None else environ
+    configured=env.get("VECTORSTUDIO_RUNTIME_ROOT")
+    candidates=[Path(configured).expanduser()] if configured else []
+    candidates.extend(p/"VectorStudio-Runtimes" for p in Path(anchor).resolve().parents)
+    candidates.append(Path(home if home is not None else Path.home())/"VectorStudio-Runtimes")
+    for candidate in candidates:
+        cell=existing(candidate/"cell-su7free"/"app.py","file")
+        free=existing(candidate/"Free-Svg"/"scripts"/"local_runtime.py","file")
+        if (component=="cell" and cell) or (component=="free" and free) or (component is None and (cell or free)):
+            return candidate
+    return None
+
+def merge_discovered(detected,saved):
+    """Nonempty manual preferences win; blank means auto-detect on startup."""
+    return {k:saved.get(k) or detected.get(k,"") for k in FIELDS}
 def config_path():
     base=Path(os.environ.get("APPDATA" if os.name=="nt" else "XDG_CONFIG_HOME",str(Path.home()/".config")))
     return base/"VectorStudioPro"/"local-runtimes.json"
@@ -49,8 +68,9 @@ def status(values):
     free=values.get("free_checkout","")
     fp=free_python(values)
     codex=values.get("codex","")
+    cell=values.get("cell_checkout","")
     return {"offline":True,
-        "cell":existing(values.get("cell_checkout"),"dir") and existing(values.get("cell_python"),"file"),
+        "cell":bool(cell and existing(Path(cell)/"app.py","file") and existing(values.get("cell_python"),"file")),
         "ocr":bool(free and existing(Path(free)/"scripts/prepare_ocr.py","file") and fp and fp.is_file()),
         "codex":bool(existing(codex,"file") and (os.name!="nt" or Path(codex).suffix.lower()==".exe"))}
 
@@ -75,7 +95,7 @@ class RuntimeDialog:
                     if path:self.vars[key].set(path);self.refresh()
                 ttk.Button(frame,text="浏览…",command=choose).grid(row=i,column=2)
         self.summary=tk.StringVar(w);ttk.Label(body,textvariable=self.summary,wraplength=680,justify="left").pack(fill="x",pady=6)
-        ttk.Label(body,text="仅检查路径是否存在；实际版本、依赖和 Codex 登录仍需验证。不会自动执行程序、下载模型或保存密钥。",style="Muted.TLabel",wraplength=680).pack(anchor="w")
+        ttk.Label(body,text="留空的路径将在下次启动时自动查找；手动填写的路径优先。仅检查文件结构，实际版本、依赖和 Codex 登录仍需验证。不会自动下载或保存密钥。",style="Muted.TLabel",wraplength=680).pack(anchor="w")
         bar=ttk.Frame(body);bar.pack(side="bottom",fill="x",pady=(8,0))
         ttk.Button(bar,text="刷新检查",command=self.refresh).pack(side="left")
         ttk.Button(bar,text="取消",command=w.destroy).pack(side="right")

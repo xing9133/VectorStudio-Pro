@@ -21,7 +21,7 @@ DEFAULT_ENGINE = "cell-precision-64"
 
 def discover_codex_options():
     """Reuse explicitly configured local runtimes and a native Codex CLI."""
-    runtime_root = discover_runtime_root()
+    runtime_root = discover_runtime_root("free")
     checkout = os.environ.get("VECTORSTUDIO_FREE_CHECKOUT")
     if not checkout and runtime_root:
         checkout = str(runtime_root / "Free-Svg")
@@ -54,18 +54,11 @@ def discover_codex_options():
     return binary, checkout_path, data_path, python
 
 
-def discover_runtime_root():
-    """Find the sibling optional runtimes beside a packaged or source app."""
-    configured = os.environ.get("VECTORSTUDIO_RUNTIME_ROOT")
-    candidates = [Path(configured).expanduser()] if configured else []
-    if getattr(sys, "frozen", False):
-        candidates.extend(parent / "VectorStudio-Runtimes" for parent in Path(sys.executable).resolve().parents)
-    else:
-        candidates.extend(parent / "VectorStudio-Runtimes" for parent in Path(__file__).resolve().parents)
-    for candidate in candidates:
-        if (candidate / "Free-Svg" / "scripts" / "local_runtime.py").is_file():
-            return candidate
-    return None
+def discover_runtime_root(component=None):
+    """Find independent Cell/Free-Svg roots without executing their programs."""
+    from .runtime_settings import discover_root
+    anchor = sys.executable if getattr(sys, "frozen", False) else __file__
+    return discover_root(anchor, component=component)
 
 
 class Desktop:
@@ -91,18 +84,19 @@ class Desktop:
         self.quality = tk.StringVar(root, value="style")
         self.codex_options = discover_codex_options()
         self.engine_choice = tk.StringVar(root, value=DEFAULT_ENGINE)
-        runtime_root = discover_runtime_root()
+        runtime_root = discover_runtime_root("cell")
+        free_root = discover_runtime_root("free")
         self.cell_checkout = os.environ.get("VECTORSTUDIO_CELL_CHECKOUT") or (str(runtime_root / "cell-su7free") if runtime_root else None)
         cell_python = runtime_root / "cell-python" / ("Scripts/python.exe" if os.name == "nt" else "bin/python") if runtime_root else None
         self.cell_python = os.environ.get("VECTORSTUDIO_CELL_PYTHON") or (str(cell_python) if cell_python and cell_python.is_file() else None)
-        from .runtime_settings import load,status as runtime_status
+        from .runtime_settings import load,status as runtime_status,merge_discovered
         existing=self.codex_options
         self.runtime_values={"cell_checkout":self.cell_checkout or "","cell_python":self.cell_python or "",
-            "free_checkout":os.environ.get("VECTORSTUDIO_FREE_CHECKOUT") or (str(existing[1]) if existing else str(runtime_root/"Free-Svg") if runtime_root else ""),
-            "free_home":os.environ.get("FREE_SVG_HOME") or (str(existing[2]) if existing else str(runtime_root/"free-svg-home") if runtime_root else ""),
+            "free_checkout":os.environ.get("VECTORSTUDIO_FREE_CHECKOUT") or (str(existing[1]) if existing else str(free_root/"Free-Svg") if free_root else ""),
+            "free_home":os.environ.get("FREE_SVG_HOME") or (str(existing[2]) if existing else str(free_root/"free-svg-home") if free_root else ""),
             "codex":os.environ.get("VECTORSTUDIO_CODEX_EXE") or (str(existing[0]) if existing else shutil.which("codex.exe" if os.name=="nt" else "codex") or "")}
         settings_error=False
-        try:self.runtime_values.update(load())
+        try:self.runtime_values=merge_discovered(self.runtime_values,load())
         except (OSError,ValueError):settings_error=True
         self.apply_runtime_settings(self.runtime_values,announce=False)
         self.runtime_dialog=None
@@ -213,7 +207,7 @@ class Desktop:
         else:
             self.preset.configure(state="readonly");self.preset.grid();self.preset_label.grid()
         self.enable_start()
-        if self.engine_choice.get()==DEFAULT_ENGINE and not (self.cell_checkout and self.cell_python):
+        if self.engine_choice.get()==DEFAULT_ENGINE and not self.runtime_available["cell"]:
             self.status.set("默认 Cell Precision 64 需要独立运行环境；可手动选择 Free-Svg。")
 
     def apply_runtime_settings(self,values,*,announce=True):
@@ -222,6 +216,7 @@ class Desktop:
         self.cell_checkout=values.get("cell_checkout") or None
         self.cell_python=values.get("cell_python") or None
         available=status(values)
+        self.runtime_available=available
         self.codex_options=(Path(values["codex"]),Path(values["free_checkout"]),Path(values["free_home"]),free_python(values)) if available["codex"] and available["ocr"] else None
         if getattr(self,"ai_draw_dialog",None) is not None:
             self.ai_draw_dialog.configured_codex=values.get("codex","")
